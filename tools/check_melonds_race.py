@@ -22,8 +22,8 @@ from check_melonds_exchange import KEYS, NOTICE, STEPS, STORY, YES, press
 from check_melonds_title import FIRMWARE, HEIGHT, WIDTH, run_window
 from check_race_edge import CLEAR, MIRRORED, OBJECTS, check_patch, make_edits
 from check_rpg_paths import Replay
-from check_story_home import home_choice, home_followup, home_reply
-from check_story_lines import HOME, WEST, new_reply
+from check_story_home import HomeChoice, home_choice, home_followup, home_reply
+from check_story_lines import HOME, WEST, caption_image, new_reply
 from check_story_race import (
     KEY,
     VALUE,
@@ -291,6 +291,17 @@ def caption_matches(screen, page):
                for y in range(top, bottom) for x in range(left, right))
 
 
+def hint_caption(pages):
+    """Keep the entire hint inside the area checked by caption_matches."""
+    if len(pages) != 1:
+        raise SystemExit("use a single page for the melonDS hint check")
+    page = caption_image(pages[0])
+    bounds = page.getbbox()
+    if not bounds or bounds[0] < 6 or bounds[2] > 208 or bounds[3] > 48:
+        raise SystemExit("hint must have visible text within the checked caption area")
+    return page
+
+
 def at_save_point(screen):
     """Allow a few frames of walking variance around the pink player marker."""
     if zlib.crc32(screen.crop((153, 11, 245, 48)).tobytes()) != 0x76C170F0:
@@ -481,7 +492,11 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
                 advance(0.75)
                 phase = "Klaus menu" if answer is not None else "Klaus"
         elif phase == "Klaus menu":
-            if crc(YES) == 0x9DE305A1:
+            if language == "SP":
+                ready = crc(YES) == 0x5AA01A80 and crc((43, 198, 193, 210)) == 0x24DE1580
+            else:
+                ready = crc(YES) == 0x9DE305A1
+            if ready:
                 time.sleep(0.6)
                 if answer == 1:
                     press(user, hwnd, "Down", 0.1)
@@ -620,7 +635,7 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
         if home_value is not None:
             reply = 149 if home_value == VALUE and followup is None else 52
             if answer is not None:
-                reply = 120 if answer == 0 else 52
+                reply = HOME.first if caption is not None else 120 if answer == 0 else HOME.original
             play(root, course, moved, seconds, finish, resume=True, reply=reply, nearby=True, answer=answer,
                  language=language, confirm_caption=confirm_caption, caption=caption, followup=followup)
             result = f", then {followup}" if followup is not None else ""
@@ -698,7 +713,8 @@ def main():
     edits.add_argument("--new-rom", type=Path, help="check the new Klaus line with two prepared home saves")
     edits.add_argument("--reply-rom", type=Path, help="check the two Klaus replies after Save and Continue")
     edits.add_argument("--loss-rom", type=Path, help="save after losing with the same write and a seven-second timer")
-    parser.add_argument("--language", choices=REPLIES, default="EN", help="firmware language for --new-rom")
+    parser.add_argument("--table", type=Path, help="check the first new hom01 hint with --choice-rom")
+    parser.add_argument("--language", choices=REPLIES, default="EN", help="firmware language for --new-rom or --table")
     args = parser.parse_args()
     if args.short_finish and args.loaner_side is None:
         parser.error("--short-finish requires --loaner-side")
@@ -710,8 +726,10 @@ def main():
         parser.error("--object-cooldown uses the original five points of damage")
     if args.impact_damage and not args.impact_rom:
         parser.error("--impact-damage requires --impact-rom")
-    if args.language != "EN" and not args.new_rom:
-        parser.error("--language SP requires --new-rom")
+    if args.table and not args.choice_rom:
+        parser.error("--table requires --choice-rom")
+    if args.language != "EN" and not (args.new_rom or args.table):
+        parser.error("--language SP requires --new-rom or --choice-rom with --table")
     base = args.link / "yugioh2011_eur.nds"
     if args.confirm_caption:
         check(args.emulator, args.link, base, 1, home_value=0, confirm_caption=args.confirm_caption)
@@ -800,9 +818,19 @@ def main():
         check(args.emulator, args.link, args.west_rom, 1, seconds=180, finish=True, west=WEST.first)
         return
     if args.choice_rom:
-        home_choice(files, args.choice_rom.read_bytes())
+        try:
+            changed = home_choice(files, args.choice_rom.read_bytes(), args.table)
+        except (ValueError, OSError) as error:
+            parser.error(str(error))
+        hint = None
+        if args.table:
+            lang = {"EN": "e", "SP": "s"}[args.language]
+            story = HomeChoice(args.link, changed, message=HOME.first, caption_language=lang)
+            story.story_requests(HOME.stem, False)
+            hint = hint_caption(story.pages[lang])
         for answer in (0, 1, 10):
-            check(args.emulator, args.link, args.choice_rom, 1, home_value=0, confirm_caption="button", answer=answer)
+            check(args.emulator, args.link, args.choice_rom, 1, home_value=0, confirm_caption="button",
+                  answer=answer, language=args.language, caption=hint if answer == 0 else None)
         return
     if args.followup_rom:
         home_followup(files, args.followup_rom.read_bytes())

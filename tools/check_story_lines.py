@@ -1,4 +1,4 @@
-"""Build and preview localized message_if.csv branches with the linked story renderer."""
+"""Build and preview localized story branches with the linked story renderer."""
 
 import argparse
 from dataclasses import dataclass, replace
@@ -49,12 +49,12 @@ def new_reply(scene, files, rom):
         return localized_reply(scene, files, table, scene.first, rom)
 
 
-def localized_reply(scene, files, table, message, rom=None):
+def localized_reply(scene, files, table, message, rom=None, *, edit=None):
     """Route the speaker to one translation row, keeping all earlier IDs and the final sentinel."""
     lines = rpg_text.extra_lines(table, scene.stem)
     if message not in lines:
         raise ValueError(f"{table}: missing message {message}")
-    changed = conditional_reply(scene, files, message, extra=table)
+    changed = (edit or conditional_reply)(scene, files, message, extra=table)
     for group in (rpg_text.INDEX, rpg_text.TEXT):
         path = f"Data_arc_pac/{group}.pac"
         members = dict(pac.parse_pac(files[path]))
@@ -72,7 +72,7 @@ def localized_reply(scene, files, table, message, rom=None):
                 members[f"{scene.stem}_txt_{lang}.bin"] += b"".join(row[lang] for row in lines.values())
         changed[path] = pac.pack_pac(list(members.items()))
     if rom is not None:
-        expect(f"only new {scene.stem} lines and condition in NitroFS", pac.nitrofs_files(rom) == changed, True)
+        expect(f"only new {scene.stem} lines and script edit in NitroFS", pac.nitrofs_files(rom) == changed, True)
     return changed
 
 
@@ -149,8 +149,6 @@ def preview(scene, replay, description, *, control=None):
     args = parser.parse_args()
     if args.message is not None and not args.table:
         parser.error("--message requires --table")
-    if args.table and getattr(args, "choice_rom", None):
-        parser.error("--table cannot be combined with --choice-rom")
     if args.table and getattr(args, "followup_rom", None):
         parser.error("--table cannot be combined with --followup-rom")
     if args.table and getattr(args, "reply_rom", None):
@@ -160,7 +158,7 @@ def preview(scene, replay, description, *, control=None):
     if args.preview and args.preview.exists():
         parser.error(f"choose a new preview directory, {args.preview} already exists")
     files = pac.nitrofs_files((args.link / "yugioh2011_eur.nds").read_bytes())
-    if not (args.table or args.new_rom):
+    if not (args.table or args.new_rom) or getattr(args, "choice_rom", None):
         return control(args, files)
     message = scene.first if args.message is None else args.message
     rom = args.new_rom.read_bytes() if args.new_rom else None
@@ -170,10 +168,14 @@ def preview(scene, replay, description, *, control=None):
         parser.error(str(error))
     story = replay(args.link, changed, message=message)
     story.story_requests(scene.stem, False)
+    save_preview(scene, story, message, args.preview)
+    print(f"{args.link} OK: {scene.stem} messages {scene.original} and {message}, seven languages, original return")
+
+
+def save_preview(scene, story, message, output):
     expect("preview languages", set(story.pages), set(rpg_text.LANGUAGES))
-    if args.preview:
-        args.preview.mkdir(parents=True)
+    if output:
+        output.mkdir(parents=True)
         for lang, pages in story.pages.items():
             for index, tiles in enumerate(pages, 1):
-                caption_image(tiles).save(args.preview / f"{scene.stem}_{message}_{lang}_{index}.png")
-    print(f"{args.link} OK: {scene.stem} messages {scene.original} and {message}, seven languages, original return")
+                caption_image(tiles).save(output / f"{scene.stem}_{message}_{lang}_{index}.png")

@@ -420,6 +420,69 @@ including whether the scene can open a menu.
 Remove the data row and run `ninja pac-sha1`. Restore your previous
 configure options, or run `python tools/configure.py eur` for the defaults.
 
+## Write a localized hint
+
+Give Klaus a new line that the player can decline. Start with fresh
+directories and the original scripts. Export the home script and the
+[message tables](rpg_text.md#edit-a-message).
+
+```sh
+python tools/rpg_ws.py export extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/hom01.lzws ../hint/scripts/RPG_SCRIPT_J/hom01.lzws
+python tools/rpg_text.py export extract/eur_pac/Data_arc_pac ../hint/all
+```
+
+Copy just the seven `hom01_?.jsonl` files from `../hint/all` into a new
+`../hint/text` directory. Add `../hint/text/hom01_extra.csv` in UTF-8.
+
+```csv
+id,j,e,g,f,i,s,k
+149,カーブの前で減速しよう！,Slow down before turns!,Bremse vor der Kurve!,Freine avant le virage !,Frena prima della curva!,¡Frena antes de la curva!,커브 전에 속도를 줄여!
+```
+
+Set `../hint/scripts/RPG_SCRIPT_J/hom01.lzws/message_choice.csv` to
+
+```csv
+call,speaker,message,prompt,yes
+0x3be5,0xc9,52,317,149
+```
+
+Preview the row in all seven languages before building. This first check
+uses a temporary conditional call to exercise the text renderer. The
+second check follows the actual menu in the packed script.
+
+```sh
+ninja mod
+python tools/check_story_home.py build/eur/mod --table ../hint/text/hom01_extra.csv --preview ../hint/before
+python tools/configure.py eur --rpg-text ../hint/text --rpg-ws ../hint/scripts
+ninja pac
+python tools/check_story_home.py build/eur/mod --choice-rom build/eur/pac/yugioh2011_eur.nds --table ../hint/text/hom01_extra.csv --preview ../hint/after
+```
+
+Use new output directories for each preview. The check compares the
+packed files with the expected script, indexes and translations. In ARM,
+Yes reads and renders 149. No and Cancel still request 52. All three
+paths must close with the original story bytes. For this row the seven
+images match their previews exactly. To try a different row in ARM,
+set `yes` to its [new ID](rpg_text.md#add-new-dialogue-at-home) and
+pass the same ID with `--message` to both checks.
+
+Check the Spanish version in melonDS 1.1 on Windows.
+
+```sh
+python tools/check_melonds_race.py path/to/melonDS.exe build/eur/mod --choice-rom build/eur/pac/yugioh2011_eur.nds --table ../hint/text/hom01_extra.csv --language SP
+```
+
+The screen test uses ID 149. It looks for the Spanish question and
+highlighted Yes, then checks the hint against the ARM text and shadow
+pixels. Keep the hint on one page with all ink inside x=6–207 and
+y=136–183 on the top screen, clear of the animated prompt. Two more
+prepared saves check No and B against the original Spanish reply.
+Each path must return to the map.
+
+Leave only the headers in both CSV files and run `ninja pac-sha1`.
+Restore the previous configure options or run `python tools/configure.py eur`
+for the defaults.
+
 ## Find save variable reads and writes
 
 ```sh

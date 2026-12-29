@@ -181,6 +181,8 @@ in melonDS. [Choose Klaus's reply](formats/rpg_ws.md#choose-a-line-by-saved-valu
 by the saved value after Continue or [add a new reply in seven languages](formats/rpg_text.md#add-new-dialogue-at-home).
 [Offer the player a hint](formats/rpg_ws.md#offer-a-hint-before-a-line)
 and keep the original reply when they decline or cancel.
+[Write the hint in seven languages](formats/rpg_ws.md#write-a-localized-hint)
+and check the Spanish text and both ways to decline in melonDS.
 [Keep the original and add a second line](formats/rpg_ws.md#add-a-conditional-second-line)
 for the matching save. Both paths return to the map in melonDS.
 [Preview all seven translations](formats/rpg_text.md#preview-a-translation-before-rebuilding)

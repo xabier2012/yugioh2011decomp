@@ -8,7 +8,14 @@ from check_display_cells import expect
 from check_rpg_paths import StoryReplay
 from check_story_choice import RESUME, play_choice
 from check_story_dialogue import check_dialogue
-from check_story_lines import HOME, conditional_reply, preview, render
+from check_story_lines import (
+    HOME,
+    conditional_reply,
+    localized_reply,
+    preview,
+    render,
+    save_preview,
+)
 from check_story_race import KEY, VALUE, edit_script, victory_write
 from check_story_text import play_caption
 from unicorn.arm_const import UC_ARM_REG_R0
@@ -25,16 +32,24 @@ def home_followup(files, rom):
     return conditional_reply(HOME, files, 120, rom, append=True)
 
 
-def home_choice(files, rom):
+def choice_reply(scene, files, replacement, rom=None, *, extra=None):
+    expect("choice scene", scene.stem, HOME.stem)
     header = b"call,speaker,message,prompt,yes\n"
-    changed, source, script = edit_script(files, rom, "message_choice.csv", header,
-                                          header + b"0x3be5,0xc9,52,317,120\n", script="hom01.lzws")
+    row = f"0x3be5,0xc9,52,317,{replacement}\n".encode("ascii")
+    changed, source, script = edit_script(files, rom, "message_choice.csv", header, header + row,
+                                          script="hom01.lzws", extra=extra)
     expect("choice extension", (len(source.code), len(script.code)), (BLOCK, BLOCK + 48))
     expected = bytearray(source.code)
     struct.pack_into("<H", expected, CALL + 1, BLOCK - CALL - 3)
     expect("only the chosen call moved", script.code[:BLOCK] == expected, True)
     expect("same script data", script.data == source.data, True)
     return changed
+
+
+def home_choice(files, rom, table=None, message=HOME.first):
+    if table is None:
+        return choice_reply(HOME, files, 120, rom)
+    return localized_reply(HOME, files, table, message, rom, edit=choice_reply)
 
 
 class Home(StoryReplay):
@@ -127,9 +142,10 @@ class Home(StoryReplay):
         b.read(0x55EB, 0x283A, 0)
         self.presentation(b, (0x550, 0x552, 0x554, 0xA01))
 
-    def close_conversation(self, b, before):
+    def close_conversation(self, b, before, *, rendered=False):
         self.acknowledge(b)
-        self.presentation(b, (0x554, 0xA01), check_return=True)
+        # render() already verified the return to the portrait command.
+        self.presentation(b, (0xA01,) if rendered else (0x554, 0xA01), check_return=not rendered)
         b.expect(0x3BF2, 0x888, 0)
         expect("unchanged story", bytes(self.cpu.mem_read(b.story_save, 0x4AC)) == before, True)
 
@@ -149,27 +165,54 @@ class Home(StoryReplay):
 
 
 class HomeChoice(Home):
+    def __init__(self, root, files, *, message=None, caption_language=None):
+        super().__init__(root, files, message=message)
+        self.caption_language = caption_language
+
     def check_entries(self, stem, script, rows):
         self.cpu.mem_map(0x06000000, 0x20000)
         b = self.branches
         b.bind(script)
         expect("interaction slots", [r.slot for r in rows if r.target == 0x5570], [12, 20])
         flags = {0x27F9: 0, 0x27DB: 0, 0x2838: 1, 0x283A: 0, KEY: 0}
-        for lang, answer in product(rpg_text.LANGUAGES, (0, 1, 10)):
+        cases = product(rpg_text.LANGUAGES, (0, 1, 10))
+        if self.caption_language:
+            cases = [(self.caption_language, 0)]
+        for lang, answer in cases:
             with self.maps.isolated(), b.case(f"Klaus choice {lang} {answer}", flags):
                 before = bytes(self.cpu.mem_read(b.story_save, 0x4AC))
+                added = self.message is not None and answer == 0
+                if added:
+                    self.call("func_ov031_0216b044", self.state + 0x500)
                 self.open_conversation(b)
                 play_choice(self, lang, answer, call=BLOCK + 25, entries=(317, 350, 351), flags=32)
+                # One allocation from menu setup remains live when the dialogue starts.
+                menu_buffer = self.word(self.state + 0x5A8)
+                expect("retained menu buffer", self.maps.heap_blocks() - self.maps.baseline, {menu_buffer})
+                self.maps.baseline = self.maps.baseline | {menu_buffer}
+                self.maps.script_count += 1
                 expect("redirected call", (CALL + 3, BLOCK) in pairwise(b.ips), True)
-                b.expect(BLOCK + 45, 0x882, 201, 120 if answer == 0 else 52, 0xFFFFFFFF, 0, 1, resume=RESUME)
-                self.close_conversation(b, before)
+                reply = self.message if added else 120 if answer == 0 else HOME.original
+                b.expect(BLOCK + 45, 0x882, 201, reply, 0xFFFFFFFF, 0, 1, resume=RESUME)
+                if added:
+                    text = check_dialogue(b, rpg_text.LANGUAGES.index(lang), caption=(stem, 201, reply))
+                    render(b, HOME, lang, text, self.pages, reply)
+                self.close_conversation(b, before, rendered=added)
 
 
 def control(args, files):
     if args.choice_rom:
-        changed = home_choice(files, args.choice_rom.read_bytes())
-        HomeChoice(args.link, changed).story_requests("hom01", False)
-        print(f"{args.link} OK: Klaus hint in seven languages, Yes 120, No and Cancel 52, original return and story bytes")
+        message = HOME.first if args.message is None else args.message
+        try:
+            changed = home_choice(files, args.choice_rom.read_bytes(), args.table, message)
+        except (ValueError, OSError) as error:
+            raise SystemExit(str(error)) from error
+        story = HomeChoice(args.link, changed, message=message if args.table else None)
+        story.story_requests("hom01", False)
+        if args.table:
+            save_preview(HOME, story, message, args.preview)
+        print(f"{args.link} OK: Klaus hint in seven languages, Yes {message if args.table else 120}, "
+              "No and Cancel 52, original return and story bytes")
         return
     if args.followup_rom:
         changed = home_followup(files, args.followup_rom.read_bytes())

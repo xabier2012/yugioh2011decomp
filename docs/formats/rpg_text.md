@@ -130,6 +130,8 @@ two offsets. Overlay 37 uses the same calculation at `0x0214D504` for
 ## Add new dialogue at home
 
 Give Klaus a new victory line without replacing any other conversation.
+To offer a new line only when the player asks, follow the
+[localized hint example](rpg_ws.md#write-a-localized-hint) instead.
 This example reads [the saved race variable](rpg_ws.md#save-a-victory-variable)
 after Continue. The checks prepare two saves directly at home. Start
 from the original finish rule, timer and race script.

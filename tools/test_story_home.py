@@ -69,6 +69,59 @@ def test_home_hint(monkeypatch, answer, reply, buttons):
         play()
 
 
+@pytest.mark.parametrize("answer", [0, 1, 10])
+def test_spanish_hint(monkeypatch, answer):
+    frames, area, _ = home_frames(monkeypatch)
+    frames[0][driver.STEPS[0][1]] = 0x88E3EAAE
+    frames[1][55, 197, 196, 211] = 0xC0D37F4E
+    title = (43, 198, 193, 210)
+    frames.insert(3, {driver.YES: 0x5AA01A80, title: 0x24DE1580})
+    frames[4] = {area: driver.REPLIES["SP"][52]}
+    match = Mock(return_value=True)
+    monkeypatch.setattr(driver, "caption_matches", match)
+    hint = object()
+
+    def play():
+        driver.play(None, 1, False, None, None, resume=True, nearby=True, language="SP",
+                    reply=149 if answer == 0 else 52, answer=answer, confirm_caption="button",
+                    caption=hint if answer == 0 else None)
+
+    play()
+    if answer == 0:
+        assert match.call_args.args[1] is hint
+        match.return_value = False
+        with pytest.raises(SystemExit, match="waiting for Klaus on"):
+            play()
+        match.return_value = True
+    else:
+        match.assert_not_called()
+        frames[4][area] = driver.REPLIES["SP"][149]
+        with pytest.raises(SystemExit, match="Klaus after Continue"):
+            play()
+        frames[4][area] = driver.REPLIES["SP"][52]
+    frames[-1][area] = 0
+    with pytest.raises(SystemExit, match="return from Klaus"):
+        play()
+    frames[3][title] = 0
+    with pytest.raises(SystemExit, match="Klaus menu"):
+        play()
+
+
+def test_hint_must_fit_the_compared_area():
+    page = bytearray(32 * 7 * 32)
+    with pytest.raises(SystemExit, match="visible text"):
+        driver.hint_caption([page])
+    page[32] = 0x8F
+    assert driver.hint_caption([page]).getbbox() == (8, 0, 10, 1)
+    with pytest.raises(SystemExit, match="single page"):
+        driver.hint_caption([page, page])
+    for offset in (0, 208 // 8 * 32, 6 * 32 * 32):
+        clipped = page.copy()
+        clipped[offset] = 0x0F
+        with pytest.raises(SystemExit, match="checked caption area"):
+            driver.hint_caption([clipped])
+
+
 def test_followup_needs_both_lines_and_map(monkeypatch):
     frames, area, line = home_frames(monkeypatch)
     # The first caption can persist after the button press.

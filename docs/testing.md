@@ -513,6 +513,12 @@ pass `--choice-rom build/eur/pac/yugioh2011_eur.nds` to
 Both expect only the menu edit in the home script. Yes selects line
 120. No and B both keep 52. The emulator checks all three exits.
 
+For a [new hint in seven languages](formats/rpg_ws.md#write-a-localized-hint),
+add `--table ../hint/text/hom01_extra.csv` to both commands. The ARM
+check renders the new reply and checks the other two message IDs.
+Pass `--language SP` to the emulator check to compare the Spanish
+line 149 with the ARM rendering and verify both exits to line 52.
+
 For [two consecutive lines](formats/rpg_ws.md#add-a-conditional-second-line),
 use `--followup-rom build/eur/pac/yugioh2011_eur.nds` with
 `tools/check_story_home.py` and `tools/check_melonds_race.py`.

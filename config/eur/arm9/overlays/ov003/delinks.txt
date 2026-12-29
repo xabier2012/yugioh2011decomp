@@ -70,6 +70,10 @@ src/ov003/duel_slot_effect.c:
     complete
     .text       start:0x021c479c end:0x021c4814
 
+src/ov003/duel_target_command.c:
+    complete
+    .text       start:0x021c750c end:0x021c7538
+
 src/ov003/duel_field_value_queue.c:
     complete
     .text       start:0x021c7cac end:0x021c7d10
@@ -130,6 +134,14 @@ src/ov003/duel_fusion.c:
 src/ov003/duel_effect_choice.c:
     complete
     .text       start:0x022345f4 end:0x02234634
+
+src/ov003/duel_target_choice.c:
+    complete
+    .text       start:0x0223473c end:0x022347b0
+
+src/ov003/duel_instance_target.c:
+    complete
+    .text       start:0x02234880 end:0x022348c0
 
 src/ov003/duel_effect_race.c:
     complete

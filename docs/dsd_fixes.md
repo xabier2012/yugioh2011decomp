@@ -1688,6 +1688,20 @@ calls and the call at 0x0226931A to 0x0226925C. The call at
 0x021CF316 already had a relocation. Check the moved module with
 `ninja shift-ov003` and the [summon limit test](shift.md#set-dreadmasters-summon-limit).
 
+## Overlay 3 instance targets
+
+Bound the Thumb function at 0x0223473C to 0x74 bytes and add
+0x02234880 (0x40) and 0x021C750C (0x2A). The last unit ends at
+0x021C7538 after alignment. These boundaries remove 278 bytes
+from the inferred code total. The old span from 0x0223473C to
+0x02234904 counted 456 bytes where the two functions cover 180.
+The command wrapper accounts for the other two bytes of alignment.
+
+The overlay 3 scan adds six, twenty and two Thumb calls to those
+entries respectively, plus the call from 0x021C7530 to 0x021C3BC8.
+Overlay 5 already references 0x0223473C. Check both shifted links
+with the [selection test](../tools/check_revival_selection.py).
+
 ## Overlay 3 graveyard targets
 
 Size the five Thumb placeholders. The first is a predicate shared

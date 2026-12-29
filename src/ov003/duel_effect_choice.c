@@ -5,13 +5,6 @@
 
 #include "functions.h"
 
-typedef struct {
-    /* 0x00 */ u8 unk_00[0x58];
-    /* 0x58 */ u32 unk_58;
-} DuelChoiceState;
-
-extern DuelChoiceState data_ov003_0229a9fc;
-
 void Duel_AppendEffectChoice(DuelEffectSource *source, u16 choice)
 {
     if (source->choiceCount < 5) {

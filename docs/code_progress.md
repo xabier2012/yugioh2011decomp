@@ -82,6 +82,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x02231E08–0x02231F50 | Game | [Four fusion lookups](#fusion-materials), 328 bytes and 11 relocations. |
 | Overlay 3 | 0x0219AD0C–0x0219AD50, 0x0225B6A0–0x0225B6FC, 0x0225C81C–0x0225C8F0 | Game | [Attribute requests and field choices](#attribute-requests-and-field-choices), three linked functions in 372 bytes. |
 | Overlay 3 | 0x022378E4–0x022379B8, 0x02259A9C–0x02259ABE | Game | [Declare an attribute](../src/ov003/duel_effect_attribute.c) and [start selection job 12](../src/ov003/duel_attribute_request.c). Two linked functions in 246 bytes. |
+| Overlay 3 | 0x021C750C–0x021C7536, 0x0223473C–0x022347B0, 0x02234880–0x022348C0 | Game | [Instance targets](#instance-targets). Three functions in 222 code bytes. |
 | Overlay 3 | 0x022345F4–0x02234634, 0x02236618–0x022366A8, 0x0225BE1C–0x0225BE2C | Game | [Store choices](../src/ov003/duel_effect_choice.c), [select a type](../src/ov003/duel_effect_race.c) and [request the prompt](../src/ov003/duel_race_request.c). Three units with ten relocations. |
 | Overlay 3 | 0x021B88F0–0x021B8D78 | Game | [Resolve monster types](../src/ov003/duel_race_resolver.c) in one linked function of 1,160 bytes. |
 | Overlay 3 | 0x022078FC–0x02207A06, 0x022087B4–0x02208848 | Game | [Filter choices or scan both fields](../src/ov003/duel_choice_queue.c) and [resolve the effect value](../src/ov003/duel_choice_effect.c). |
@@ -2038,6 +2039,21 @@ Step 1 queues command 57 unless the internal card ID has bit 15 set.
 It also records the choice and queues command 8 with subtype 4 in
 the same update. The [edit](shift.md#change-the-attribute-declared-by-dna-transplant)
 changes the value at this point, after recording the window reply.
+
+## Instance targets
+
+The callback at 0x02235604 submits AI job 0x3F1 in mode 6 for
+[these two effects](shift.md#prefer-grasschopper-for-call-of-the-haunted). The answer ranks the chosen
+entry first. [Duel_AppendInstanceTarget](../src/ov003/duel_instance_target.c)
+stores up to five targets inline. [Duel_AppendTargetChoice](../src/ov003/duel_target_choice.c)
+packs side, zone and instance in bits 0, 1–4 and 5–13. Bits 14–15
+copy registry bits 17–18, whose meaning is still unknown.
+
+The sixth target saves the shared index at +0x58 in the last slot.
+Later targets leave that slot intact. Each target increments both
+counts and produces [command 40](../src/ov003/duel_target_command.c)
+with the side in bit 15, the zone, the instance and a one-based
+ordinal. The [preview](#ai-revival-preview) reads the stored choice.
 
 ## AI revival preview
 

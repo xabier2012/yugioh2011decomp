@@ -7126,6 +7126,47 @@ Undo the edit and repeat the first two commands. The two-source
 test supplies the field in memory. The DNA Transplant replay has
 one declaration and cannot distinguish the two policies.
 
+#### Prefer Grasschopper for Call of the Haunted
+
+Add this block just before `return score;` in
+[DuelAI_ScoreTargetStats](../src/ov005/duel_ai_target_score.c).
+It affects mode 0 for this source and target in the graveyard.
+It leaves the monster's stats and the list of legal targets alone.
+
+```c
+    if (mode == 0 && work->originalCid == 0x137D /* Call of the Haunted */
+        && zone == 14 && cid == 0x1C1F /* Grasschopper */) {
+        score += 51;
+    }
+```
+
+```sh
+ninja mod
+python tools/check_revival_selection.py build/eur/mod --bonus 51
+```
+
+The [ARM test](../tools/check_revival_selection.py) starts after
+the local Narumi deal with seed 44967. It stages the field, graveyard,
+AI controller and pending effect. The game's selection callback builds
+the list, requests an AI decision and records the answer. The test
+observes the scores and checks the chosen instance in the effect,
+command 40 and the field prediction. It does not activate or resolve
+the card in a live duel.
+
+| Call bonus | Saber Beetle | Grasschopper | Target with both available | Predicted side 0 score |
+| ---: | ---: | ---: | --- | ---: |
+| 0 | 202400 | 202350 | Saber Beetle | 2400 |
+| 50 | 202400 | 202400 | First in the graveyard | 2400 or 2350 |
+| 51 | 202400 | 202401 | Grasschopper | 2350 |
+
+For the tie, change 51 to 50 in C, rebuild and use `--bonus 50`.
+The option only sets expectations. Both graveyard orders are tested.
+Monster Reborn keeps the original scores. Both effects take a lone
+Grasschopper and finish without a prompt for an empty graveyard.
+
+Remove the block, run `ninja sha1 mod` and repeat the check without
+`--bonus`.
+
 #### Skip one revival in the AI preview
 
 The AI can evaluate a pending effect as if its target were already

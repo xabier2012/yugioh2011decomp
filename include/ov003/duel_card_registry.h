@@ -7,6 +7,7 @@
 typedef struct {
     /* 0x0 */ u32 cid : 14;
     /* 0x0 */ u32 artwork : 3;
+    /* 0x0 */ u32 unk_17 : 2;
     /* 0x4 */ u32 unk_04;
 } DuelCardInstance; // size 0x8
 

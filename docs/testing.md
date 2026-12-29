@@ -314,6 +314,14 @@ from `check_transition.py`, including opposing effects of kinds 5
 and 6. Use the transition test for nested draw effects, HUD updates,
 phase changes, lesson frames or overlay loading.
 
+For [AI graveyard selection](shift.md#prefer-grasschopper-for-call-of-the-haunted),
+run `python tools/check_revival_selection.py build/eur/mod`.
+Supply the affected link directories as positional arguments.
+The eight positions cover both sources, both orders, a single
+candidate and an empty graveyard. A separate seven-target case
+checks the inline limit, registry bits and command numbering.
+Use `--bonus 50` or `--bonus 51` only with the corresponding score edit.
+
 For the [AI revival preview](shift.md#skip-one-revival-in-the-ai-preview),
 run `python tools/check_field_preview.py build/eur/mod`. Add
 `--skip-call` for the example edit. The test checks five calls and

@@ -202,11 +202,11 @@ def travel_at(samples, before, after):
     raise SystemExit(f"missing clock transition {before:#x} to {after:#x}")
 
 
-def check_capacity(original, edited):
-    stock, raised = [travel_at(run, 0x854AFAED, 0x7E6047CF) for run in (original, edited)]
-    if not 0 < stock[0] <= stock[1] < raised[0]:
-        raise SystemExit(f"no clear lead at two seconds: {stock}, {raised}")
-    print(f"Minimap travel at 2 s: capacity 60 {stock}, capacity 100 {raised}")
+def check_launch(original, edited):
+    stock, edited_range = [travel_at(run, 0x854AFAED, 0x7E6047CF) for run in (original, edited)]
+    if not 0 < stock[0] <= stock[1] < edited_range[0]:
+        raise SystemExit(f"no clear lead at two seconds: {stock}, {edited_range}")
+    print(f"Minimap travel at 2 s: stock {stock}, edited {edited_range}")
 
 
 def check_travel(original, edited):
@@ -295,7 +295,7 @@ def tap(user, hwnd, duration=0.13):
 
 def play(root, course, moved, seconds, finish, *, save=False, resume=False, reply=None, nearby=False,
          language="EN", west=103, confirm_caption=None, compare_patch=False, samples=None, caption=None,
-         impact_damage=None, object_cooldown=None, start_life=70, own=None, slow=None, capacity=False):
+         impact_damage=None, object_cooldown=None, start_life=70, own=None, slow=None, launch=False):
     outline, start_x = ROADS[course]
     phase, last = "Continue", 0
     left = right = 0
@@ -475,7 +475,7 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
                     check_steering(centers, slow)
                     return travel
                 return None
-            if capacity:
+            if launch:
                 clock = elapsed(screen, whole=True)
                 samples.append((clock, travel))
                 if clock == 0x7E6047CF:
@@ -512,12 +512,12 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
                 phase = "timeout" if seconds == 7 else "eight seconds"
 
     timeout = 210 if save else 150 if finish else 110
-    travel = run_window(root, timeout, inspect, poll_ms=40 if slow is not None or capacity else 120)
+    travel = run_window(root, timeout, inspect, poll_ms=40 if slow is not None or launch else 120)
     if travel is None:
         raise SystemExit(f"timeout waiting for {phase} on course {course}")
     if resume:
         return
-    if slow is not None or capacity:
+    if slow is not None or launch:
         return travel, left, right
     if own is not None:
         check_equipment_gauge(widths, own)
@@ -533,7 +533,7 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
 def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *,
           saved_value=None, reply_rom=None, home_value=None, language="EN", west=103, confirm_caption=None,
           compare_patch=False, samples=None, caption=None, impact_damage=None, object_cooldown=None, start_life=70, own=None,
-          slow=None, capacity=False):
+          slow=None, launch=False):
     with tempfile.TemporaryDirectory(prefix="byyp-race-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -556,7 +556,7 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
         travel, left, right = play(root, course, moved, seconds, finish, save=save, west=west,
                                    compare_patch=compare_patch, samples=samples, impact_damage=impact_damage,
                                    object_cooldown=object_cooldown, start_life=start_life, own=own, slow=slow,
-                                   capacity=capacity)
+                                   launch=launch)
         if save:
             verify_save(link, (root / "test.sav").read_bytes(), saved_value)
             reply = None
@@ -565,7 +565,7 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
                 shutil.copyfile(reply_rom, root / "test.nds")
                 reply = 120 if saved_value == VALUE else 52
             play(root, course, moved, seconds, finish, resume=True, reply=reply)
-    patch = f", patch pixels left {left}, right {right}" if course == 1 and slow is None and not capacity else ""
+    patch = f", patch pixels left {left}, right {right}" if course == 1 and slow is None and not launch else ""
     if finish:
         patch += f", Toru and West victory line {west} and next day"
     elif seconds:
@@ -587,6 +587,7 @@ def main():
     parser.add_argument("--start-life", type=int, choices=(70, 100), help="expected initial life for --impact-rom")
     parser.add_argument("--object-cooldown", type=int, choices=(15, 150), help="check rider blink with --impact-rom")
     parser.add_argument("--impact-damage", type=int, choices=(5, 9), help="expected damage for --impact-rom")
+    edits.add_argument("--acceleration-link", type=Path, help="compare KPC-200 launch acceleration")
     edits.add_argument("--capacity-link", type=Path, help="compare Beta Frame I load capacities 60 and 100")
     edits.add_argument("--steering-link", type=Path, help="compare stock and slower Beta Frame I steering")
     edits.add_argument("--speed-link", type=Path, help="compare full patch speed on the same road")
@@ -637,16 +638,16 @@ def main():
         check(args.emulator, args.link, base, 1, slow=False)
         check(args.emulator, args.steering_link, edited, 1, slow=True)
         return
-    if args.capacity_link or args.speed_link:
-        link = args.capacity_link or args.speed_link
+    if args.acceleration_link or args.capacity_link or args.speed_link:
+        link = args.acceleration_link or args.capacity_link or args.speed_link
         edited = link / base.name
         expect("unchanged NitroFS", pac.nitrofs_files(edited.read_bytes()) == files, True)
         original_run, edited_run = [], []
-        capacity = args.capacity_link is not None
-        check(args.emulator, args.link, base, 1, compare_patch=True, samples=original_run, capacity=capacity)
-        check(args.emulator, link, edited, 1, compare_patch=True, samples=edited_run, capacity=capacity)
-        if capacity:
-            check_capacity(original_run, edited_run)
+        launch = args.speed_link is None
+        check(args.emulator, args.link, base, 1, compare_patch=True, samples=original_run, launch=launch)
+        check(args.emulator, link, edited, 1, compare_patch=True, samples=edited_run, launch=launch)
+        if launch:
+            check_launch(original_run, edited_run)
         else:
             check_travel(original_run, edited_run)
         return

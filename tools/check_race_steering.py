@@ -11,7 +11,13 @@ from check_display_cells import expect
 from check_race import check_archive
 from check_story_race import runner_parts
 from unicorn import UC_HOOK_CODE
-from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_SP
+from unicorn.arm_const import (
+    UC_ARM_REG_LR,
+    UC_ARM_REG_PC,
+    UC_ARM_REG_R0,
+    UC_ARM_REG_R1,
+    UC_ARM_REG_SP,
+)
 
 # Beta Frame I at full steering and under the loaner's ten-unit overload.
 FULL = (745654, 372827, 22368256)
@@ -29,7 +35,31 @@ CASES = (
 )
 
 
-def check_steering(cpu, addr, loaded, slow, raised):
+def check_part_tables(cpu, addr, call, quick):
+    # Race settings and the part queries in overlay 30 use independent records.
+    for slot, race, copy, stride in (
+        (1, "gDuelRunnerEngines", "data_ov028_0215a24c", 0x30),
+        (2, "gDuelRunnerControllers", "data_ov028_0215a3cc", 0x4C),
+    ):
+        expected = cpu.mem_read(addr[copy], 8 * stride)
+        if slot == 2:
+            expect("KPC-200 query copy", expected[stride + 0x30:stride + 0x34], struct.pack("<f", 0.015))
+            if quick:
+                struct.pack_into("<f", expected, stride + 0x30, 0.03)
+        expect(f"slot {slot} race table", cpu.mem_read(addr[race], 8 * stride) == expected, True)
+
+        # ID 3 in each table has a value of 600 at +0x18. Vary only the query copy.
+        price = addr[copy] + 3 * stride + 0x18
+        expect("part query", call("func_ov028_02154828", slot, 3), 600)
+        try:
+            cpu.mem_write(price, struct.pack("<I", 777))
+            expect("edited query", call("func_ov028_02154828", slot, 3), 777)
+            expect("race record unchanged", cpu.mem_read(addr[race], 8 * stride) == expected, True)
+        finally:
+            cpu.mem_write(price, struct.pack("<I", 600))
+
+
+def check_steering(cpu, addr, loaded, slow, raised, quick):
     state = addr["gRaceState"]
     options = addr["data_ov029_02180180"]
     source = addr["data_020b6d90"]
@@ -41,12 +71,14 @@ def check_steering(cpu, addr, loaded, slow, raised):
     def word(address):
         return struct.unpack("<i", cpu.mem_read(address, 4))[0]
 
-    def call(name):
-        cpu.reg_write(UC_ARM_REG_R0, driver)
+    def call(name, r0=driver, r1=0):
+        cpu.reg_write(UC_ARM_REG_R0, r0)
+        cpu.reg_write(UC_ARM_REG_R1, r1)
         cpu.reg_write(UC_ARM_REG_SP, 0x023F0000)
         cpu.reg_write(UC_ARM_REG_LR, stop)
         cpu.emu_start(addr[name], stop, count=200000)
         expect(name, cpu.reg_read(UC_ARM_REG_PC), stop)
+        return cpu.reg_read(UC_ARM_REG_R0)
 
     def use_profile(uc, pc, size, data):
         expect("loaner flag", uc.reg_read(UC_ARM_REG_R0), 0x2737)
@@ -66,10 +98,10 @@ def check_steering(cpu, addr, loaded, slow, raised):
         call("func_ov029_0217049c")
         return word(driver + 0x1C8)
 
-    def prepare(frame, side):
+    def prepare(frame, side, *, engine=1, controller=1):
         cpu.mem_write(source, bytes(0x2B4))
         store(source, 1)
-        cpu.mem_write(addr["gSaveProfile"] + 0x2E, bytes([frame]) + runner_parts(side)[1:])
+        cpu.mem_write(addr["gSaveProfile"] + 0x2E, bytes([frame, engine, controller]) + runner_parts(side)[3:])
         call("func_ov029_0216a43c")
         call("Race_InitDrivers")
         call("func_ov029_02166278")
@@ -78,6 +110,54 @@ def check_steering(cpu, addr, loaded, slow, raised):
         expect("tuning copy", cpu.mem_read(driver + 0x1D0, 0x54) == cpu.mem_read(options + 0x20, 0x54), True)
         return tuple(word(driver + i) for i in (0x208, 0x20C, 0x210, 0x540))
 
+    def check_curve():
+        first, second, third, last = (61, 33, 20, 8) if raised else (86 if quick else 42, 23, 14, 5)
+        engine_limit = addr["gDuelRunnerEngines"] + 0x30 + 0x2C
+        first_threshold = addr["gDuelRunnerControllers"] + 0x4C + 0x2C
+        expect("DWE-L100 speed limit", word(engine_limit), 10)
+        expect("KPC-200 first threshold", word(first_threshold), 3)
+
+        def accelerate(speed, expected):
+            store(driver + 0x1C0, speed)
+            tick(1)
+            expect(f"A at {speed}", word(driver + 0x1C0), expected)
+
+        steering = FULL if raised else NORMAL
+        expect("loaner steering and life", prepare(4, 0), (*steering, 70))
+        expect("speed curve", struct.unpack("<10i", cpu.mem_read(driver + 0x1D0, 40)),
+               (12288, first, 24576, second, 36864, third, 20480, last, 40960, last))
+        for speed, result in ((0, first), (12287, 12288), (12288, 12288 + second),
+                              (24576, 24576 + third), (36864, 36864 + last), (40959, 40960), (40960, 40960)):
+            accelerate(speed, result)
+        print(f"KPC-200: first A {first}, second increment {second}, unboosted speed limit 40960")
+        if raised:
+            return
+
+        # The edit follows controller 1 across engines. Controller 2 stays unchanged.
+        prepare(4, 0, engine=2)
+        accelerate(0, 49 if quick else 24)
+        accelerate(49151, 49152)
+        prepare(4, 0, controller=2)
+        accelerate(0, 56)
+        accelerate(12288, 12310)
+
+        # Change only the threshold, then only the engine limit in emulated RAM.
+        try:
+            store(first_threshold, 2)
+            expect("earlier transition", prepare(4, 0), (*NORMAL, 70))
+            accelerate(8191, 8192)
+            accelerate(8192, 8215)
+            store(first_threshold, 3)
+            store(engine_limit, 8)
+            expect("lower speed limit", prepare(4, 0), (*NORMAL, 70))
+            expect("clipped curve", struct.unpack("<10i", cpu.mem_read(driver + 0x1D0, 40)),
+                   (12288, first, 24576, 23, 32768, 14, 0, 0, 0, 0))
+            accelerate(32767, 32768)
+            accelerate(32768, 32768)
+        finally:
+            store(first_threshold, 3)
+            store(engine_limit, 10)
+
     def check_load():
         # Keep the first 60 in the common part header separate from the actual capacity.
         frame = addr["gDuelRunnerFrames"] + 4 * 0x50
@@ -85,8 +165,8 @@ def check_steering(cpu, addr, loaded, slow, raised):
         expect("frame load field", word(frame + 0x20), 60)
         expect("frame capacity", word(frame + 0x3C), capacity)
         expect("base steering", struct.unpack("<ffi", cpu.mem_read(frame + 0x30, 12)), (1.0, 0.5, 30))
-        expect("slot 1 load", word(addr["data_ov028_02158874"] + 0x30 + 0x20), 60)
-        expect("slot 2 load", word(addr["data_ov028_02158c4c"] + 0x4C + 0x20), 10)
+        expect("slot 1 load", word(addr["gDuelRunnerEngines"] + 0x30 + 0x20), 60)
+        expect("slot 2 load", word(addr["gDuelRunnerControllers"] + 0x4C + 0x20), 10)
 
         def measure(side, load, life, steering, acceleration, unused):
             label = f"capacity {word(frame + 0x3C)}, side {side}"
@@ -114,15 +194,6 @@ def check_steering(cpu, addr, loaded, slow, raised):
             measure(3, 30, 70, floor, (21, 11, 6, 2, 2), 26541)
             measure(4, 30, 100, floor, minimum, 24576)
             measure(6, 40, 120, floor, minimum, 20480)
-
-        # Inject speeds around each active threshold without waiting for a full lap.
-        prepare(4, 0)
-        first, second, third, _, last = fast if raised else stock
-        for speed, result in ((0, first), (12287, 12288), (12288, 12288 + second),
-                              (24576, 24576 + third), (36864, 36864 + last), (40959, 40960), (40960, 40960)):
-            store(driver + 0x1C0, speed)
-            tick(1)
-            expect(f"A at {speed}", word(driver + 0x1C0), result)
 
         # Isolate the two common load fields and probe breakpoints in emulated RAM only.
         armor_load = addr["gDuelRunnerSideParts"] + 4 * 0x40 + 0x20
@@ -153,10 +224,13 @@ def check_steering(cpu, addr, loaded, slow, raised):
             store(armor_load, 30)
             store(frame + 0x20, 60)
             store(frame + 0x3C, capacity)
-        print(f"Beta Frame I: capacity {capacity}, first A {first}, unboosted speed limit 40960")
+        print(f"Beta Frame I: capacity {capacity}, load penalties and breakpoints OK")
 
+    check_part_tables(cpu, addr, call, quick)
     if not slow:
-        check_load()
+        check_curve()
+        if not quick:
+            check_load()
 
     for frame, side, stock, edited, recovery, limit, life in CASES:
         step = edited if slow else stock
@@ -185,12 +259,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     edits = parser.add_mutually_exclusive_group()
+    edits.add_argument("--quick-start", action="store_true", help="expect KPC-200 first acceleration 0.03")
     edits.add_argument("--raised-capacity", action="store_true", help="expect Beta Frame I load capacity 100")
     edits.add_argument("--slow", action="store_true", help="expect Beta Frame I steering step 0.125")
     args = parser.parse_args()
     for root in args.links:
         files = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
-        check = partial(check_steering, slow=args.slow, raised=args.raised_capacity)
+        check = partial(check_steering, slow=args.slow, raised=args.raised_capacity, quick=args.quick_start)
         check_archive(root, files[race_road.ARCHIVE], first_course=check)
         print(f"{root} OK: both directions, saturation, release and life for {len(CASES)} part combinations")
 

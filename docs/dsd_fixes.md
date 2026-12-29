@@ -411,6 +411,16 @@ python tools/dsd_fix.py fold-symbol main data_0212409a gSaveProfile
 python tools/rename_symbol.py data_ov028_02159c40 gDuelRunnerFrames
 ```
 
+The [engine and controller tables](formats/race.md#change-launch-acceleration)
+already have separate base symbols. The two literals at 0x0215398C and
+0x02153994 point at these bases. Keep the copies at 0x0215A24C and
+0x0215A3CC separate for the part queries.
+
+```sh
+python tools/rename_symbol.py data_ov028_02158874 gDuelRunnerEngines --also tools/check_race_steering.py
+python tools/rename_symbol.py data_ov028_02158c4c gDuelRunnerControllers --also tools/check_race_steering.py
+```
+
 ### 7. Long-jump `bl` relocations inside one function (verified)
 
 A Thumb `bl` that the compiler uses as a long jump inside a big function (fix 1) gets a

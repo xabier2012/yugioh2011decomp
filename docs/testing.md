@@ -410,6 +410,11 @@ For [the player's own equipment](formats/race.md#keep-the-players-equipment-in-t
 pass `--equipment-rom build/eur/pac/yugioh2011_eur.nds` to the story
 race and melonDS checks. Use stock parts, course, life and finish rules.
 
+For [launch acceleration](formats/race.md#change-launch-acceleration),
+use `--quick-start` with `tools/check_race_steering.py build/eur/mod`
+and `--acceleration-link build/eur/mod` with the melonDS race driver on
+`build/eur`. Use the original engine, load and steering values.
+
 For [load capacity](formats/race.md#raise-the-load-capacity-of-a-frame),
 use `--raised-capacity` with `tools/check_race_steering.py build/eur/mod`.
 Run the melonDS race driver on `build/eur` with `--capacity-link build/eur/mod`

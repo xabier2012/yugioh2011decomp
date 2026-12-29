@@ -8,6 +8,14 @@ src/ov028/duel_runner.c:
     complete
     .text       start:0x02152698 end:0x02152750
 
+src/ov028/engines.c:
+    complete
+    .data       start:0x02158874 end:0x021589f4
+
+src/ov028/controllers.c:
+    complete
+    .data       start:0x02158c4c end:0x02158eac
+
 src/ov028/side_parts.c:
     complete
     .data       start:0x021591b8 end:0x021594f8

@@ -404,9 +404,9 @@ data_ov028_02158748 kind:data(any) addr:0x02158748
 data_ov028_02158790 kind:data(any) addr:0x02158790
 data_ov028_02158794 kind:data(any) addr:0x02158794
 data_ov028_02158798 kind:data(any) addr:0x02158798
-data_ov028_02158874 kind:data(any) addr:0x02158874
+gDuelRunnerEngines kind:data(any) addr:0x02158874
 data_ov028_021589f4 kind:data(any) addr:0x021589f4
-data_ov028_02158c4c kind:data(any) addr:0x02158c4c
+gDuelRunnerControllers kind:data(any) addr:0x02158c4c
 data_ov028_02158eac kind:data(any) addr:0x02158eac
 gDuelRunnerSideParts kind:data(any) addr:0x021591b8
 data_ov028_021594f8 kind:data(any) addr:0x021594f8

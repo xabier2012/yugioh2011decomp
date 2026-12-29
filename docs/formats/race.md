@@ -288,6 +288,59 @@ python tools/configure.py eur
 ninja sha1 mod pac-sha1
 ```
 
+## Change launch acceleration
+
+In [controllers.c](../../src/ov028/controllers.c), find ID 1 (KPC-200)
+and change only `{3, 0.015f}` to `{3, 0.03f}`. This affects every
+rider using that controller. Leave [engines.c](../../src/ov028/engines.c),
+the frame, other parts and course unchanged.
+
+```sh
+ninja mod
+python tools/check_race_steering.py build/eur
+python tools/check_race_steering.py build/eur/mod --quick-start
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur --acceleration-link build/eur/mod
+```
+
+The [ARM test](../../tools/check_race_steering.py) supplies the profile
+and intercepts the loaner flag to test different combinations. With
+Toru's parts, the first speed increment goes from 42 to 86. The game
+rounds the acceleration times 4096 to 61 or 123 before applying the
+[load penalty](#raise-the-load-capacity-of-a-frame) of 30%. Life stays
+at 70 and the steering step stays at 596523.
+
+| Speed before pressing A | Original speed after one update | Edited speed |
+| ---: | ---: | ---: |
+| 0 | 42 | 86 |
+| 12287 | 12288 | 12288 |
+| 12288 | 12311 | 12311 |
+| 24576 | 24590 | 24590 |
+| 36864 | 36869 | 36869 |
+| 40960 | 40960 | 40960 |
+
+Each controller in slot 2 has four pairs of speed threshold and
+acceleration. Keep their order. The update uses the first threshold
+above the current speed. With thresholds 3, 6, 9 and 5, the fourth
+pair supplies the final increment up to the engine limit of 10.
+Changing to controller 2 leaves the first increment at 56 in both
+builds. With controller 1 and engine 2 the edit changes it from 24
+to 49.
+
+The test also changes the first threshold from 3 to 2 in emulated RAM.
+The second increment then starts at 8192. Separately, setting the slot 1
+engine limit to 8 clips the third threshold to 32768 and clears the
+remaining pairs. These probes leave both ROMs intact. The race uses
+eight records per table, including the empty rows. The part queries
+called from overlay 30 read independent copies. The test changes a
+query value in RAM and verifies that the race records stay intact.
+
+With A held on the opening straight in melonDS, the original rider
+covered 5–6 minimap pixels at the two-second clock change. The edited
+rider covered 7. Both life bars measured 14 pixels.
+
+Restore `0.015f`, run `ninja mod sha1` and check `build/eur/mod` again
+without `--quick-start`.
+
 ## Raise the load capacity of a frame
 
 To remove the overload on Toru's loaner, change only `// load capacity`

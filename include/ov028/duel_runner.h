@@ -35,6 +35,23 @@ typedef struct {
     /* 0x3C */ s32 unk_3C;
 } DuelRunnerSidePart;
 
+typedef struct {
+    /* 0x00 */ DuelRunnerPart part;
+    /* 0x2C */ s32 speedLimit;
+} DuelRunnerEngine;
+
+typedef struct {
+    /* 0x00 */ s32 threshold;
+    /* 0x04 */ float acceleration;
+} DuelRunnerSpeedStep;
+
+typedef struct {
+    /* 0x00 */ DuelRunnerPart part;
+    /* 0x2C */ DuelRunnerSpeedStep steps[4];
+} DuelRunnerController;
+
+extern DuelRunnerEngine gDuelRunnerEngines[8];
+extern DuelRunnerController gDuelRunnerControllers[8];
 extern DuelRunnerFrame gDuelRunnerFrames[17];
 extern DuelRunnerSidePart gDuelRunnerSideParts[13];
 

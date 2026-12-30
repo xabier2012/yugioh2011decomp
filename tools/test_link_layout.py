@@ -11,6 +11,7 @@ LAYOUT = """        OV003_TEXT_START = .;
         duel_slot_effect.o(.text)
         duel_field_transfer.o(.text)
         duel_target_transfer.o(.text)
+        duel_hand_markers.o(.text)
         duel_hand_return.o(.text)
         duel_field_targets.o(.text)
         duel_destruction.o(.text)

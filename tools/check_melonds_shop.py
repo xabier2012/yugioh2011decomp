@@ -7,7 +7,7 @@ import struct
 import tempfile
 import time
 import zlib
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -49,6 +49,7 @@ from check_oath_duel import oath_files
 from check_rpg_paths import Replay
 from check_shop_return import return_files
 from check_story_save import LOCK, StorySave
+from PIL import ImageGrab
 
 CAPTION = (6, 136, 188, 183)
 EMPTY_CENTER = 0x2631F9E3
@@ -91,8 +92,9 @@ def tap_tile(user, hwnd, index):
     tap_screen(user, hwnd, 146 + 40 * column, 57 + 51 * row)
 
 
-def tap_screen(user, hwnd, x, y):
-    """Touch a point relative to the bottom screen."""
+@contextmanager
+def hold_screen(user, hwnd, x, y):
+    """Hold a point relative to the bottom screen."""
     rect = (ct.c_long * 4)()
     if not user.GetClientRect(hwnd, ct.byref(rect)):
         raise ct.WinError(ct.get_last_error())
@@ -105,9 +107,14 @@ def tap_screen(user, hwnd, x, y):
     send(0x200, 0)
     send(0x201, 1)
     try:
-        time.sleep(0.12)
+        yield
     finally:
         send(0x202, 0)
+
+
+def tap_screen(user, hwnd, x, y):
+    with hold_screen(user, hwnd, x, y):
+        time.sleep(0.12)
 
 
 def saved_pairs(kinds):
@@ -403,6 +410,39 @@ def oath_step(phase, crc, hit):
     return phase
 
 
+def hand_cursor(screen):
+    # The cyan cursor pulses in red only. Check the center of each top edge.
+    selected = [x for x in range(56, 201, 24) if screen.getpixel((x, 356))[1:] == (251, 243)]
+    return selected[0] if len(selected) == 1 else None
+
+
+def check_repeat_samples(first, second, elapsed, repeat):
+    # This separates two widely spaced settings, not an exact frame count.
+    if repeat == 30:
+        expect("first two hand moves", (first, second), (152, 176))
+    expect("slow hand repeat", elapsed >= 0.2, repeat == 30)
+
+
+def hold_hand_arrow(user, hwnd, x, repeat):
+    first = None
+    with hold_screen(user, hwnd, x, 184):
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            time.sleep(0.015)
+            image = ImageGrab.grab(window=hwnd)
+            cursor = hand_cursor(image.crop((0, image.height - HEIGHT * 2, WIDTH, image.height)).convert("RGB"))
+            if cursor is None:
+                continue
+            if first is None and cursor != 128:
+                first, start = cursor, time.monotonic()
+            elif first is not None and cursor != first:
+                elapsed = time.monotonic() - start
+                check_repeat_samples(first, cursor, elapsed, repeat)
+                print(f"Held arrow: {first} to {cursor} after {elapsed:.3f} s")
+                return
+    raise SystemExit("no second hand move while holding the arrow")
+
+
 def check_hand_arrows(crc, column):
     left = column * 8
     right = 240 - left
@@ -415,7 +455,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
          after_win=None, memory_stars=1, prize_row=None, collect=False, clear_pairs=None, save_next=False,
          fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume=None,
          hint_display=None, banish_target=False, summon_turn=None, deal_order=None, take_double=False, triple=False,
-         marker_column=None):
+         marker_column=None, hand_repeat=None):
     duel_row = 1 if salida else 2
     invitation = 0xC101821A if salida else 0xAC0C5A72
     spells = SALIDA_SPELLS if salida else SPELLS
@@ -518,15 +558,21 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
         elif phase in ("eight cards", "scroll hand"):
             if crc((23, 274, 182, 290)) != 0x8B60932D:
                 return
-            # The cyan cursor pulses in red only. Check the center of each top edge.
-            selected = [x for x in range(56, 201, 24) if screen.getpixel((x, 356))[1:] == (251, 243)]
-            if phase == "eight cards" and selected == [128]:
+            selected = hand_cursor(screen)
+            if phase == "eight cards" and selected == 128:
                 check_hand_arrows(crc, marker_column)
                 time.sleep(0.6)
                 # Four pixels inside the outer edge, beyond the old hit box at column two.
-                tap_screen(user, hwnd, 252 - 8 * marker_column, 184)
+                x = 252 - 8 * marker_column
+                if hand_repeat:
+                    hold_hand_arrow(user, hwnd, x, hand_repeat)
+                    time.sleep(0.25)
+                else:
+                    tap_screen(user, hwnd, x, 184)
                 phase = "scroll hand"
-            elif phase == "scroll hand" and len(selected) == 1 and selected != [128]:
+            elif phase == "scroll hand" and selected not in (None, 128):
+                if hand_repeat == 30:
+                    expect("cursor after release", selected, 176)
                 check_hand_arrows(crc, marker_column)
                 return True
         elif phase.startswith("Oath "):
@@ -936,7 +982,7 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
           salida=False, after_win=None, memory_stars=1, prize_row=None, board=None, multiplier=1, clear_pairs=None, save_next=False,
           fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume_next=None,
           hint_display=None, banish_target=False, summon_turn=None, deal_order=None, save_resumed=False, hint_count=3,
-          double_factor=None, triple=False, marker_column=None):
+          double_factor=None, triple=False, marker_column=None, hand_repeat=None):
     with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -954,7 +1000,7 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
              reply=reply, set_only=set_only, return_target=return_target, summon_turn=summon_turn, deal_order=deal_order,
              resume=struct.unpack_from("<9H", board, 8) if hint_display else None, hint_display=hint_display,
              banish_target=banish_target, take_double=double_factor is not None, triple=triple,
-             marker_column=marker_column)
+             marker_column=marker_column, hand_repeat=hand_repeat)
         if marker_column is not None:
             print(f"{link} melonDS OK: Graceful Charity, hand arrows at inset {marker_column}, cursor moved")
             return
@@ -1030,6 +1076,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("emulator", type=Path)
     parser.add_argument("link", type=Path)
+    parser.add_argument("--hand-repeat", type=int, choices=(2, 30),
+                        help="hold the arrow and distinguish quick and slow repeats with --marker-column")
     parser.add_argument("--marker-column", type=int, choices=(2, 3),
                         help="check the hand arrows with the player going first against Narumi")
     parser.add_argument("--after-win", choices=("memory", "shop", "reply"), help="win against Salida with a five-card test deck")
@@ -1069,14 +1117,16 @@ def main():
     typhoon.add_argument("--banish-target", action="store_true", help="expect Typhoon to banish the selected spell")
     typhoon.add_argument("--return-target", action="store_true", help="expect Typhoon to return its target to hand")
     args = parser.parse_args()
+    if args.hand_repeat and args.marker_column is None:
+        parser.error("--hand-repeat requires --marker-column")
     if args.marker_column is not None:
-        if any(v for k, v in vars(args).items() if k not in ("emulator", "link", "marker_column")):
+        if any(v for k, v in vars(args).items() if k not in ("emulator", "link", "marker_column", "hand_repeat")):
             parser.error("--marker-column requires a standalone player-first link")
         # A non-regulation deck makes the hand independent of the shuffle.
         deck = struct.pack("<3I40H100x", 40, 0, 0, *([0x12CC] * 40))
         save = start(args.link, deck)
         check(args.emulator, args.link, args.link / "yugioh2011_eur.nds", save, 9, 1330,
-              marker_column=args.marker_column)
+              marker_column=args.marker_column, hand_repeat=args.hand_repeat)
         return
     if bool(args.oath_rom) != (args.first_spell in OATH_CHECKS):
         parser.error("use --oath-rom with --first-spell oath-miss or oath-hit")

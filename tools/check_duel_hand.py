@@ -540,7 +540,7 @@ class CursorChecks(HandChecks):
             self.cpu.mem_write(m.state, initial)
             self.cpu.mem_write(touch, panel)
 
-    def movement(self, sample):
+    def movement(self, sample, repeat):
         m, row = self.m, self.side ^ self.viewer
         arrow = 1 - row
         x, y = self.marker_x[arrow] + 8, (184, 8)[row]
@@ -554,7 +554,7 @@ class CursorChecks(HandChecks):
             sample(x, y, contact)
             self.cpu.mem_write(keys, struct.pack("<H", key))
             m.arm("func_ov003_0216d624", m.field)
-            check("hand repeat", m.read32(m.field + 0x978), timer)
+            check("hand repeat", m.read32(m.field + 0x978), timer & 0xFFFFFFFF)
             check("cursor", m.read32(m.selection), 0xDEAD0000 | self.location(index))
             check("saved cursor", m.read32(m.selection + 4), 0xBEEF0000 | self.location(index))
             self.windows(first, refresh=refresh)
@@ -567,8 +567,14 @@ class CursorChecks(HandChecks):
             first = max(0, index - 6)
             tick(1, index, first, 2, moved=True, refresh=True,
                  writes=self.tiles(row, arrow, pressed=True) if index == 7 else [])
-            tick(int(index != 0), index, first, 1,
-                 writes=self.tiles(row, arrow) if index == 0 else [])
+            if index:
+                for elapsed in range(1, repeat):
+                    tick(1, index, first, 1 if repeat == 2 else elapsed - repeat)
+            else:
+                # Interrupt an extended wait before testing the first D-pad sample.
+                if repeat > 2:
+                    tick(1, index, first, 1 - repeat)
+                tick(0, index, first, 1, writes=self.tiles(row, arrow))
 
         # Reverse across the seam with the D-pad and move within the window.
         back, forward = (0x10, 0x20) if row else (0x20, 0x10)
@@ -592,7 +598,7 @@ class CursorChecks(HandChecks):
             tick(0, index, 3 if index == 9 else 0, 0, moved=True, refresh=index == 9, key=back)
         tick(0, 9, 3, 0)
 
-    def run(self, records, viewer):
+    def run(self, records, viewer, repeat=2):
         cards = [cid for cid, *_ in records]
         check("cursor fixture size", len(cards), 10)
         m = self.m
@@ -631,7 +637,7 @@ class CursorChecks(HandChecks):
                 self.side, self.hand = side, m.field + 0x610 + 0x144 * side
                 self.dispatch(cards)
                 self.boundaries()
-                self.movement(sample)
+                self.movement(sample, repeat)
                 self.releases(sample, records)
                 self.reset(cards)
         self.controls()

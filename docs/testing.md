@@ -910,6 +910,12 @@ hand transfers and cursor input with both viewers, skipping the unrelated
 summon, payment and animation tests. Check the first press, held input
 and release as well as the seven-to-eight card threshold.
 
+For [held arrows](shift.md#slow-down-hand-scrolling), add
+`--hand-repeat 30` to the marker check on the edited link. Use 2 for
+the control. The ARM check counts field updates. The Windows shop check
+with the same flags distinguishes fast and slow movement by sampling
+the cursor while holding the stylus. It needs a player-first build.
+
 For [Dreadmaster's duplicate picks](shift.md#skip-duplicate-picks-for-dreadmaster),
 run `python tools/check_salida.py build/eur/mod --copies stock` or
 `--copies distinct` to match the build. Check the original list, ranks,

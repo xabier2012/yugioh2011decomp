@@ -3543,6 +3543,45 @@ away from the center. The test stops before discarding. Use column 3
 and the player-first change alone for the original positions and a
 tap at (228, 184). Restore both source values and run `ninja sha1 mod`.
 
+#### Slow down hand scrolling
+
+In [duel_hand_markers.c](../src/ov003/duel_hand_markers.c), set
+`HAND_REPEAT_TICKS` to 30 instead of 2. Keep `MARKER_COLUMN` at 3.
+For the Windows test, also use the temporary player-first assignment
+in [the arrow placement example](#move-the-hand-arrows).
+
+```sh
+ninja mod
+python tools/check_card_preview.py --marker-column 3 --hand-repeat 30 build/eur/mod
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --marker-column 3 --hand-repeat 30
+```
+
+The first touch still moves the cursor. Holding the arrow now advances
+one card every 30 field updates. The original handler stores 2 at
+0x0216DA30 and tests for exactly 2 at 0x0216DAA8 before playing sound
+73 and saving the cursor. On the next held sample the C update uses
+a negative count from −29 through −1 so it cannot collide with that
+value. At zero the handler accepts another move. Lifting the stylus
+during the wait leaves 1 for the release and zero on the next update.
+The compiler rejects intervals below two.
+
+At 30 updates the marker unit grows from 0x280 to 0x2B0 bytes.
+The [mod linker](../tools/link_layout.py) leaves its previous span
+reserved and places the four functions at the end of overlay 3 code.
+All five incoming calls follow the move. The next original function
+stays at 0x0217139C and the coordinate table moves to 0x02291F30
+in this example.
+
+The ARM check follows both rows through the wrap, including the saved
+cursor, window, sound, BG0 writes and a D-pad reversal immediately
+after release. In melonDS, hold the right arrow during Graceful Charity's
+discard prompt. The highlight stays on X=152 before moving to 176.
+It stays at 176 when released. The test uses a 0.2 second threshold
+between observed moves to distinguish the two settings. Only the ARM
+check measures the exact update count. For the control, use 2 in the
+source and both commands with the same player-first setup. Restore
+both files and run `ninja sha1 mod`.
+
 #### Hand selection and playback
 
 ```sh

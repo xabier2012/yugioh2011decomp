@@ -16,6 +16,13 @@
 #define FLIP_X         0x400
 #define BLANK_TILE     0x706F
 
+// Field updates between moves while holding a hand arrow.
+#define HAND_REPEAT_TICKS 2
+
+#if HAND_REPEAT_TICKS < 2 || HAND_REPEAT_TICKS > 2147483647
+#error "HAND_REPEAT_TICKS must fit in a signed word and be at least two"
+#endif
+
 extern struct {
     /* 0x0 */ u32 unk_0;
     /* 0x4 */ u32 flags;
@@ -88,10 +95,22 @@ void DuelField_UpdateHandMarkers(DuelField *field)
         field->handRepeat--;
     }
     if (!Touch_HasContact()) {
+        if (HAND_REPEAT_TICKS > 2 && field->handRepeat < 0) {
+            // Ignore the release itself, then allow the next input.
+            field->handRepeat = 1;
+        }
         for (row = 0; row < 2; row++) {
             for (arrow = 0; arrow < 2; arrow++) {
                 DuelField_DrawHandMarker(field, row, arrow, FALSE);
             }
+        }
+    } else if (HAND_REPEAT_TICKS > 2) {
+        // The input handler stores 2 on a move and checks for that exact value.
+        // On the next held sample, count up to zero to avoid reloading at 2.
+        if (field->handRepeat == 1) {
+            field->handRepeat = 1 - HAND_REPEAT_TICKS;
+        } else if (field->handRepeat < 0) {
+            field->handRepeat++;
         }
     }
 }

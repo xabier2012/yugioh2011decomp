@@ -578,7 +578,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    checks replacement, rejection and release order. On rejection the
    game still updates the cached CID. Nine [hand functions](code_progress.md#overlay-3-hand-records)
    link from C. You can [move both arrows](shift.md#move-the-hand-arrows)
-   with their touch targets and pressed images. The [hand replay](shift.md#hand-edits-and-input) checks
+   with their touch targets and pressed images and [adjust how often
+   they repeat](shift.md#slow-down-hand-scrolling). The
+   [hand replay](shift.md#hand-edits-and-input) checks
    field transfers, token exclusion, reveal masks, positions, touch
    boundaries and BG0 markers on both sides. With ten cards per player
    it follows touch and D-pad input through cursor wrap, scrolling and

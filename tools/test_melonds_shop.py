@@ -27,15 +27,26 @@ def test_hand_arrow_positions(column):
         shop.check_hand_arrows(fields.get, column)
 
 
-def test_hand_arrow_deck(tmp_path, monkeypatch):
+@pytest.mark.parametrize(("repeat", "elapsed"), [(2, 0.04), (30, 0.48)])
+def test_hand_repeat_samples(repeat, elapsed):
+    shop.check_repeat_samples(152, 176, elapsed, repeat)
+    with pytest.raises(SystemExit, match="slow hand repeat"):
+        shop.check_repeat_samples(152, 176, elapsed, 32 - repeat)
+    with pytest.raises(SystemExit, match="first two hand moves"):
+        shop.check_repeat_samples(152, 200, 0.48, 30)
+
+
+@pytest.mark.parametrize("repeat", [None, 2, 30])
+def test_hand_arrow_deck(tmp_path, monkeypatch, repeat):
     save = Mock(return_value=b"save")
     check = Mock()
     monkeypatch.setattr(shop, "start", save)
     monkeypatch.setattr(shop, "check", check)
-    monkeypatch.setattr("sys.argv", ["check", "emu", str(tmp_path), "--marker-column", "2"])
+    extra = ["--hand-repeat", str(repeat)] if repeat else []
+    monkeypatch.setattr("sys.argv", ["check", "emu", str(tmp_path), "--marker-column", "2", *extra])
     shop.main()
     save.assert_called_once_with(tmp_path, struct.pack("<3I40H100x", 40, 0, 0, *([0x12CC] * 40)))
-    assert check.call_args.kwargs == {"marker_column": 2}
+    assert check.call_args.kwargs == {"marker_column": 2, "hand_repeat": repeat}
     assert check.call_args.args[2:4] == (tmp_path / "yugioh2011_eur.nds", b"save")
     monkeypatch.setattr("sys.argv", ["check", "emu", str(tmp_path), "--marker-column", "2", "--salida"])
     with pytest.raises(SystemExit):

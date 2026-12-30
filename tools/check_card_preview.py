@@ -444,11 +444,11 @@ def check_summon_clock(root, bin2, files, pictures):
                 record = hand.cannon(viewer, 3, 2, 1, 0, slot, playback=record, probe=probe)
 
 
-def check_hand_markers(root, bin2, files, pictures, column):
+def check_hand_markers(root, bin2, files, pictures, column, repeat=2):
     HandChecks(Preview(root, bin2, files, pictures), column).run(CARDS, 0xF3C)
     hand_cards = [card for card in CARDS if card[0] != 0xF3C] * 2
     for viewer in (0, 1):
-        CursorChecks(Preview(root, bin2, files, pictures), column).run(hand_cards[:10], viewer)
+        CursorChecks(Preview(root, bin2, files, pictures), column).run(hand_cards[:10], viewer, repeat)
 
 
 def check_card_preview(root, bin2, files, pictures):
@@ -493,7 +493,10 @@ if __name__ == "__main__":
     mode.add_argument("--marker-column", type=int, choices=(2, 3),
                       help="only check hand edits and cursor input with arrows inset by this many tiles")
     mode.add_argument("--all-cards", action="store_true", help="also load every mapped CID in a single-card hand")
+    parser.add_argument("--hand-repeat", type=int, help="expected updates between held moves with --marker-column")
     args = parser.parse_args()
+    if args.hand_repeat is not None and (args.marker_column is None or args.hand_repeat < 2):
+        parser.error("--hand-repeat requires --marker-column and an interval of at least two")
     archives = pac.nitrofs_files((args.links[0] / "yugioh2011_eur.nds").read_bytes())
     bin2 = dict(pac.parse_pac(archives["Data_arc_pac/bin2.pac"]))
     files = {"/duel2d/" + name: data for name, data in pac.parse_pac(archives["Data_arc_pac/duel2d.pac"])}
@@ -506,8 +509,9 @@ if __name__ == "__main__":
     pictures = dict(pac.parse_pac(archives["Data_arc_pac/card.pac"]))
     for root in args.links:
         if args.marker_column is not None:
-            check_hand_markers(root, bin2, files, pictures, args.marker_column)
-            print(f"{root} hand arrows OK: inset {args.marker_column}, both rows and viewers, touch and D-pad")
+            repeat = args.hand_repeat or 2
+            check_hand_markers(root, bin2, files, pictures, args.marker_column, repeat)
+            print(f"{root} hand arrows OK: inset {args.marker_column}, repeat {repeat}, both rows and viewers, touch and D-pad")
             continue
         check_card_preview(root, bin2, files, pictures)
         print(f"{root} hand previews OK: transfers, markers, both cursors, release, playback, hand costs, Machina Cannon prompts, position, field notices, cursor, touch and button placement, summon waits, combined field and effect OAM, timer queries and BG0 controls, touch and SELECT toggles, 8 live countdowns, ATK, Fengsheng Mirror, 8 frames, queue wrap, replacement, rejection and 24 palette transfers")

@@ -386,6 +386,11 @@ Use `atk-first` on the original. Add `--melonds path/to/melonDS.exe`
 to compare the two monsters and the spell in the selection screen
 without completing the trade.
 
+To [exclude Adhesion Trap Hole from trades](formats/rpg_ws.md#exclude-an-extra-trade-reward), run
+`python tools/check_reward_exit.py build/eur/mod --trade-draw skip-adhesion`.
+Use `original` for the unedited draw. Add `--melonds path/to/melonDS.exe`
+to check payment and reload separately from the fixed ARM seed.
+
 For the [two stat icons](arm9_main.md#move-the-atk-and-def-icons-in-a-duel),
 use `python tools/check_card_info.py build/eur/mod --stat-icon-y 136`
 for just the sprite and heading checks. Add `--stat-icon-y 136` to

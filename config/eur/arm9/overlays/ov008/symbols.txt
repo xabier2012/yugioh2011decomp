@@ -280,7 +280,7 @@ func_ov008_02161214 kind:function(arm,size=0x140) addr:0x02161214
 func_ov008_02161354 kind:function(arm,size=0xd4) addr:0x02161354
 func_ov008_02161428 kind:function(arm,size=0xd4) addr:0x02161428
 func_ov008_021614fc kind:function(arm,size=0xd4) addr:0x021614fc
-func_ov008_021615d0 kind:function(arm,size=0x2c) addr:0x021615d0
+Trade_NextRandom kind:function(arm,size=0x2c) addr:0x021615d0
 func_ov008_021615fc kind:function(arm,size=0x4) addr:0x021615fc
 func_ov008_02161600 kind:function(arm,size=0x4) addr:0x02161600
 func_ov008_02161604 kind:function(arm,size=0x48) addr:0x02161604
@@ -594,7 +594,7 @@ data_ov008_021730b8 kind:data(any) addr:0x021730b8
 data_ov008_021730e0 kind:data(any) addr:0x021730e0
 data_ov008_02173108 kind:data(any) addr:0x02173108
 data_ov008_0217312c kind:data(any) addr:0x0217312c
-data_ov008_02173188 kind:data(any) addr:0x02173188
+gTradeExcludedCids kind:data(any) addr:0x02173188
 data_ov008_021732b0 kind:data(any) addr:0x021732b0
 data_ov008_021732d0 kind:data(any) addr:0x021732d0
 data_ov008_021732f0 kind:data(any) addr:0x021732f0

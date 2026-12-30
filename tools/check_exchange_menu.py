@@ -63,7 +63,8 @@ def bind_cards(m, root, cards):
         cpu.mem_write(FILES + field, struct.pack("<I", base))
         cpu.mem_write(base, cards[name])
     expect("candidate count", cpu.mem_read(addr["gCardCount"], 4), struct.pack("<I", 4306))
-    expect("first exclusion", cpu.mem_read(addr["data_ov008_02173188"], 4), struct.pack("<I", 3400))
+    excluded = [3400, 3500, *(cid for cid in range(3900, 3976) if cid not in (3928, 3930, 3932, 3968))]
+    expect("excluded CIDs", cpu.mem_read(addr["gTradeExcludedCids"], 74 * 4), struct.pack("<74I", *excluded))
     m.call("func_ov008_0214c840", 0, thumb=False)
     expect("exchange list IDs", struct.unpack("<6I", cpu.mem_read(addr["data_ov008_0217c9a0"], 24)),
            (0, 0, 4, 3, 2, 1))
@@ -166,8 +167,9 @@ class ExchangeMenu(FontCache):
                int(done))
         self.seed = advance(self.seed)
         if draw is not None:
-            self.seed = advance(self.seed)
-            expect("draw index", ((self.seed >> 16) & 0x7FFF) % 4306, draw)
+            for index in (draw if isinstance(draw, tuple) else (draw,)):
+                self.seed = advance(self.seed)
+                expect("raw draw index", ((self.seed >> 16) & 0x7FFF) % RECORD_COUNT, index)
         expect("generator state", self.word(self.work + 0x6F0), self.seed)
 
     def open(self, *, expected_label=None):
@@ -203,7 +205,7 @@ class ExchangeMenu(FontCache):
         pen = (self.word(p + 16), self.word(p + 20), self.word(p + 40))
         expect(self.lang + " label", (*pen, zlib.crc32(tiles)), expected_label or LABELS[self.lang])
 
-    def close(self, choice, cues, new=None):
+    def close(self, choice, cues, new=None, *, indices=None):
         p = self.prompt
         expect("choice", self.word(p + 0x6C), choice & 0xFFFFFFFF)
         expect("stopped script", (self.word(self.script + 4), self.word(self.script + 0x14)), (0, 0))
@@ -212,8 +214,10 @@ class ExchangeMenu(FontCache):
         calls = [("Script_Stop", self.script)]
         if choice == 0:
             if not self.empty:
-                calls.extend([("Card_GetCid", CARDS[self.old][0]), ("Card_GetCid", CARDS[new][0]),
-                              ("Card_RemoveCopies", self.old, 1)])
+                if indices is None:
+                    indices = (CARDS[new][0],)
+                calls.extend(("Card_GetCid", index) for index in (CARDS[self.old][0], *indices))
+                calls.append(("Card_RemoveCopies", self.old, 1))
             calls.append(("Save_SetVariable", VARIABLE, new))
         expect("calls through exchange", self.calls, calls)
         expect("copies retained", self.call("Card_GetOwnedCount", self.old), int(choice != 0 or self.empty))

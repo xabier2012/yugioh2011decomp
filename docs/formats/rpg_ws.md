@@ -3045,6 +3045,8 @@ generator, and 0x021591C8 takes the remainder modulo 4,306.
 | 0x2044 | 2331 | 3344 (same), 1666 | 0x1843 |
 | 0x2044 | 5263 | 1 (excluded CID 3400), 1790 | 0x18DC |
 | 0x2044 | 1307 | 0 (zero CID), 1040 | 0x150B |
+| 0x2044 | 63 | 244 (excluded CID 3975), 3673 | 0x21B0 |
+| 0x2098 | 3820052717 | 1222 (original setting) | 0x15F8 |
 | Empty list | 6310 | No draw | 0 |
 
 An accepted draw removes one old copy. The empty list preserves it.
@@ -3165,7 +3167,7 @@ header tiles, input gate, cursor, submenu, requests, collection,
 variable 48 and warning. The base, `shift-ov028` and `shift-ov031` checks each
 rejected seven changes to the palette, maps, tiles, cached cells and
 field parameters. Each also caught 12 altered values in the map,
-script, exchange state and captions. The scene exit check adds six
+script, exchange state and captions. The scene exit check adds eight
 direct selections, seven stock prompts, one edited prompt, four
 scene exits, 33 group releases and six commits per link. The base, `shift-ov031` and
 `shift-handoff` checks each rejected five changes to panel and field
@@ -3181,6 +3183,41 @@ graphics loads and sound playback. Only the separate scene exit
 check transfers story and collection RAM before saving. The
 [melonDS trade](save.md#trading-with-helio-in-melonds) checks the
 offer through the field save with a prepared collection.
+
+###### Exclude an extra trade reward
+
+In [trade_rewards.c](../../src/ov008/trade_rewards.c), set
+`TRADE_EXTRA_EXCLUDED_INDEX` to the **internal_id** from the card
+properties export. Use 1 through 4305, or 0 to disable the filter.
+The original table uses **CIDs**. Its loop reads exactly 74 words,
+so appending a word would have no effect and replacing one could
+allow a token. Leave all 74 in place.
+
+For example, use 1222 for Adhesion Trap Hole (CID 0x15F8).
+Run `ninja mod` and then
+`python tools/check_reward_exit.py build/eur/mod --trade-draw skip-adhesion`.
+The ARM test offers Solidarity with seed 1464, opens the English
+prompt and presses A one frame before the touch release above.
+With the original setting the first draw wins. With 1222 excluded,
+`Trade_NextRandom` returns zero for that draw. The caller looks up
+record zero, rejects its zero CID and draws 3344 (Naturia Barkion).
+Only one copy of Solidarity is removed. The test passes the paid
+collection and variable 48 to the story replay, checks the grant
+and reloads the save.
+
+Each call still advances the state at +0x6F0 exactly once. The
+selection update ignores the return value. The confirmation code
+takes the remainder of the 15-bit result modulo 4306. The filter
+uses the same divisor and assumes the original record count.
+In this example the mod link moves the 44-byte routine to the end
+of overlay 8 text, where it takes 84 bytes. The retry loop itself
+remains in the original object.
+
+Add `--melonds path/to/melonDS.exe` to trade from a prepared field
+save and check one payment, one allowed reward and persistence
+across two boots. Timing changes the live draw. Only the ARM test
+forces the first candidate. Restore 0, run `ninja sha1 mod`, then
+repeat the ARM command with `--trade-draw original`.
 
 ##### DP prices and deductions
 

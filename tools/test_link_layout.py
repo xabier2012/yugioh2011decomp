@@ -1,4 +1,4 @@
-"""Check mod-only placement of independent duel routines."""
+"""Check mod-only placement of independent overlay routines."""
 
 import pytest
 from link_layout import MOVABLE_TEXT, move_resized_text, text_span
@@ -48,13 +48,21 @@ LAYOUT = """        OV003_TEXT_START = .;
         ai.o(.text)
         . = ALIGN(4);
         OV005_TEXT_END = .;
+        OV008_TEXT_START = .;
+        trade_rewards.o(.text)
+        menu.o(.text)
+        . = ALIGN(4);
+        OV008_TEXT_END = .;
 """
 
 
+ANCHORS = {"OV003": "original.o", "OV005": "ai.o", "OV008": "menu.o"}
+
+
 @pytest.mark.parametrize("name", MOVABLE_TEXT)
-def test_resized_duel_text(name):
+def test_resized_overlay_text(name):
     module, size = MOVABLE_TEXT[name]
-    anchor = "original.o" if module == "OV003" else "ai.o"
+    anchor = ANCHORS[module]
     assert move_resized_text(LAYOUT, name, size) == LAYOUT
     selector = f"{name}(.text)"
     for change in (-4, 24):
@@ -79,7 +87,7 @@ def test_combined_growth_preserves_code_order():
     linked = LAYOUT
     for name, (_, size) in MOVABLE_TEXT.items():
         linked = move_resized_text(linked, name, size + 16)
-    for module, anchor in (("OV003", "original.o"), ("OV005", "ai.o")):
+    for module, anchor in ANCHORS.items():
         body = linked.split(f"{module}_TEXT_START")[1].split(f"{module}_TEXT_END")[0]
         before, after = body.split(f"{anchor}(.text)")
         names = [name for name, (owner, _) in MOVABLE_TEXT.items() if owner == module]

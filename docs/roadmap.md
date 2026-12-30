@@ -939,7 +939,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     controlled English save and reaches the save prompt without walking.
     A [trade in melonDS](formats/save.md#trading-with-helio-in-melonds)
     starts beside Helio and checks payment and reward across two
-    boots and two field saves. Follow the unlock from a new game,
+    boots and two field saves. The [trade generator](formats/rpg_ws.md#exclude-an-extra-trade-reward)
+    and all 74 exclusions link from C. The extra filter works with
+    a larger routine. Recover the caller that retries and charges
+    the player. Follow the unlock from a new game,
     earn the cards in play and reach the trade without supplying flags.
     The French `tow04` message 61 has only been checked in a separate text
     box. Find its caller.

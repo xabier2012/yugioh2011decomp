@@ -281,7 +281,7 @@ def check_exchange(emulator, link, backup, collection, saved):
     print(f"{link} melonDS OK: Continue, three notices, car02, B then A, Data saved, collection and story")
 
 
-def check_trade(emulator, link, backup, collection):
+def check_trade(emulator, link, backup, collection, *, excluded_index=None):
     with field_save(emulator, link, backup, trade=True) as cart:
         actual = cart.cpu.mem_read(cart.profile + COLLECTION, COLLECTION_SIZE)
         # The first English row in this collection is Hydro Pressure Cannon.
@@ -297,6 +297,7 @@ def check_trade(emulator, link, backup, collection):
         expect("one reward", len(changes), 1)
         received, (before, after) = changes.popitem()
         expect("new copy", (received > 0, after), (True, before + 1))
+        expect("allowed reward", received != excluded_index, True)
         for index, (old, new) in enumerate(zip(collection[FLAGS:], actual[FLAGS:], strict=True)):
             if index == received:
                 # The picture flag, acquired bit and first-acquisition marker.

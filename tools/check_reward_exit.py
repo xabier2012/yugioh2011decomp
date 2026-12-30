@@ -5,6 +5,8 @@ import struct
 from contextlib import ExitStack
 from pathlib import Path
 
+import fw_font
+import lcfont
 import pac
 from check_display_cells import ARGS, Machine, expect
 from check_exchange_menu import (
@@ -14,6 +16,7 @@ from check_exchange_menu import (
     OFFSET,
     VARIABLE,
     WORK,
+    ExchangeMenu,
     bind_cards,
     verify_menu,
 )
@@ -38,7 +41,7 @@ from unicorn.arm_const import (
 ENGLISH = 1
 
 
-def exchange(root, cards):
+def exchange(root, cards, *, skip_adhesion=False):
     """Supply one selected card and run the actual random draws, rejections and save writes."""
     m = Machine(root, duel=False, hooks=[])
     cpu, addr = m.cpu, m.addr
@@ -61,6 +64,8 @@ def exchange(root, cards):
         (0x2044, 2331, [3344, 1666], 0x1843),  # Same card.
         (0x2044, 5263, [1, 1790], 0x18DC),  # Excluded.
         (0x2044, 1307, [0, 1040], 0x150B),  # Zero CID.
+        (0x2044, 63, [244, 3673], 0x21B0),  # Last exclusion, Malus Token.
+        (0x2098, 3820052717, [0, 3344] if skip_adhesion else [1222], 0x2044 if skip_adhesion else 0x15F8),
         (0x2044, 6310, [], 0),  # Empty list.
     )
     results = {}
@@ -269,15 +274,44 @@ class RewardExit(Exit):
                 self.saved_story = bytes(self.cpu.mem_read(addr["gStorySave"], STORY_SIZE))
 
 
+def trade_draw(root, table, files, cards, skip, emulator):
+    """Press A one frame before the touch release used by the regular English case."""
+    direct = exchange(root, cards, skip_adhesion=skip)
+    fonts = tuple(dict(pac.parse_pac(files[path])) for path in (fw_font.ARCHIVE, lcfont.ARCHIVE))
+    menu = ExchangeMenu(root, cards, fonts, "e", 0x2098, 1464)
+    menu.open()
+    menu.tick(1, draw=(1222, 3344) if skip else 1222)
+    cid = 0x2044 if skip else 0x15F8
+    indices = (0, 3344) if skip else (1222,)
+    trade = menu.close(0, [0x4A], cid, indices=indices)
+    expect("prompt and direct draw", trade.variable, direct[cid])
+    if skip:
+        RewardExit(root, files).verify_reward(root, table, "car02", cid, trade.variable, trade=trade)
+    print(f"{root} OK: 8 exchange cases, one payment, candidates {indices}, variable 48 = {cid:#06x}")
+    if emulator:
+        from check_exchange_entry import enter
+        from check_melonds_exchange import check_trade
+
+        _, backup = enter(root, table, files, cards, fonts, make_save=True)
+        check_trade(emulator, root, *backup, excluded_index=1222 if skip else None)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--rom", type=Path)
+    parser.add_argument("--trade-draw", choices=("original", "skip-adhesion"), help="only check the trade draw example")
+    parser.add_argument("--melonds", type=Path, help="also trade in Windows melonDS 1.1 with --trade-draw")
     args = parser.parse_args()
+    if args.melonds and (not args.trade_draw or args.rom):
+        parser.error("--melonds requires --trade-draw and the link's own ROM")
     files = pac.nitrofs_files((args.rom or args.links[0] / "yugioh2011_eur.nds").read_bytes())
     cards = dict(pac.parse_pac(files["Data_arc_pac/bin2.pac"]))
     for root in args.links:
         table = overlays((root / "yugioh2011_eur.nds").read_bytes())
+        if args.trade_draw:
+            trade_draw(root, table, files, cards, args.trade_draw == "skip-adhesion", args.melonds)
+            continue
         direct = exchange(root, cards)
         results = verify_menu(root, files, cards)
         expect("prompt and direct draws", {cid: t.variable for cid, t in results.items()},
@@ -285,7 +319,7 @@ def main():
         swept = RewardExit(root, files).verify_reward(root, table, "bad09", 0x2098, struct.pack("<H", 123))
         for cid in (0, *CARDS):
             swept += RewardExit(root, files).verify_reward(root, table, "car02", cid, results[cid].variable, trade=results[cid])
-        print(f"{root} OK: 6 exchange cases, 7 prompts, 1 edited prompt, 4 exits, 3 cards, 2 portraits, {swept} group releases, "
+        print(f"{root} OK: 8 exchange cases, 7 prompts, 1 edited prompt, 4 exits, 3 cards, 2 portraits, {swept} group releases, "
               "6 commits, 3 interrupted loads, 3 retries, 3 normal loads")
 
 

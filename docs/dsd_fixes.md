@@ -2992,6 +2992,23 @@ above, the [search](../src/ov005/duel_ai_effect_targets.c) tests
 its return value for a positive card ID. The write at 0x02368194
 sets the query answer directly, bypassing the ranked selection loop.
 
+### Overlay 8 trade rewards
+
+Run these renames from the repository root before adding the unit.
+
+```sh
+python tools/rename_symbol.py data_ov008_02173188 gTradeExcludedCids --also tools/check_exchange_menu.py
+python tools/rename_symbol.py func_ov008_021615d0 Trade_NextRandom
+```
+
+The two ARM calls at 0x02158928 and 0x021591C0 enter the generator
+at its start. The preceding function returns before its literal pool.
+The 44-byte range ends at 0x021615FC. The pointer at 0x02159C4C
+selects 74 words ending just before 0x021732B0. The loop bound at
+the confirmation site is 0x4A. Keep 0x02159160 inside the existing
+function at 0x02158C70. The [trade test](formats/rpg_ws.md#exclude-an-extra-trade-reward)
+exercises both calls and the relocated table in the larger mod.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

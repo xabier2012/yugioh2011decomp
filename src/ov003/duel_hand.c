@@ -57,7 +57,7 @@ void DuelHand_Append(DuelHand *hand, const DuelCardDisplay *card)
     dest->sprite = card->sprite;
     index = hand->count - 1;
     hand->revealed[index / 32] &= ~(1u << (index & 31));
-    if (hand->count >= DUEL_HAND_VISIBLE + 1) {
+    if (hand->count >= DUEL_HAND_MARKER_MIN) {
         DuelField_SetHandMarkers(&data_ov003_022963f8, hand->side, TRUE);
     } else {
         DuelField_SetHandMarkers(&data_ov003_022963f8, hand->side, FALSE);
@@ -82,7 +82,7 @@ void DuelHand_Remove(DuelHand *hand, s32 index)
     }
     hand->count--;
     DuelHand_Refresh(hand, hand->first, FALSE);
-    if (hand->count >= DUEL_HAND_VISIBLE + 1) {
+    if (hand->count >= DUEL_HAND_MARKER_MIN) {
         DuelField_SetHandMarkers(&data_ov003_022963f8, hand->side, TRUE);
     } else {
         DuelField_SetHandMarkers(&data_ov003_022963f8, hand->side, FALSE);

@@ -6,6 +6,9 @@
 #define DUEL_HAND_VISIBLE    7
 #define DUEL_HAND_MASK_WORDS 4
 
+// First hand size with arrows. This does not resize the seven display records.
+#define DUEL_HAND_MARKER_MIN 8
+
 // Shared with field and pile displays. The location carries the side, zone,
 // index and face-up bit, while the last sixteen bytes belong to the sprite.
 typedef struct {
@@ -38,6 +41,7 @@ typedef struct {
     /* 0x134 */ u32 revealed[DUEL_HAND_MASK_WORDS];
 } DuelHand; // size 0x144
 
+s32 DuelHand_GetSlotCount(const DuelHand *hand);
 void DuelHand_Refresh(DuelHand *hand, s32 first, BOOL clear);
 BOOL DuelHand_IsVisible(DuelHand *hand, s32 index);
 BOOL DuelHand_ScrollTo(DuelHand *hand, s32 index);

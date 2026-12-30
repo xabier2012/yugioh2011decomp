@@ -22,6 +22,10 @@ from unicorn.arm_const import (
 
 
 def overlay(address):
+    if address == 0x02151EAC:
+        return "DuelHand_GetSlotCount"
+    if address == 0x0216E444:
+        return "DuelField_Draw"
     return f"func_ov003_{address:08x}"
 
 

@@ -23,11 +23,6 @@
 #error "HAND_REPEAT_TICKS must fit in a signed word and be at least two"
 #endif
 
-extern struct {
-    /* 0x0 */ u32 unk_0;
-    /* 0x4 */ u32 flags;
-} data_ov003_02299114;
-
 HandMarkerPos gDuelHandMarkerPos[2][2] = {
     { { MARKER_COLUMN * 8, ROW_GAP * 8 }, { RIGHT_COLUMN * 8, ROW_GAP * 8 } },
     { { MARKER_COLUMN * 8, 0 }, { RIGHT_COLUMN * 8, 0 } }
@@ -64,11 +59,10 @@ void DuelField_DrawHandMarker(DuelField *field, s32 row, s32 arrow, BOOL pressed
     WriteHandMarker(map, arrow, tile);
 }
 
-// The upper hand belongs to the player opposite the viewer. The hit box
-// includes both ends even though the tile image is only 16 pixels wide.
+// The hit box includes both ends even though the image is only 16 pixels wide.
 BOOL DuelField_TouchHandMarker(DuelField *field, s32 side, s32 arrow, s32 x, s32 y)
 {
-    s32 row = side == ((data_ov003_02299114.flags & 1) ^ 1);
+    s32 row = DuelField_HandRow(side);
     s32 left, top, right, bottom;
 
     if (!field->handMarkers[row]) {

@@ -1923,6 +1923,15 @@ inline helper with separate tile increments reproduces all 49 words.
 The [inset](shift.md#move-the-hand-arrows) controls both the redraw
 and the hit boxes.
 
+[DuelField_Draw](../src/ov003/duel_field_draw.c) at 0x0216E444 runs the
+rotation setup and sprite passes, then updates each row only if its
+marker flag changes. The cursor stores the side in bit 0 and the zone
+in bits 1–5. The bit fields and speed optimization reproduce the 304
+bytes and 11 relocations. The [slot count](../src/ov003/duel_hand_slots.c)
+at 0x02151EAC adds one to the card count in mode 10. Its 36 bytes
+include a reference to `gGameState`. The [arrow threshold](shift.md#show-arrows-with-six-cards)
+is shared with append and removal, which read the raw card count.
+
 ## Main and Extra Deck counts
 
 [Nine Thumb functions](../src/ov003/duel_deck_search.c) read the

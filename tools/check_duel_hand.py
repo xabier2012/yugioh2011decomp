@@ -4,7 +4,7 @@ import struct
 
 from check_card_pictures import CACHE
 from check_display_cells import ARGS, expect
-from check_lesson import tutorial_panel
+from check_lesson import DuelDraw, tutorial_panel
 from check_shift import check
 from duel_state import query_state
 from unicorn import UC_HOOK_CODE
@@ -20,7 +20,8 @@ MASKS = (0xD5A53F81, 0xB67A557F, 0x80000001, 3)
 
 
 class HandChecks:
-    def __init__(self, machine, marker_column=3):
+    def __init__(self, machine, marker_column=3, marker_min=8):
+        self.marker_min = marker_min
         self.marker_x = (8 * marker_column, 240 - 8 * marker_column)
         self.m = machine
         self.cpu = machine.cpu
@@ -61,7 +62,7 @@ class HandChecks:
 
     def markers(self, count):
         m, side = self.m, self.side
-        enabled = int(count > 7)
+        enabled = int(count >= self.marker_min)
         check("hand count", m.read32(self.hand + 0x11C), count)
         expect("marker and HUD calls", self.calls, [
             ("DuelField_SetHandMarkers", m.field, side, enabled),
@@ -81,7 +82,7 @@ class HandChecks:
 
     def edits(self, cards):
         m, hand = self.m, self.hand
-        for index in (0, 5, 6, 7, 8, 30, 31, 32, 33):
+        for index in (0, 4, 5, 6, 7, 8, 30, 31, 32, 33):
             self.reset(cards[:index])
             self.backing(cards[:index + 1])
             self.cpu.mem_write(hand + 0x134, struct.pack("<4I", *MASKS))
@@ -97,7 +98,7 @@ class HandChecks:
             expected[index // 32] &= ~(1 << (index % 32))
             expect("only new bit cleared", self.masks(), tuple(expected))
 
-        for count, index in ((1, 0), (7, 2), (8, 0), (9, 7), (34, 30), (34, 31), (34, 32), (34, 33)):
+        for count, index in ((1, 0), (6, 1), (7, 2), (8, 0), (9, 7), (34, 30), (34, 31), (34, 32), (34, 33)):
             self.reset(cards[:count], max(0, count - 7))
             remaining = cards[:index] + cards[index + 1:count]
             self.backing(remaining)
@@ -362,6 +363,55 @@ class CursorChecks(HandChecks):
             first = 0x9191 + 4 * pressed + 2 * line
             pair = (first + 0x401, first + 0x400) if arrow else (first, first + 1)
             yield base + 64 * line, struct.pack("<2H", *(pair if enabled else (0x706F, 0x706F)))
+
+    def visibility(self):
+        """Run the draw dispatcher and both hand queries, skipping unrelated sprite work."""
+        m = self.m
+        hooks, passes = [], []
+
+        def skip(cpu, pc, size, name):
+            passes.append(name)
+            cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+        try:
+            for name in (DuelDraw.ROTATE, *DuelDraw.PASSES):
+                pc = m.addr[name]
+                hooks.append(self.cpu.hook_add(UC_HOOK_CODE, skip, name, begin=pc, end=pc))
+            for side in (0, 1):
+                row = side ^ self.viewer
+                for mode, zone, count in ((9, 11, 5), (9, 11, 6), (9, 11, 7), (9, 11, 8),
+                                          (10, 11, 5), (10, 11, 7), (9, 10, 8)):
+                    enabled = int(zone == 11 and count + (mode == 10) >= self.marker_min)
+                    m.store(self.mode, mode)
+                    m.store(m.selection, 0x4000 | zone << 1 | side)
+                    for player in (0, 1):
+                        m.store(m.field + 0x610 + player * 0x144 + 0x11C, count if player == side else 9)
+                    flags = [0, 0]
+                    flags[row] = enabled
+                    for slot, flag in enumerate(flags):
+                        m.store(m.field + 0x970 + 4 * slot, 1 - flag)
+                    for window in (0, 1):
+                        m.store(m.addr["data_ov003_022952e4"], window)
+                        m.store(m.field + 0x914, 1)
+                        self.calls.clear()
+                        passes.clear()
+                        m.arm("DuelField_Draw", m.field)
+                        expected = [DuelDraw.ROTATE, *DuelDraw.PASSES]
+                        if window:
+                            expected.remove(DuelDraw.PASSES[2])
+                        expect("field draw order", passes, expected)
+                        check("window suppresses pass", m.read32(m.field + 0x914), 1 - window)
+                        rows = [] if window else [self.viewer, self.viewer ^ 1]
+                        expect("only changed hand rows", self.calls, [
+                            ("DuelField_SetHandMarkers", m.field, slot, flags[slot]) for slot in rows
+                        ])
+                        for slot, flag in enumerate(flags):
+                            check("selected hand", m.read32(m.field + 0x970 + 4 * slot), flag)
+                        m.verify([], [copy for slot in rows for arrow in (0, 1)
+                                      for copy in self.tiles(slot, arrow, enabled=flags[slot])])
+        finally:
+            for hook in hooks:
+                self.cpu.hook_del(hook)
 
     def boundaries(self):
         m, row = self.m, self.side ^ self.viewer
@@ -641,3 +691,4 @@ class CursorChecks(HandChecks):
                 self.releases(sample, records)
                 self.reset(cards)
         self.controls()
+        self.visibility()

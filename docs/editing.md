@@ -6,6 +6,7 @@ The [roadmap](roadmap.md) tracks wider coverage and remaining work.
 
 | Change | Entry point and evidence | What still needs proof |
 | --- | --- | --- |
+| Show arrows with six cards | Set [DUEL_HAND_MARKER_MIN](../include/ov003/duel_hand.h) to 6. [Check both rows](shift.md#show-arrows-with-six-cards) and the six-card activation menu. | The display still holds seven cards. Mode 10 counts an extra slot during the field draw. |
 | Slow down hand scrolling | [Set the interval](shift.md#slow-down-hand-scrolling) in [duel_hand_markers.c](../src/ov003/duel_hand_markers.c). The first touch moves immediately. Releasing cancels the extended wait. | The original input handler still owns the two-update minimum. The live test distinguishes 2 and 30 updates. |
 | Move the hand scroll arrows | [Change the inset](shift.md#move-the-hand-arrows) in [duel_hand_markers.c](../src/ov003/duel_hand_markers.c). The same value positions the hit boxes and both tile states. | Only insets of two and three tiles have been tested. Card slots and the mode 10 input region have separate coordinates. |
 | Adjust a duel activation condition | Change `LAST_TURN_LP_LIMIT` in [duel_last_turn.c](../src/ov003/duel_last_turn.c). The [1,500 LP example](shift.md#change-the-last-turn-lp-limit) tests both turn owners and follows the trap from the hand into battle. | Reproduce the duel from live inputs in the emulator. The replay uses a prepared save. Injecting an effect request can bypass eligibility. |

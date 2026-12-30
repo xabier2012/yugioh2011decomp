@@ -443,11 +443,11 @@ def hold_hand_arrow(user, hwnd, x, repeat):
     raise SystemExit("no second hand move while holding the arrow")
 
 
-def check_hand_arrows(crc, column):
+def check_hand_arrows(crc, column, *, visible=True):
     left = column * 8
     right = 240 - left
-    expect("left hand arrow", crc((left, 368, left + 16, 384)), 0xDD39664B)
-    expect("right hand arrow", crc((right, 368, right + 16, 384)), 0x61C7A7ED)
+    expect("left hand arrow", crc((left, 368, left + 16, 384)), 0xDD39664B if visible else 0x82A312E7)
+    expect("right hand arrow", crc((right, 368, right + 16, 384)), 0x61C7A7ED if visible else 0x82A312E7)
     expect("opposing hand", crc((68, 193, 188, 208)), 0xF9138231)
 
 
@@ -455,7 +455,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
          after_win=None, memory_stars=1, prize_row=None, collect=False, clear_pairs=None, save_next=False,
          fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume=None,
          hint_display=None, banish_target=False, summon_turn=None, deal_order=None, take_double=False, triple=False,
-         marker_column=None, hand_repeat=None):
+         marker_column=None, hand_repeat=None, marker_min=None):
     duel_row = 1 if salida else 2
     invitation = 0xC101821A if salida else 0xAC0C5A72
     spells = SALIDA_SPELLS if salida else SPELLS
@@ -552,6 +552,9 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                 phase = "activate Graceful Charity"
         elif phase == "activate Graceful Charity":
             if crc((165, 319, 187, 342)) == 0xC80EE197:
+                if marker_min is not None:
+                    check_hand_arrows(crc, marker_column, visible=marker_min == 6)
+                    print(f"Six cards before activation: arrows {'visible' if marker_min == 6 else 'hidden'}")
                 time.sleep(0.7)
                 tap_screen(user, hwnd, 176, 139)
                 phase = "eight cards"
@@ -982,7 +985,7 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
           salida=False, after_win=None, memory_stars=1, prize_row=None, board=None, multiplier=1, clear_pairs=None, save_next=False,
           fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume_next=None,
           hint_display=None, banish_target=False, summon_turn=None, deal_order=None, save_resumed=False, hint_count=3,
-          double_factor=None, triple=False, marker_column=None, hand_repeat=None):
+          double_factor=None, triple=False, marker_column=None, hand_repeat=None, marker_min=None):
     with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -1000,7 +1003,7 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
              reply=reply, set_only=set_only, return_target=return_target, summon_turn=summon_turn, deal_order=deal_order,
              resume=struct.unpack_from("<9H", board, 8) if hint_display else None, hint_display=hint_display,
              banish_target=banish_target, take_double=double_factor is not None, triple=triple,
-             marker_column=marker_column, hand_repeat=hand_repeat)
+             marker_column=marker_column, hand_repeat=hand_repeat, marker_min=marker_min)
         if marker_column is not None:
             print(f"{link} melonDS OK: Graceful Charity, hand arrows at inset {marker_column}, cursor moved")
             return
@@ -1076,6 +1079,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("emulator", type=Path)
     parser.add_argument("link", type=Path)
+    parser.add_argument("--marker-min", type=int, choices=(6, 8),
+                        help="also check arrow visibility at six cards with --marker-column")
     parser.add_argument("--hand-repeat", type=int, choices=(2, 30),
                         help="hold the arrow and distinguish quick and slow repeats with --marker-column")
     parser.add_argument("--marker-column", type=int, choices=(2, 3),
@@ -1117,16 +1122,18 @@ def main():
     typhoon.add_argument("--banish-target", action="store_true", help="expect Typhoon to banish the selected spell")
     typhoon.add_argument("--return-target", action="store_true", help="expect Typhoon to return its target to hand")
     args = parser.parse_args()
+    if args.marker_min and args.marker_column is None:
+        parser.error("--marker-min requires --marker-column")
     if args.hand_repeat and args.marker_column is None:
         parser.error("--hand-repeat requires --marker-column")
     if args.marker_column is not None:
-        if any(v for k, v in vars(args).items() if k not in ("emulator", "link", "marker_column", "hand_repeat")):
+        if any(v for k, v in vars(args).items() if k not in ("emulator", "link", "marker_column", "hand_repeat", "marker_min")):
             parser.error("--marker-column requires a standalone player-first link")
         # A non-regulation deck makes the hand independent of the shuffle.
         deck = struct.pack("<3I40H100x", 40, 0, 0, *([0x12CC] * 40))
         save = start(args.link, deck)
         check(args.emulator, args.link, args.link / "yugioh2011_eur.nds", save, 9, 1330,
-              marker_column=args.marker_column, hand_repeat=args.hand_repeat)
+              marker_column=args.marker_column, hand_repeat=args.hand_repeat, marker_min=args.marker_min)
         return
     if bool(args.oath_rom) != (args.first_spell in OATH_CHECKS):
         parser.error("use --oath-rom with --first-spell oath-miss or oath-hit")

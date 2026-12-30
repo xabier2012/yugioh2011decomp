@@ -576,8 +576,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    replay](shift.md#hand-card-previews) follows the frame, type 3 picture
    request and both palette fades through their separate queues. It
    checks replacement, rejection and release order. On rejection the
-   game still updates the cached CID. Nine [hand functions](code_progress.md#overlay-3-hand-records)
-   link from C. You can [move both arrows](shift.md#move-the-hand-arrows)
+   game still updates the cached CID. Eleven [hand and field functions](code_progress.md#overlay-3-hand-records)
+   link from C. The [arrow threshold](shift.md#show-arrows-with-six-cards)
+   can change independently of the visible card count. You can [move both arrows](shift.md#move-the-hand-arrows)
    with their touch targets and pressed images and [adjust how often
    they repeat](shift.md#slow-down-hand-scrolling). The
    [hand replay](shift.md#hand-edits-and-input) checks

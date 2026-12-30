@@ -910,6 +910,13 @@ hand transfers and cursor input with both viewers, skipping the unrelated
 summon, payment and animation tests. Check the first press, held input
 and release as well as the seven-to-eight card threshold.
 
+For [arrow visibility](shift.md#show-arrows-with-six-cards), use
+`--marker-column 3 --marker-min 6` on the edited link or replace 6
+with 8 on the control. The ARM check covers both viewers, inactive
+rows, repeated draws, a change of zone and mode 10's extra slot. The
+shop check uses the player-first setup and compares the six-card menu
+with the eight-card discard prompt.
+
 For [held arrows](shift.md#slow-down-hand-scrolling), add
 `--hand-repeat 30` to the marker check on the edited link. Use 2 for
 the control. The ARM check counts field updates. The Windows shop check

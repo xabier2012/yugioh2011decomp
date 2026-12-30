@@ -489,7 +489,7 @@ def check_field_lists(buttons, files, releases, overlay, internal_ids):
     def draw_move(managers, tick, x):
         invoke(addr["func_ov003_0216e41c"], field)
         invoke(addr["func_ov003_021688dc"], effect)
-        invoke(addr["func_ov003_0216e444"], field)
+        invoke(addr["DuelField_Draw"], field)
         # Two stationary objects precede the card. Its priority changes on
         # the signed -1 frame, one update before the final X coordinate.
         check_sprites(managers, [

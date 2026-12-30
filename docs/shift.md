@@ -2350,7 +2350,8 @@ remain unverified.
 #### Duel rotations and side markers
 
 During dialogue dismissal the [frame replay](../tools/check_lesson.py)
-follows the call at 0x02146138 to 0x0216E444. It receives the same
+follows the call at 0x02146138 to [DuelField_Draw](../src/ov003/duel_field_draw.c)
+at 0x0216E444. It receives the same
 0x022963F8 block as the timer draw. First, 0x0214F0C4 reads pairs of
 signed halfwords at 0x0209E568 and 0x020A0568 and calls 0x0203F540 twice
 on the main OAM manager. The two indices at 0x02295140 are 0 and 1.
@@ -2359,7 +2360,8 @@ halfwords of objects 0–7 to hold two quarter turns in opposite directions,
 `(0, 256, -256, 0)` and `(0, -256, 256, 0)`. Both matrices survive
 upload and reset. The sub engine uses no matrices in these frames.
 
-After the intervening draws, 0x02151EAC reads two records starting at
+After the intervening draws, [DuelHand_GetSlotCount](../src/ov003/duel_hand_slots.c)
+at 0x02151EAC reads two records starting at
 +0x610 with a stride of 0x144. It adds one to the word at record +0x11C
 when the mode at `gGameState + 0xB80` is 10. A marker requires a result
 above 7, a matching side in bit 0 of +0x8B8 and a value of 11 in bits
@@ -2376,7 +2378,8 @@ tutorial leaves both flags clear. Replays of messages 20 and 469 vary
 the side, player, count, mode, tag and previous flags at the first query.
 The test compares the full BG0 block, then restores the map and injected
 fields before 0x0217F068. These inputs establish the drawing conditions.
-The meaning of the count and the visible result in a duel remain open.
+The [six-card edit](#show-arrows-with-six-cards) also checks the
+visible result in a live duel.
 
 Fourteen separate instruction removals in `shift-ov003` RAM failed
 the replay. They covered matrix construction and index writes, draw
@@ -3542,6 +3545,44 @@ the test checks both arrow images and the opposing hand. A tap at
 away from the center. The test stops before discarding. Use column 3
 and the player-first change alone for the original positions and a
 tap at (228, 184). Restore both source values and run `ninja sha1 mod`.
+
+#### Show arrows with six cards
+
+Set `DUEL_HAND_MARKER_MIN` to 6 instead of 8 in
+[duel_hand.h](../include/ov003/duel_hand.h). Leave `DUEL_HAND_VISIBLE`
+at 7. That value also sizes the display array and controls scrolling.
+The new threshold lets a player use the arrows before the hand fills
+the screen.
+
+[Append and removal](../src/ov003/duel_hand.c) use the card count
+immediately. On each [field draw](#duel-rotations-and-side-markers),
+the cursor must point to the same side in zone 11. Moving off the hand
+clears its arrows. Mode 10 counts an extra slot during the draw, so five
+cards reach the edited threshold there.
+
+```sh
+ninja mod
+python tools/check_card_preview.py --marker-column 3 --marker-min 6 build/eur/mod
+```
+
+This runs both slot queries and the BG0 writes in ARM. It intercepts
+the rotation and sprite passes, checks their order and requires a
+second draw with unchanged flags to leave BG0 untouched. Use
+`--marker-min 8 build/eur build/eur/shift-ov003` for the original rule.
+
+For the live test, add the temporary [player-first change](#move-the-hand-arrows)
+and keep the original three-tile inset.
+
+```sh
+ninja mod
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --marker-column 3 --marker-min 6
+```
+
+The arrows appear beside the six cards when the activation menu opens.
+With the original threshold and `--marker-min 8`, both regions show
+the background instead. After Graceful Charity draws three cards, both
+builds show the arrows at the discard prompt and a tap moves the cursor.
+Restore the threshold and turn order and run `ninja sha1 mod`.
 
 #### Slow down hand scrolling
 

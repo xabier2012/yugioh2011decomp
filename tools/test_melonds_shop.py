@@ -22,9 +22,13 @@ def test_hand_arrow_positions(column):
     shop.check_hand_arrows(fields.get, column)
     with pytest.raises(SystemExit, match="left hand arrow"):
         shop.check_hand_arrows(fields.get, 5 - column)
+    with pytest.raises(SystemExit, match="left hand arrow"):
+        shop.check_hand_arrows(fields.get, column, visible=False)
     fields[right, 368, right + 16, 384] = 0xDD39664B
     with pytest.raises(SystemExit, match="right hand arrow"):
         shop.check_hand_arrows(fields.get, column)
+    fields[left, 368, left + 16, 384] = fields[right, 368, right + 16, 384] = 0x82A312E7
+    shop.check_hand_arrows(fields.get, column, visible=False)
 
 
 @pytest.mark.parametrize(("repeat", "elapsed"), [(2, 0.04), (30, 0.48)])
@@ -36,17 +40,19 @@ def test_hand_repeat_samples(repeat, elapsed):
         shop.check_repeat_samples(152, 200, 0.48, 30)
 
 
-@pytest.mark.parametrize("repeat", [None, 2, 30])
-def test_hand_arrow_deck(tmp_path, monkeypatch, repeat):
+@pytest.mark.parametrize(("repeat", "minimum"), [(None, None), (2, None), (30, None), (None, 6), (None, 8)])
+def test_hand_arrow_deck(tmp_path, monkeypatch, repeat, minimum):
     save = Mock(return_value=b"save")
     check = Mock()
     monkeypatch.setattr(shop, "start", save)
     monkeypatch.setattr(shop, "check", check)
     extra = ["--hand-repeat", str(repeat)] if repeat else []
+    if minimum:
+        extra += ["--marker-min", str(minimum)]
     monkeypatch.setattr("sys.argv", ["check", "emu", str(tmp_path), "--marker-column", "2", *extra])
     shop.main()
     save.assert_called_once_with(tmp_path, struct.pack("<3I40H100x", 40, 0, 0, *([0x12CC] * 40)))
-    assert check.call_args.kwargs == {"marker_column": 2, "hand_repeat": repeat}
+    assert check.call_args.kwargs == {"marker_column": 2, "hand_repeat": repeat, "marker_min": minimum}
     assert check.call_args.args[2:4] == (tmp_path / "yugioh2011_eur.nds", b"save")
     monkeypatch.setattr("sys.argv", ["check", "emu", str(tmp_path), "--marker-column", "2", "--salida"])
     with pytest.raises(SystemExit):

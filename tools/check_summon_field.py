@@ -166,7 +166,7 @@ class SummonField:
         check("field clock", m.read32(m.field + 0x8A4), self.clock)
         events, writes = len(m.events), len(m.writes)
         if frame is None:
-            m.arm("func_ov003_0216e444", m.field)
+            m.arm("DuelField_Draw", m.field)
         else:
             frame.draw_field()
         expect("field transfers", m.events[events:], self.events)

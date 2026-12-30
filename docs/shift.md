@@ -5752,7 +5752,8 @@ deck. Cards missing from the table may have a dynamic count.
 
 The [activation check](../src/ov003/duel_draw_check.c) rejects zero,
 combines the source side with the target flip and calls `Duel_CanDraw`.
-The permission check and `Duel_GetDrawCount` still use original code.
+The [permission check](#require-more-cards-to-activate-graceful-charity)
+links from C. `Duel_GetDrawCount` still uses the original object.
 Only the values 2 and 3 have been tested here for Charity. The positive
 halfword guard checks storage limits, not the safety of a larger hand.
 
@@ -5778,13 +5779,55 @@ the game asks which cards to discard.
 
 | Draw count | Cards in hand | Cards left in deck | Discards requested | Hand arrows |
 | --- | --- | --- | --- | --- |
-| 3 | 8 | 32 | 2 | Visible |
-| 2 | 7 | 33 | 1 | Hidden |
+| 3 | 8 | 31 | 2 | Visible |
+| 2 | 7 | 32 | 1 | Hidden |
 
 The check stops before selecting any cards. The resolver calculates the
 discard request separately and other cards in hand can affect it. The
 printed effect still describes the original rule. To update the card
 panel and follow the discard, use the combined example below.
+
+#### Require more cards to activate Graceful Charity
+
+Set `GRACEFUL_CHARITY_MIN_DECK` in
+[duel_draw_check.c](../src/ov003/duel_draw_check.c) to 35. This changes
+only the activation check for Graceful Charity (0x12CC). The minimum
+is the larger of the setting and the actual draw count. Zero restores
+the usual limit. Leave the draw count at three and the discard rule
+unchanged. This example does not update the printed card text.
+
+The [permission check](../src/ov003/duel_draw_permission.c) uses
+the recipient's deck. It also checks Protector of the Sanctuary on
+the opposing field outside the Draw Phase, Speed Spell - Power Baton
+on the recipient and Penalty Game! with value zero during the Draw
+Phase. A negative count selects the opposite side. A direct call with
+zero checks restrictions without requiring cards. The activation
+callback itself rejects a draw count of zero.
+
+```sh
+ninja sha1 shift-ov003
+python tools/check_draw_counts.py build/eur build/eur/shift-ov003
+# Set GRACEFUL_CHARITY_MIN_DECK to 35 and temporarily set
+# gDuelSetup.firstTurn = 0; in src/main/story_duel.c.
+ninja mod
+python tools/check_draw_counts.py build/eur/mod --charity-min 35
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --charity-min 35
+# Lower only the minimum to 34.
+ninja mod
+python tools/check_draw_counts.py build/eur/mod --charity-min 34
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --charity-min 34
+# Restore 0 and gDuelSetup.firstTurn = Bytes_ReadLE16(record + 0x12);
+ninja sha1 mod
+```
+
+The isolated Windows test uses 40 copies of the spell. After the
+opening draw there are six in hand and 34 left in the deck. Check
+the rightmost card's menu. A minimum of 35 leaves only Set. At 34
+the menu offers Activate and Set. The test stops there. The ARM
+check separately executes the resolver, verifies three cards drawn
+and checks that Pot of Greed still needs two. The edited activation
+callback grows from 28 to 48 bytes and moves to 0x0226C210 on this
+mod link. The shared permission check stays at 0x021BAE30.
 
 #### Keep two of Graceful Charity's three draws
 
@@ -5809,7 +5852,7 @@ ninja sha1 mod
 
 With the same isolated deck of 40 copies, look for eight cards and
 both arrows when the game requests one discard. After selecting the
-middle card, seven remain in hand, 32 in the deck and two in the
+middle card, seven remain in hand, 31 in the deck and two in the
 Graveyard. The arrows disappear.
 
 The resolver saves the hand size at stage 0x80. At 0x7F it measures
@@ -5937,7 +5980,7 @@ The first check exercises the rule in ARM. The second compares the
 entire packed ROM against the same code with only the expected English
 text and index edits. In melonDS it checks the unchanged title and new
 description above the discard prompt. It taps the middle card and waits
-for Main Phase 1 to resume. Six cards remain in hand, 33 in the deck and
+for Main Phase 1 to resume. Six cards remain in hand, 32 in the deck and
 two in the Graveyard (the spell and the discard). All 40 cards in this
 test deck are identical, so the screen cannot distinguish their instances.
 

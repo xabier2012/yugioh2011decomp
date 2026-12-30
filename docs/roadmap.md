@@ -41,8 +41,8 @@ The search now links too. [Changing the candidate minimum](shift.md#require-more
 leaves the main rules intact. The linked multi-target loop can
 [cap optional selections](shift.md#cap-optional-ai-selections).
 The [draw table and activation check](shift.md#change-how-many-cards-graceful-charity-draws)
-link from C. Graceful Charity uses the same count for the deck limit and
-the actual draw. The [combined edit](shift.md#match-the-description-to-the-draw-count) checks
+link from C. The [permission check](shift.md#require-more-cards-to-activate-graceful-charity) also links.
+Graceful Charity can require a larger deck without changing the draw count. The [combined edit](shift.md#match-the-description-to-the-draw-count) checks
 the English text and the return to the field after a discard. The
 [shared resolver and two discard requests](shift.md#keep-two-of-graceful-charitys-three-draws)
 also link from C. Graceful Charity can keep an extra card without

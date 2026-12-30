@@ -2996,6 +2996,29 @@ callers and the resolver's outgoing calls. On mod links only, move the
 [resized resolver](shift.md#keep-two-of-graceful-charitys-three-draws) to the end of the code so
 other calls across its original position keep their displacements.
 
+### Draw permission
+
+Link 0x021BAE30–0x021BAEDC as one Thumb function including its
+literal pool. Use the [call scan](#draw-activation-and-count-table)
+with destination 0x021BAE30. Add 18 missing calls to the existing
+three at 0x021ED328, 0x021ED33C and 0x021F06AE. Keep the two loads
+of `gDuelState` with addends 0x3080 and 0x10. The first loads a base
+for the phase at offset 0x48. The second addresses the deck count.
+
+Apply this map with `python tools/rename_symbol.py --map`, after a
+preview with `-n`.
+
+```text
+func_ov003_021a151c Duel_HasZoneEffect
+func_ov003_021a1550 Duel_HasZoneEffectValue
+func_ov003_021ac0c8 Duel_CountActiveFieldCopies
+```
+
+The [activation minimum](shift.md#require-more-cards-to-activate-graceful-charity)
+can grow the caller. Move a resized `duel_draw_check.o` to the end of
+the overlay code on mod links. Keep its original slot when it is
+28 bytes. The Thumb call check covers both functions and their callers.
+
 ### Draw activation and count table
 
 Replace the zero-size Thumb entry at 0x021F069C with

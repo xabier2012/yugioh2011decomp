@@ -71,17 +71,38 @@ def check_negative(m):
             expect("negative two checks the opposite deck", m.call(CHECK, WINDOW, 0), int(n == 2))
 
 
-def check_activation(m, cid, draw):
+def check_permission(m):
+    # Callers can ask about restrictions alone, with no cards required.
+    node = m.addr["data_ov003_0229d33c"] + 10
+    for side in (0, 1):
+        m.store(m.players + STRIDE * side + 16, 0)
+        expect("permission with an empty deck", m.call("Duel_CanDraw", side, 0), 1)
+        head = m.players + STRIDE * side + 0x11A
+        m.cpu.mem_write(head, struct.pack("<H", 1))
+        for phase in (0, 1):
+            m.store(m.players + 0x30C8, phase)
+            for cid, value, blocked in ((0x0DBF, 1, True), (0x1885, 0, not phase), (0x1885, 1, False)):
+                m.cpu.mem_write(node, struct.pack("<5H", cid, 1, value, 0, 0))
+                expect(f"draw restriction {cid:#x}", m.call("Duel_CanDraw", side, 0), int(not blocked))
+                expect("other side unaffected", m.call("Duel_CanDraw", 1 - side, 0), 1)
+        m.cpu.mem_write(head, bytes(2))
+    m.store(m.players + 0x30C8, 0)
+    m.cpu.mem_write(node, bytes(10))
+
+
+def check_activation(m, cid, draw, minimum):
+    required = max(draw, minimum) if cid == CHARITY else draw
     for side in (0, 1):
         for flip in (0, 1):
             source(m, cid, side, flip)
             player = side ^ flip
             m.store(m.players + STRIDE * (1 - player) + 16, 0)
-            for n in (draw - 1, draw, draw + 1):
+            for n in sorted({draw - 1, draw, draw + 1, required - 1, required, required + 1}):
                 m.store(m.players + STRIDE * player + 16, n)
                 for name in (CHECK, "Duel_CheckEffectActivation"):
-                    expect(f"{name} with {n} cards", m.call(name, WINDOW, 0), int(n >= draw))
+                    expect(f"{name} with {n} cards", m.call(name, WINDOW, 0), int(n >= required))
 
+            m.store(m.players + STRIDE * player + 16, required)
             for owner in (player, 1 - player):
                 slot = m.players + STRIDE * owner + 0x34
                 m.cpu.mem_write(slot, struct.pack("<5I", PROTECTOR, 1, 1, 0, 0))
@@ -265,13 +286,18 @@ def main():
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--charity-draw", type=int, choices=(2, 3), default=3)
     parser.add_argument("--charity-keep", type=int, choices=(1, 2), default=1)
+    parser.add_argument("--charity-min", type=int, default=0, metavar="N",
+                        help="minimum deck size for Graceful Charity in addition to the draw count")
     parser.add_argument("--robo-top", action="store_true", help="expect Helping Robo to return the card on top")
     args = parser.parse_args()
+    if not 0 <= args.charity_min <= 60:
+        parser.error("--charity-min must be between 0 and 60")
     _, cards, decks = read_opening(args.links[0] / "yugioh2011_eur.nds")
     for root in args.links:
         m = Opening(root, cards)
         check_counts(m, args.charity_draw)
         check_draw_callbacks(m)
+        check_permission(m)
         check_negative(m)
         selection = Opening(root, cards)
         check_discard_modes(selection)
@@ -281,11 +307,11 @@ def main():
             for cid in (0x15DC, 0x1888):
                 check_deck_return(Opening(root, cards), decks, side, cid, args.robo_top)
         for cid, draw in ((CHARITY, args.charity_draw), (GREED, 2)):
-            check_activation(m, cid, draw)
+            check_activation(m, cid, draw, args.charity_min)
             for side in (0, 1):
                 check_resolution(Opening(root, cards), decks, cid, draw, side, args.charity_keep)
-        print(f"{root} draw counts OK: 189 rows, both sides, Protector, six discard effects, "
-              f"Charity draws {args.charity_draw} and keeps {args.charity_keep}, Greed draws 2, "
+        print(f"{root} draw counts OK: 189 rows, both sides, three draw restrictions, six discard effects, "
+              f"Charity needs {max(args.charity_draw, args.charity_min)}, draws {args.charity_draw} and keeps {args.charity_keep}, Greed draws 2, "
               f"Robo {'top' if args.robo_top else 'bottom'}, Housekeeping bottom")
 
 

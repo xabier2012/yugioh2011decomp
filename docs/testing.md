@@ -902,6 +902,14 @@ before launching melonDS. The original description, a stale index or
 any unrelated ROM edit fails the comparison. This mode also checks
 the title, description, hand, deck and Graveyard through the discard.
 
+For the [activation minimum](shift.md#require-more-cards-to-activate-graceful-charity),
+use `--charity-min 35` or `--charity-min 34` on both checks. The ARM
+test checks both thresholds, including the normal draw count, on
+both sides with and without redirection. It also checks zero-card
+permission with synthetic Power Baton and Penalty Game! effect
+records. The shop test compares the card title, six-card hand,
+34 remaining cards, action label and icons before any resolution.
+
 To [change only the discard](shift.md#keep-two-of-graceful-charitys-three-draws), use
 `--charity-keep 2` with `tools/check_draw_counts.py` and add it to
 `--charity-draw 3` in the shop check. Use a mod link with the player

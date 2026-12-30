@@ -47,6 +47,44 @@ def test_robo_next_draw(position, other, card):
             shop.check_robo_draw((fields | {rect: 0}).get, position)
 
 
+@pytest.mark.parametrize("minimum", [34, 35])
+def test_charity_minimum(tmp_path, monkeypatch, minimum):
+    start, check = Mock(return_value=b"save"), Mock()
+    monkeypatch.setattr(shop, "start", start)
+    monkeypatch.setattr(shop, "check", check)
+    args = ["check", "emu", str(tmp_path), "--charity-min", str(minimum)]
+    monkeypatch.setattr("sys.argv", args)
+    shop.main()
+    start.assert_called_once_with(tmp_path, struct.pack("<3I40H100x", 40, 0, 0, *([0x12CC] * 40)))
+    check.assert_called_once()
+    assert check.call_args.kwargs == {"charity_min": minimum}
+    for extra in (["--charity-draw", "3"], ["--robo-return", "top"], ["--salida"]):
+        monkeypatch.setattr("sys.argv", args + extra)
+        with pytest.raises(SystemExit):
+            shop.main()
+    start.assert_called_once()
+
+
+@pytest.mark.parametrize(("minimum", "label", "icons"), [
+    (34, 0xD1A39F35, 0x0A7DBE1C),
+    (35, 0xD12DBC0D, 0xEBEA77DD),
+])
+def test_charity_menu(minimum, label, icons):
+    fields = {
+        (0, 0, 180, 18): 0x3CD9A50B,
+        (46, 364, 210, 382): 0xD7157294,
+        (225, 348, 234, 355): 0x714493FA,
+        (144, 302, 210, 316): label,
+        (178, 322, 198, 339): icons,
+    }
+    shop.check_charity_menu(fields.get, minimum)
+    with pytest.raises(SystemExit, match="action label"):
+        shop.check_charity_menu(fields.get, 35 if minimum == 34 else 34)
+    for rect in fields:
+        with pytest.raises(SystemExit):
+            shop.check_charity_menu((fields | {rect: 0}).get, minimum)
+
+
 def test_charity_packed_rom(tmp_path, monkeypatch):
     (tmp_path / "yugioh2011_eur.nds").write_bytes(b"mod")
     packed = tmp_path / "packed.nds"

@@ -467,6 +467,15 @@ def check_charity_draw(crc, draw, keep=1):
     expect("discard count", crc((126, 301, 155, 317)), 0x9055E75D if draw - keep == 2 else 0x21CC8CF4)
 
 
+def check_charity_menu(crc, minimum):
+    expect("Graceful Charity", crc((0, 0, 180, 18)), 0x3CD9A50B)
+    expect("six in hand", crc((46, 364, 210, 382)), 0xD7157294)
+    expect("34 in Deck", crc((225, 348, 234, 355)), 0x714493FA)
+    # The border pulses. Compare the label and the inside of the action icons.
+    expect("action label", crc((144, 302, 210, 316)), 0xD1A39F35 if minimum == 34 else 0xD12DBC0D)
+    expect("action icons", crc((178, 322, 198, 339)), 0x0A7DBE1C if minimum == 34 else 0xEBEA77DD)
+
+
 def check_robo_draw(crc, position):
     expect("return prompt", crc((23, 274, 182, 290)), 0xB04F50E9)
     expect("33 in Deck", crc((219, 338, 238, 356)), 0x0CA5DC22)
@@ -486,7 +495,8 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
          after_win=None, memory_stars=1, prize_row=None, collect=False, clear_pairs=None, save_next=False,
          fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume=None,
          hint_display=None, banish_target=False, summon_turn=None, deal_order=None, take_double=False, triple=False,
-         marker_column=None, hand_repeat=None, marker_min=None, charity_draw=None, charity_text=False, charity_keep=1, robo_return=None):
+         marker_column=None, hand_repeat=None, marker_min=None, charity_draw=None, charity_text=False,
+         charity_keep=1, robo_return=None, charity_min=None):
     duel_row = 1 if salida else 2
     invitation = 0xC101821A if salida else 0xAC0C5A72
     spells = SALIDA_SPELLS if salida else SPELLS
@@ -569,19 +579,25 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                     phase = "Oath opening"
                 if ravine_target:
                     phase = "Ravine deal"
-                if marker_column is not None or charity_draw or robo_return:
+                if marker_column is not None or charity_draw or robo_return or charity_min:
                     phase = "player draw"
         elif phase == "player draw":
             if crc((82, 173, 172, 184)) == 0xDCA782E8 and crc((0, 0, 180, 18)) == 0xFE851551:
                 # The phase banner may appear before the Deck accepts a tap.
-                time.sleep(2.5 if charity_keep == 2 or robo_return else 2)
+                time.sleep(2.5 if charity_keep == 2 or robo_return or charity_min else 2)
                 tap_screen(user, hwnd, 223, 148)
                 phase = "Graceful Charity in hand"
         elif phase == "Graceful Charity in hand":
             if crc((82, 173, 172, 184)) == 0x625382AC and crc((0, 0, 180, 18)) == 0x3CD9A50B:
                 time.sleep(1.6)
                 tap_screen(user, hwnd, 185, 178)
-                phase = "activate Graceful Charity"
+                phase = "Charity menu" if charity_min else "activate Graceful Charity"
+        elif phase == "Charity menu":
+            time.sleep(1.0)
+            phase = "Charity actions"
+        elif phase == "Charity actions":
+            check_charity_menu(crc, charity_min)
+            return True
         elif phase == "activate Graceful Charity":
             if crc((165, 319, 187, 342)) == 0xC80EE197:
                 if marker_min is not None:
@@ -1066,7 +1082,7 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
           fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume_next=None,
           hint_display=None, banish_target=False, summon_turn=None, deal_order=None, save_resumed=False, hint_count=3,
           double_factor=None, triple=False, marker_column=None, hand_repeat=None, marker_min=None, charity_draw=None, charity_text=False,
-          charity_keep=1, robo_return=None):
+          charity_keep=1, robo_return=None, charity_min=None):
     with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -1085,15 +1101,19 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
              resume=struct.unpack_from("<9H", board, 8) if hint_display else None, hint_display=hint_display,
              banish_target=banish_target, take_double=double_factor is not None, triple=triple,
              marker_column=marker_column, hand_repeat=hand_repeat, marker_min=marker_min, charity_draw=charity_draw,
-             charity_text=charity_text, charity_keep=charity_keep, robo_return=robo_return)
+             charity_text=charity_text, charity_keep=charity_keep, robo_return=robo_return, charity_min=charity_min)
+        if charity_min:
+            actions = "Activate and Set" if charity_min == 34 else "Set only"
+            print(f"{link} melonDS OK: Graceful Charity with 34 in Deck, {actions}")
+            return
         if robo_return:
             print(f"{link} melonDS OK: Helping Robo test, return to {robo_return} and draw again")
             return
         if charity_draw:
             if charity_text:
-                print(f"{rom} melonDS OK: English Charity text, 6 in hand, 33 in Deck, 2 in Graveyard")
+                print(f"{rom} melonDS OK: English Charity text, 6 in hand, 32 in Deck, 2 in Graveyard")
             elif charity_keep == 2:
-                print(f"{link} melonDS OK: Charity draws 3, discards 1, 7 in hand, 32 in Deck, 2 in Graveyard")
+                print(f"{link} melonDS OK: Charity draws 3, discards 1, 7 in hand, 31 in Deck, 2 in Graveyard")
             else:
                 print(f"{link} melonDS OK: Graceful Charity draws {charity_draw}, discard {charity_draw - 1}")
             return
@@ -1174,6 +1194,8 @@ def main():
     parser.add_argument("link", type=Path)
     parser.add_argument("--robo-return", choices=("top", "bottom"),
                         help="check the player-first Helping Robo test with seed 42 and a spell trigger")
+    parser.add_argument("--charity-min", type=int, choices=(34, 35),
+                        help="check the Graceful Charity action menu with 34 cards left and this minimum")
     parser.add_argument("--charity-draw", type=int, choices=(2, 3),
                         help="check the deck and discard prompt with a player-first Graceful Charity deck")
     parser.add_argument("--charity-keep", type=int, choices=(2,), help="keep two of the three draws and play through one discard")
@@ -1237,6 +1259,13 @@ def main():
         parser.error("--charity-keep requires --charity-draw 3")
     if args.charity_rom and args.charity_draw != 2:
         parser.error("--charity-rom requires --charity-draw 2")
+    if args.charity_min:
+        if any(v for k, v in vars(args).items() if k not in ("emulator", "link", "charity_min")):
+            parser.error("--charity-min requires a standalone player-first test link")
+        deck = struct.pack("<3I40H100x", 40, 0, 0, *([0x12CC] * 40))
+        check(args.emulator, args.link, args.link / "yugioh2011_eur.nds", start(args.link, deck),
+              9, 1330, charity_min=args.charity_min)
+        return
     if args.marker_column is not None or args.charity_draw:
         allowed = {"emulator", "link"}
         if args.charity_draw:

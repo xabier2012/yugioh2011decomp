@@ -102,6 +102,10 @@ src/ov003/duel_field_attribute.c:
     complete
     .text       start:0x021b92a4 end:0x021b93a4
 
+src/ov003/duel_draw_permission.c:
+    complete
+    .text       start:0x021bae30 end:0x021baedc
+
 src/ov003/duel_field_value.c:
     complete
     .text       start:0x021be254 end:0x021be2d8

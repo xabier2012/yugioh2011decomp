@@ -10,6 +10,43 @@ import pytest
 from check_fusion_reply import TRUNADE
 
 
+@pytest.mark.parametrize("position", ["top", "bottom"])
+def test_robo_deck(tmp_path, monkeypatch, position):
+    start, check = Mock(return_value=b"save"), Mock()
+    monkeypatch.setattr(shop, "start", start)
+    monkeypatch.setattr(shop, "check", check)
+    args = ["check", "emu", str(tmp_path), "--robo-return", position]
+    monkeypatch.setattr("sys.argv", args)
+    shop.main()
+    start.assert_called_once_with(tmp_path, struct.pack("<3I40H100x", 40, 0, 0, *([0x12CC] * 39), 0x15DC))
+    check.assert_called_once()
+    assert check.call_args.kwargs == {"robo_return": position}
+    for extra in (["--charity-draw", "3"], ["--marker-column", "3"], ["--salida"]):
+        monkeypatch.setattr("sys.argv", args + extra)
+        with pytest.raises(SystemExit):
+            shop.main()
+    start.assert_called_once()
+
+
+@pytest.mark.parametrize(("position", "other", "card"), [
+    ("top", "bottom", 0xBD9760F4),
+    ("bottom", "top", 0xCA86F1C4),
+])
+def test_robo_next_draw(position, other, card):
+    fields = {
+        (23, 274, 182, 290): 0xB04F50E9,
+        (219, 338, 238, 356): 0x0CA5DC22,
+        (46, 364, 164, 382): 0x22F9F290,
+        (166, 369, 184, 382): card,
+    }
+    shop.check_robo_draw(fields.get, position)
+    with pytest.raises(SystemExit, match="next card"):
+        shop.check_robo_draw(fields.get, other)
+    for rect in fields:
+        with pytest.raises(SystemExit):
+            shop.check_robo_draw((fields | {rect: 0}).get, position)
+
+
 def test_charity_packed_rom(tmp_path, monkeypatch):
     (tmp_path / "yugioh2011_eur.nds").write_bytes(b"mod")
     packed = tmp_path / "packed.nds"

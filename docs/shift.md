@@ -5829,6 +5829,84 @@ in place left unresolved calls across its boundary and the test duel
 did not reach the opening draw. Keep the [mod layout rule](../tools/link_layout.py)
 until those calls have been recovered.
 
+#### Return a card on top with Helping Robo
+
+Set `HELPING_ROBO_RETURN_TO_TOP` to 1 in
+[duel_draw_discard.c](../src/ov003/duel_draw_discard.c). Helping Robo
+For Combat (0x15DC) puts the selected card on top instead of at the
+bottom. The next draw recovers it if nothing else moves the deck.
+Good Goblin Housekeeping (0x1888) uses the same choice and still puts
+the card last. This changes neither the draw count nor the card text.
+
+```sh
+ninja sha1 shift-ov003
+python tools/check_draw_counts.py build/eur build/eur/shift-ov003
+# Set HELPING_ROBO_RETURN_TO_TOP to 1.
+ninja mod
+python tools/check_draw_counts.py build/eur/mod --robo-top
+# Restore 0.
+ninja sha1 mod
+```
+
+The ARM check starts at stage 0x7E after the opening deal. It cancels
+the choice, then selects the third card. It compares all four remaining
+hand entries and all 36 deck entries. After one draw it checks the five
+cards in hand and the remaining 35 in order. It runs both effects on
+both sides. The choice is injected directly, without a battle.
+
+[Command 62](../src/ov003/duel_zone_transfer.c) identifies the card
+by instance. Its first two arguments each pack a side in bit 0, zone
+in bits 1–5 and a value in bits 6–15. The source uses hand zone 11 and
+the instance. The destination uses the card owner's side, deck zone
+13 and position 0 for top or 1 for bottom. The fourth halfword carries
+flags. The new setting grows the resolver from 368 to 380 bytes. Only
+the resolver moves to the end of the code. The transfer functions stay
+at 0x021C6988 and 0x021C69D0.
+
+#### Watch Helping Robo return a card in melonDS
+
+Use a temporary spell trigger to reach the resolver on the first turn.
+This test covers the hand choice and the next draw. It does not check
+the battle trigger. Keep the card data and the other rule settings at
+their original values.
+
+In [story_duel.c](../src/main/story_duel.c), temporarily set
+`gDuelSetup.firstTurn = 0;` and `gDuelSetup.shuffleSeed = 42;`. In
+[duel_draw_discard.c](../src/ov003/duel_draw_discard.c), replace the
+two declarations between `s32 side = source->side;` and the Mystical
+Refpanel comment with this test setup.
+
+```c
+    s32 draw, gained, discard, marked, i;
+    DuelEffectSource proxy;
+
+    if (source->cid == 0x12CC) {
+        proxy = *source;
+        proxy.cid = 0x15DC;
+        source = &proxy;
+    }
+    draw = Duel_GetDrawCount(source);
+```
+
+The Windows shop check uses an isolated save with 39 copies of Graceful
+Charity and one Helping Robo. The fixed shuffle puts the monster third
+in hand. Activating a spell now runs the draw and return steps for Robo.
+Confirm the monster and activate a second copy of the spell. At the
+second return prompt there are five cards in hand and 33 in the deck.
+With the original setting the hand contains only spells. With the
+edit the fifth card is the same monster.
+
+```sh
+# Use the temporary setup above with HELPING_ROBO_RETURN_TO_TOP at 0.
+ninja mod
+python tools/check_melonds_shop.py /path/to/melonDS.exe build/eur/mod --robo-return bottom
+# Change only HELPING_ROBO_RETURN_TO_TOP to 1.
+ninja mod
+python tools/check_melonds_shop.py /path/to/melonDS.exe build/eur/mod --robo-return top
+# Restore both source files, including the original turn and shuffle.
+ninja sha1 mod
+```
+
 #### Match the description to the draw count
 
 Start with the unmodified sources and [extracted PAC members](formats/pac.md#build-a-rom-from-the-extracted-members).

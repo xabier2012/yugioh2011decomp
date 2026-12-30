@@ -110,6 +110,10 @@ src/ov003/duel_slot_effect.c:
     complete
     .text       start:0x021c479c end:0x021c4814
 
+src/ov003/duel_zone_transfer.c:
+    complete
+    .text       start:0x021c6988 end:0x021c6a0c
+
 src/ov003/duel_target_command.c:
     complete
     .text       start:0x021c750c end:0x021c7538

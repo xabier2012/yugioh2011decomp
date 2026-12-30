@@ -203,15 +203,39 @@ def check_resolution(m, decks, cid, draw, side, charity_keep):
     expect("discards", m.word(selection + 0x7C) & 0xFFFF, draw - charity_keep if cid == CHARITY else 0)
 
 
-def check_deck_return(m, decks, side):
-    """Resume the separate hand choice with no choice, then return the third instance to the bottom."""
+def check_transfer_commands(m):
+    """Inspect packed commands before the queue consumes them."""
+    for side in (0, 1):
+        for index in (0, 3):
+            for serial in (1, 128, 255):
+                for owner in (0, 1):
+                    card = GREED | (serial << 23) | (owner << 14)
+                    m.store(m.players + STRIDE * side + 0x124 + index * 4, card)
+                    for top in (0, 1):
+                        m.store(m.queue + 8, 0)
+                        m.call("Duel_QueueHandToDeck", side, index, top)
+                        src = side | 11 << 1 | (2 * serial + owner) << 6
+                        dst = owner | 13 << 1 | (1 - top) << 6
+                        expect("one return command", m.word(m.queue + 8), 1)
+                        expect("hand to owner deck", struct.unpack("<4H", m.cpu.mem_read(m.commands, 8)),
+                               (62, src, dst, 0))
+    for value in (0, 1, 31, 32, 1023, 1024, 0x10001):
+        m.store(m.queue + 8, 0)
+        m.call("Duel_QueueZoneTransfer", value, value, value, 1, 11, 3, value)
+        packed = value % 2 + 2 * (value % 32) + 64 * (value % 1024)
+        expect("transfer field widths", struct.unpack("<4H", m.cpu.mem_read(m.commands, 8)),
+               (62, packed, 1 + 2 * 11 + 64 * 3, value & 0xFFFF))
+
+
+def check_deck_return(m, decks, side, cid, robo_top):
+    """Cancel, select the third card, then verify every instance through the next draw."""
     m.start_deal(decks, side, side, 74, False, MODE)
     for _ in range(25):
         m.run_arm(m.frame + 0xE8, m.frame + 0x114, limit=2000000)
     base = m.players + side * STRIDE
     hand = bytes(m.cpu.mem_read(base + 0x124, 20))
     deck = bytes(m.cpu.mem_read(base + 0x304, 35 * 4))
-    source(m, (0x15DC, 0x1888)[side], side)
+    source(m, cid, side)
     m.store(m.addr["data_ov003_0229a9fc"] + 0x50, WINDOW)
     m.store(m.addr["gDuelEffectDispatch"] + 0x70, 0x7E)
     for chosen in (0, 1):
@@ -223,7 +247,17 @@ def check_deck_return(m, decks, side):
     expect("four left in hand", m.word(base + 12), 4)
     expect("remaining instances", m.cpu.mem_read(base + 0x124, 16), hand[:8] + hand[12:])
     expect("one more card in deck", m.word(base + 16), 36)
-    expect("same deck with chosen instance last", m.cpu.mem_read(base + 0x304, 36 * 4), deck + hand[8:12])
+    chosen_card = hand[8:12]
+    top = cid == 0x15DC and robo_top
+    expected = chosen_card + deck if top else deck + chosen_card
+    label = f"{cid:#x} side {side} return to {'top' if top else 'bottom'}"
+    expect(label, m.cpu.mem_read(base + 0x304, 36 * 4) == expected, True)
+    m.call("Duel_QueueEffectDraw", side, 1)
+    for _ in range(4):
+        m.run_arm(m.frame + 0xE8, m.frame + 0x114, limit=2000000)
+    expect("draw restores counts", (m.word(base + 12), m.word(base + 16)), (5, 35))
+    expect("next card in hand", m.cpu.mem_read(base + 0x124, 20), hand[:8] + hand[12:] + expected[:4])
+    expect("deck after draw", m.cpu.mem_read(base + 0x304, 35 * 4) == expected[4:], True)
 
 
 def main():
@@ -231,6 +265,7 @@ def main():
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--charity-draw", type=int, choices=(2, 3), default=3)
     parser.add_argument("--charity-keep", type=int, choices=(1, 2), default=1)
+    parser.add_argument("--robo-top", action="store_true", help="expect Helping Robo to return the card on top")
     args = parser.parse_args()
     _, cards, decks = read_opening(args.links[0] / "yugioh2011_eur.nds")
     for root in args.links:
@@ -241,14 +276,17 @@ def main():
         selection = Opening(root, cards)
         check_discard_modes(selection)
         check_discard_requests(selection, args.charity_keep)
+        check_transfer_commands(Opening(root, cards))
         for side in (0, 1):
-            check_deck_return(Opening(root, cards), decks, side)
+            for cid in (0x15DC, 0x1888):
+                check_deck_return(Opening(root, cards), decks, side, cid, args.robo_top)
         for cid, draw in ((CHARITY, args.charity_draw), (GREED, 2)):
             check_activation(m, cid, draw)
             for side in (0, 1):
                 check_resolution(Opening(root, cards), decks, cid, draw, side, args.charity_keep)
         print(f"{root} draw counts OK: 189 rows, both sides, Protector, six discard effects, "
-              f"Charity draws {args.charity_draw} and keeps {args.charity_keep}, Greed draws 2")
+              f"Charity draws {args.charity_draw} and keeps {args.charity_keep}, Greed draws 2, "
+              f"Robo {'top' if args.robo_top else 'bottom'}, Housekeeping bottom")
 
 
 if __name__ == "__main__":

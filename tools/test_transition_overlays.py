@@ -18,6 +18,8 @@ MODULES = {
 
 
 @pytest.mark.parametrize("site,opcode,target", [
+    (0x021C72B2, 0xFB8DF7FF, 0x021C69D0),  # Packed zone transfer.
+    (0x0223346C, 0xFA8CF793, 0x021C6988),  # Hand to deck.
     (0x021C6DE6, 0xFA0DF7E5, 0x021AC204),  # Previously unsized hand wrapper.
     (0x021E737A, 0xFD7BF7DF, 0x021C6E74),  # Another caller of the payment wrapper.
     (0x022625CC, 0xF9AAF76D, 0x021CF924),  # Adjacent job.

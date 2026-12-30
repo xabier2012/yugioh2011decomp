@@ -913,6 +913,13 @@ a cancelled and a confirmed selection with the opening hand and follows
 the exact third card to the bottom of the deck. That last branch belongs
 to Helping Robo For Combat and Good Goblin Housekeeping.
 
+For [Helping Robo For Combat](shift.md#return-a-card-on-top-with-helping-robo),
+run `tools/check_draw_counts.py` with `--robo-top` only on the edited
+link. This checks both players and uses Good Goblin Housekeeping as
+a control. For the [temporary spell trigger](shift.md#watch-helping-robo-return-a-card-in-melonds),
+use `tools/check_melonds_shop.py` with `--robo-return bottom` or
+`--robo-return top`. Keep the trigger out of the ARM checks.
+
 For [Archfiend's Oath](shift.md#choose-a-name-for-archfiends-oath),
 run `python tools/check_oath.py build/eur/mod` with the original settings.
 The test supplies a field card, two remaining cards and a seed after

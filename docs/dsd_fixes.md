@@ -2936,6 +2936,27 @@ python tools/dsd_fix.py fold-symbol ov031 data_ov031_021c9a46 data_ov031_021c9a4
 The unit owns 0x021C9A40–0x021C9A68. Three references retain their
 addends. Check the next symbol at 0x021C9A68 and run `ninja sha1`.
 
+### Hand to deck and packed transfers
+
+The two Thumb functions at 0x021C6988 and 0x021C69D0 occupy 70 and
+60 bytes. Keep the two alignment bytes between them. The second
+function ends at 0x021C6A0C. Its seven arguments describe command 62.
+Use this map with `python tools/rename_symbol.py --map`, after a
+preview with `-n`.
+
+```text
+func_ov003_0219ca28 Duel_GetZoneCard
+func_ov003_021c69d0 Duel_QueueZoneTransfer
+```
+
+Repeat the [Thumb call scan](#draw-activation-and-count-table) for both
+destinations. Restore 16 of the 18 incoming calls to 0x021C6988 and
+two of the eight to 0x021C69D0 (0x021C72B2 and 0x021C739C).
+Keep the existing outgoing calls at 0x021C6994, 0x021C69C0,
+0x021C69C8 and 0x021C6A06. The [return check](shift.md#return-a-card-on-top-with-helping-robo)
+exercises the original and shifted links. `check_hand_calls` also
+checks calls whose relative displacement stays constant.
+
 ### Draw and discard resolution
 
 Run `python tools/dsd_fix.py merge-function ov003 0x0220ca44 0x0220cbb4`

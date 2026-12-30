@@ -467,6 +467,13 @@ def check_charity_draw(crc, draw, keep=1):
     expect("discard count", crc((126, 301, 155, 317)), 0x9055E75D if draw - keep == 2 else 0x21CC8CF4)
 
 
+def check_robo_draw(crc, position):
+    expect("return prompt", crc((23, 274, 182, 290)), 0xB04F50E9)
+    expect("33 in Deck", crc((219, 338, 238, 356)), 0x0CA5DC22)
+    expect("first four spells", crc((46, 364, 164, 382)), 0x22F9F290)
+    expect("next card", crc((166, 369, 184, 382)), 0xBD9760F4 if position == "top" else 0xCA86F1C4)
+
+
 def check_hand_arrows(crc, column, *, visible=True):
     left = column * 8
     right = 240 - left
@@ -479,7 +486,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
          after_win=None, memory_stars=1, prize_row=None, collect=False, clear_pairs=None, save_next=False,
          fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume=None,
          hint_display=None, banish_target=False, summon_turn=None, deal_order=None, take_double=False, triple=False,
-         marker_column=None, hand_repeat=None, marker_min=None, charity_draw=None, charity_text=False, charity_keep=1):
+         marker_column=None, hand_repeat=None, marker_min=None, charity_draw=None, charity_text=False, charity_keep=1, robo_return=None):
     duel_row = 1 if salida else 2
     invitation = 0xC101821A if salida else 0xAC0C5A72
     spells = SALIDA_SPELLS if salida else SPELLS
@@ -562,12 +569,12 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                     phase = "Oath opening"
                 if ravine_target:
                     phase = "Ravine deal"
-                if marker_column is not None or charity_draw:
+                if marker_column is not None or charity_draw or robo_return:
                     phase = "player draw"
         elif phase == "player draw":
             if crc((82, 173, 172, 184)) == 0xDCA782E8 and crc((0, 0, 180, 18)) == 0xFE851551:
                 # The phase banner may appear before the Deck accepts a tap.
-                time.sleep(2.5 if charity_keep == 2 else 2)
+                time.sleep(2.5 if charity_keep == 2 or robo_return else 2)
                 tap_screen(user, hwnd, 223, 148)
                 phase = "Graceful Charity in hand"
         elif phase == "Graceful Charity in hand":
@@ -583,6 +590,35 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                 time.sleep(0.7)
                 tap_screen(user, hwnd, 176, 139)
                 phase = "Charity discard" if charity_draw else "eight cards"
+                if robo_return:
+                    phase = "Robo return prompt"
+        elif phase == "Robo return prompt":
+            if crc((23, 274, 182, 290)) == 0xB04F50E9 and crc((46, 364, 210, 382)) == 0x73A2CB59:
+                expect("33 in Deck", crc((219, 338, 238, 356)), 0x0CA5DC22)
+                time.sleep(0.7)
+                tap_screen(user, hwnd, 116, 178)
+                phase = "Robo selected"
+        elif phase == "Robo selected":
+            if crc((0, 0, 180, 18)) == 0x10FC1C2D:
+                advance(0.8)  # Dismiss the prompt, then confirm the selected monster.
+                advance(3.0)
+                phase = "Robo returned"
+        elif phase == "Robo returned":
+            if crc((46, 364, 210, 382)) == 0x4FD36D50 and crc((224, 313, 235, 323)) == 0x4ADBC6D8:
+                expect("34 in Deck", crc((219, 338, 238, 356)), 0xD3E6ECB8)
+                advance(1.0)
+                phase = "second spell"
+        elif phase == "second spell":
+            if crc((105, 319, 126, 342)) == 0x901A99A0:
+                advance(0.7)
+                phase = "Robo next draw"
+        elif phase == "Robo next draw":
+            if crc((23, 274, 182, 290)) == 0xB04F50E9:
+                time.sleep(0.7)
+                phase = "Robo result"
+        elif phase == "Robo result":
+            check_robo_draw(crc, robo_return)
+            return True
         elif phase == "Charity discard":
             if crc((23, 274, 182, 290)) == 0x8B60932D and hand_cursor(screen) is not None:
                 check_charity_draw(crc, charity_draw, charity_keep)
@@ -1030,7 +1066,7 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
           fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume_next=None,
           hint_display=None, banish_target=False, summon_turn=None, deal_order=None, save_resumed=False, hint_count=3,
           double_factor=None, triple=False, marker_column=None, hand_repeat=None, marker_min=None, charity_draw=None, charity_text=False,
-          charity_keep=1):
+          charity_keep=1, robo_return=None):
     with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -1049,7 +1085,10 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
              resume=struct.unpack_from("<9H", board, 8) if hint_display else None, hint_display=hint_display,
              banish_target=banish_target, take_double=double_factor is not None, triple=triple,
              marker_column=marker_column, hand_repeat=hand_repeat, marker_min=marker_min, charity_draw=charity_draw,
-             charity_text=charity_text, charity_keep=charity_keep)
+             charity_text=charity_text, charity_keep=charity_keep, robo_return=robo_return)
+        if robo_return:
+            print(f"{link} melonDS OK: Helping Robo test, return to {robo_return} and draw again")
+            return
         if charity_draw:
             if charity_text:
                 print(f"{rom} melonDS OK: English Charity text, 6 in hand, 33 in Deck, 2 in Graveyard")
@@ -1133,6 +1172,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("emulator", type=Path)
     parser.add_argument("link", type=Path)
+    parser.add_argument("--robo-return", choices=("top", "bottom"),
+                        help="check the player-first Helping Robo test with seed 42 and a spell trigger")
     parser.add_argument("--charity-draw", type=int, choices=(2, 3),
                         help="check the deck and discard prompt with a player-first Graceful Charity deck")
     parser.add_argument("--charity-keep", type=int, choices=(2,), help="keep two of the three draws and play through one discard")
@@ -1180,6 +1221,14 @@ def main():
     typhoon.add_argument("--banish-target", action="store_true", help="expect Typhoon to banish the selected spell")
     typhoon.add_argument("--return-target", action="store_true", help="expect Typhoon to return its target to hand")
     args = parser.parse_args()
+    if args.robo_return:
+        if any(v for k, v in vars(args).items() if k not in ("emulator", "link", "robo_return")):
+            parser.error("--robo-return requires a standalone player-first test link")
+        # A single distinct card makes the next draw visible in the hand.
+        deck = struct.pack("<3I40H100x", 40, 0, 0, *([0x12CC] * 39), 0x15DC)
+        check(args.emulator, args.link, args.link / "yugioh2011_eur.nds", start(args.link, deck),
+              9, 1330, robo_return=args.robo_return)
+        return
     if args.marker_min and args.marker_column is None:
         parser.error("--marker-min requires --marker-column")
     if args.hand_repeat and args.marker_column is None:

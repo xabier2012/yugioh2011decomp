@@ -5,7 +5,11 @@
 
 #include "ov003/duel_effect_dispatch.h"
 #include "ov003/duel_field_resolver.h"
+#include "ov003/duel_field_transfer.h"
 #include "variables.h"
+
+// Only Helping Robo For Combat can opt into returning the card to the top.
+#define HELPING_ROBO_RETURN_TO_TOP 0
 
 // Keep this many of the cards gained before applying the Parasite Paracide adjustment.
 #define GRACEFUL_CHARITY_KEEP 1
@@ -17,7 +21,6 @@
 extern s32 Duel_GetLinkedEffectCid(const DuelEffectSource *source);
 extern s32 Duel_QueueEffectDraw(s32 side, s32 count);
 extern void DuelSelection_StartOwnHand(s32 side, s32 cid);
-extern void Duel_QueueHandToDeck(s32 side, s32 index, BOOL option);
 
 s32 Duel_ResolveDrawDiscard(DuelEffectSource *source, const void *context)
 {
@@ -72,7 +75,9 @@ s32 Duel_ResolveDrawDiscard(DuelEffectSource *source, const void *context)
         break;
     case 0x7E:
         if (gDuelSelectionResult.hasHandChoice) {
-            Duel_QueueHandToDeck(source->side, gDuelSelectionResult.handIndex, FALSE);
+            BOOL onTop = HELPING_ROBO_RETURN_TO_TOP && source->cid == 0x15DC;
+
+            Duel_QueueHandToDeck(source->side, gDuelSelectionResult.handIndex, onTop);
         }
         break;
     }

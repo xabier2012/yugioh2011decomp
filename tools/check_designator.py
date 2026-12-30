@@ -1,4 +1,4 @@
-"""Check D.D. Designator from Narumi's edited deck to the banished card."""
+"""Check D.D. Designator from Narumi's edited deck through effect resolution."""
 
 import argparse
 import struct
@@ -7,7 +7,7 @@ from pathlib import Path
 from check_deck_redirect import NARUMI, prepare_encounter
 from check_display_cells import expect
 from check_duel_ai import Decision
-from check_last_turn import STRIDE, answer_prompt
+from check_last_turn import STRIDE, answer_prompt, instance
 from check_oath import SELECT
 from check_oath_duel import PLAYER_HAND, SEED, spell_files
 from check_salida import check_target_calls
@@ -15,13 +15,16 @@ from check_shift import EFFECT_TABLES
 
 DESIGNATOR = 0x16D3
 LOCUSTS = 0x152B
+SABER_BEETLE = 0x19C9
 NAMES = {
     0x0227AB3C: 0x169D, 0x0227FCFC: 0x1368, 0x02280A4C: 0x1568,
     0x02281394: DESIGNATOR, 0x02281B14: 0x1803, 0x02287B8C: 0x15DE,
 }
 
 
-def check_link(root, path, hit):
+def check_link(root, path, guess, keep):
+    hit = guess in (LOCUSTS, SABER_BEETLE)
+    penalty = not hit and not keep
     rom = (root / "yugioh2011_eur.nds").read_bytes()
     files = spell_files(rom, path, DESIGNATOR)
     config, recorder, decks = prepare_encounter(root, files, NARUMI._replace(turn_option=1), NARUMI.stem,
@@ -35,6 +38,7 @@ def check_link(root, path, hit):
     for row, cid in NAMES.items():
         expect("name source", m.word(row + delta), cid)
         expect("name selector", m.word(row + delta + 20), m.addr[SELECT] | 1)
+    expect("Designator resolver", m.word(0x02281398 + delta), m.addr["Duel_ResolveDDDesignator"] | 1)
     main = m.addr["gDuelAIMainRules"]
     expect("appended rule", m.word(main + 1240 * 8), DESIGNATOR | 15 << 14)
     expect("original last rule", m.word(main + 1239 * 8) & 0x3FFF, 0x228F)
@@ -49,29 +53,43 @@ def check_link(root, path, hit):
     events = m.advance(114)
     expect("additional rule used", ("callback", DESIGNATOR, 1240) in m.trace, True)
     expect("placement", (108, (34, 16399, DESIGNATOR, 7)) in events, True)
-    expect("declaration", m.word(player + 0x3134), LOCUSTS if hit else 0x1F77)
+    expect("declaration", m.word(player + 0x3134), guess)
     expect("same random stream at response", m.word(player + 0x30A8), 0x47CFE74B)
     expect("first response", events[-1], (114, (54, 1, 1, 1)))
     answer_prompt(m, False)
     expect("second response", m.advance(117)[-1], (117, (54, 3, 1, 0)))
     answer_prompt(m, False)
-    events = m.advance(155)
-    expect("reveal player's hand", (129, (20, 0, 1, 0)) in events, True)
-    expect("one banished card", (m.word(player + 28), m.word(rival + 28)), (int(hit), int(not hit)))
-    expect("banished CID", m.word((player if hit else rival) + 0x7B4) & 0x3FFF, LOCUSTS if hit else 6818)
-    expect("player's remaining hand", hand(player), sorted(PLAYER_HAND[1:] if hit else PLAYER_HAND))
-    expect("Narumi's remaining hand", hand(rival), sorted([8097, 8098, 8239, 8398] + ([6818] if hit else [])))
+    events = m.advance(160)
+    expect("hand visibility", [args for _, args in events if args[0] == 20], [(20, 0, 1, 0), (20, 0, 0, 0)])
+    expect("hand picker", [args[1] for _, args in events if args[0] == 80],
+           [1] if penalty else [0] if guess == SABER_BEETLE else [])
+    expect("banished counts", (m.word(player + 28), m.word(rival + 28)), (int(hit), int(penalty)))
+    remaining = list(PLAYER_HAND)
+    if hit:
+        remaining.remove(guess)
+        expect("banished CID", m.word(player + 0x7B4) & 0x3FFF, guess)
+    elif penalty:
+        expect("penalty CID", m.word(rival + 0x7B4) & 0x3FFF, 6818)
+    if guess == SABER_BEETLE:
+        expect("picked first of two copies", instance(m.word(player + 0x7B4)), 28)
+        copies = [m.word(player + 0x124 + 4 * i) for i in range(len(remaining))]
+        expect("other copy retained", [instance(card) for card in copies if card & 0x3FFF == guess], [30])
+    expect("player's remaining hand", hand(player), sorted(remaining))
+    expect("Narumi's remaining hand", hand(rival), sorted([8097, 8098, 8239, 8398] + ([] if penalty else [6818])))
     expect("spent spell", m.word(rival + 0x55C) & 0x3FFF, DESIGNATOR)
-    print(f"{root} Designator OK: six selectors, rule 1240, seed {SEED}, hit={hit}")
+    print(f"{root} Designator OK: six selectors, rule 1240, seed {SEED}, guess={guess:#x}, penalty={penalty}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("link", type=Path)
     parser.add_argument("rom", type=Path)
-    parser.add_argument("--hit", action="store_true", help="expect AI_DESIGNATOR_GUESS set to 0x152B")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--hit", dest="guess", action="store_const", const=LOCUSTS, help="expect 0x152B")
+    mode.add_argument("--copies", dest="guess", action="store_const", const=SABER_BEETLE, help="expect 0x19C9")
+    mode.add_argument("--keep-miss", action="store_true", help="expect DD_DESIGNATOR_KEEP_ON_MISS on a miss")
     args = parser.parse_args()
-    check_link(args.link, args.rom, args.hit)
+    check_link(args.link, args.rom, args.guess or 0x1F77, args.keep_miss)
 
 
 if __name__ == "__main__":

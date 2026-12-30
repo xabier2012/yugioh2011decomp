@@ -21,6 +21,7 @@ void Duel_EndEffectBatch(void);
 void Duel_QueueDeckInstance(s32 side, s32 instance);
 void Duel_QueueDeckReveal(s32 side);
 s32 Duel_ResolveArchfiendsOath(DuelEffectSource *source, const void *context);
+s32 Duel_ResolveDDDesignator(DuelEffectSource *source, const void *context);
 s32 Duel_ResolveDreadmaster(DuelEffectSource *source, const void *context);
 
 #endif // OV003_DUEL_EFFECT_DISPATCH_H

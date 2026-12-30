@@ -381,10 +381,10 @@ def fusion_on_field(crc, turn, dragon):
 
 
 OATH_CHECKS = ("oath-miss", "oath-hit")
-DESIGNATOR_CHECKS = ("designator-miss", "designator-hit")
+DESIGNATOR_CHECKS = ("designator-miss", "designator-hit", "designator-keep")
 
 
-def designator_step(phase, crc, hit):
+def designator_step(phase, crc, hit, keep=False):
     """Distinguish the two hands and the banished pile after the spell leaves the field."""
     if phase == "Designator opening":
         if (crc((25, 215, 44, 246)) == 0xFEC341C5 and crc((82, 173, 172, 184)) == 0x625382AC
@@ -398,7 +398,13 @@ def designator_step(phase, crc, hit):
     elif phase == "Designator destination" and crc((23, 252, 44, 277)) == 0x1F5BD4F4:
         # Spell in Narumi's Graveyard. Compare both hand counters and the player's banished zone.
         state = crc((0, 319, 17, 326)), crc((238, 260, 254, 271)), crc((236, 299, 256, 325))
-        if state == ((0x74022DAF, 0x8A247164, 0x90BB7612) if hit else (0x21A4EB1E, 0xD62B5BC0, 0xD70D1049)):
+        if hit:
+            expected = 0x74022DAF, 0x8A247164, 0x90BB7612
+        elif keep:
+            expected = 0x21A4EB1E, 0x8A247164, 0xD70D1049
+        else:
+            expected = 0x21A4EB1E, 0xD62B5BC0, 0xD70D1049
+        if state == expected:
             return "Designator done"
     return phase
 
@@ -736,7 +742,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                 check_hand_arrows(crc, marker_column)
                 return True
         elif phase.startswith("Designator "):
-            phase = designator_step(phase, crc, first_spell == "designator-hit")
+            phase = designator_step(phase, crc, first_spell == "designator-hit", first_spell == "designator-keep")
             if phase == "Designator done":
                 return True
         elif phase.startswith("Oath "):
@@ -1232,7 +1238,11 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
     if first_spell:
         result = f", revealed {fossil_target}, deck 33 and six cards" if fossil_target else ""
         if first_spell in DESIGNATOR_CHECKS:
-            result = ", player loses Swarm of Locusts" if first_spell == "designator-hit" else ", Narumi loses a card"
+            result = {
+                "designator-hit": ", player loses Swarm of Locusts",
+                "designator-miss": ", Narumi loses a card",
+                "designator-keep": ", both hands retain five cards",
+            }[first_spell]
         elif first_spell in OATH_CHECKS:
             destination = "hand" if first_spell == "oath-hit" else "graveyard"
             result = f", LP 7500, deck 33, Jurassic World to {destination}"
@@ -1373,7 +1383,7 @@ def main():
               charity_draw=args.charity_draw, charity_text=bool(args.charity_rom), charity_keep=args.charity_keep or 1)
         return
     if bool(args.designator_rom) != (args.first_spell in DESIGNATOR_CHECKS):
-        parser.error("use --designator-rom with --first-spell designator-miss or designator-hit")
+        parser.error("use --designator-rom with --first-spell designator-miss, designator-hit or designator-keep")
     if bool(args.oath_rom) != (args.first_spell in OATH_CHECKS):
         parser.error("use --oath-rom with --first-spell oath-miss or oath-hit")
     typhoon_test = args.set_only or args.return_target or args.banish_target

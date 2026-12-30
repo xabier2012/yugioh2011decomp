@@ -974,10 +974,13 @@ use `tools/check_melonds_shop.py` with `--robo-return bottom` or
 
 For [D.D. Designator](shift.md#teach-the-ai-to-play-dd-designator), run
 `tools/check_designator.py` against the mod link and its PAC ROM.
-Add `--hit` for the fixed guess. The shop driver checks the same
-two outcomes with `--designator-rom` and `--first-spell`.
-The original guess can vary. A different miss still has to remove
-a card from Narumi's hand.
+The default expects Narumi to lose a card. Use `--keep-miss` when
+the [penalty is off](shift.md#keep-the-hand-on-a-miss), `--hit` for
+0x152B or `--copies` for 0x19C9. The last case checks which of two
+instances was banished in ARM. The shop driver takes
+`--designator-rom` and `--first-spell` with `designator-miss`,
+`designator-keep` or `designator-hit`. It allows a different wrong
+guess but requires the corresponding hand counts.
 
 For [Archfiend's Oath](shift.md#choose-a-name-for-archfiends-oath),
 run `python tools/check_oath.py build/eur/mod` with the original settings.

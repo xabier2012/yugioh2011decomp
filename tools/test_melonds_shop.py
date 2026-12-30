@@ -280,24 +280,26 @@ def test_first_spell_uses_opponent_fixture(tmp_path, monkeypatch, spell, salida,
     assert check.call_args.kwargs.get("fusion_top") == top
 
 
-@pytest.mark.parametrize("hit", [False, True])
-def test_designator_requires_the_right_hand_and_declaration(hit):
+@pytest.mark.parametrize(("hit", "keep"), [(False, False), (True, False), (False, True)])
+def test_designator_requires_the_right_hand_and_declaration(hit, keep):
     fields = {
         (0, 0, 180, 18): 0x53F19309,
         (18, 282, 20, 309): 0x94D5C3F4,
         (24, 288, 201, 302): 0xB1758493 if hit else 0xD8DE2F38,
         (23, 252, 44, 277): 0x1F5BD4F4,
         (0, 319, 17, 326): 0x74022DAF if hit else 0x21A4EB1E,
-        (238, 260, 254, 271): 0x8A247164 if hit else 0xD62B5BC0,
+        (238, 260, 254, 271): 0x8A247164 if hit or keep else 0xD62B5BC0,
         (236, 299, 256, 325): 0x90BB7612 if hit else 0xD70D1049,
     }
     phase = "Designator declaration"
     assert shop.designator_step(phase, fields.get, not hit) == phase
     phase = shop.designator_step(phase, fields.get, hit)
     assert phase == "Designator destination"
-    assert shop.designator_step(phase, fields.get, hit) == "Designator done"
+    assert shop.designator_step(phase, fields.get, hit, keep) == "Designator done"
+    if not hit:
+        assert shop.designator_step(phase, fields.get, hit, not keep) == phase
     fields[0, 319, 17, 326] = 0
-    assert shop.designator_step(phase, fields.get, hit) == phase
+    assert shop.designator_step(phase, fields.get, hit, keep) == phase
 
 
 @pytest.mark.parametrize("hit", [False, True])

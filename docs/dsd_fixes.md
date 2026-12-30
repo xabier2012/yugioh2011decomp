@@ -3187,6 +3187,39 @@ Add outgoing calls at 0x021F06A0 to 0x02206304 and 0x021F06AE to
 lookup calls `CardTable_Find` at 0x02206328 with 189 four-byte rows,
 placing the table end at 0x02270798. Check with `ninja sha1 shift-ov003`.
 
+### D.D. Designator resolution in overlay 3
+
+The word at 0x02281398 points to the Thumb resolver. After previewing
+each change with `-n`, expand the two zero-size placeholders with
+`tools/dsd_fix.py merge-function ov003` and these bounds.
+
+| Start | Exclusive end | Name |
+| --- | --- | --- |
+| 0x02219E78 | 0x02219FC8 | Duel_ResolveDDDesignator |
+| 0x0224A8A0 | 0x0224A8C0 | Duel_CheckEffectRowCondition |
+
+The resolver includes the table at 0x02219EA0 and four literal words.
+The condition helper calls the effect row's callback at offset 12 when
+present. Both names and the four existing helpers below were applied
+with `tools/rename_symbol.py --map` after a dry run.
+
+| Missing Thumb call sites | Target |
+| --- | --- |
+| 0x02219EB6 | 0x0224A8A0 Duel_CheckEffectRowCondition |
+| 0x02219ECA, 0x02219FAA | 0x021D25E4 Duel_QueueHandVisibility |
+| 0x02219ED0 | 0x021D2890 Duel_QueueWait |
+| 0x02219EDC | 0x021B22B4 Duel_CountHandName |
+| 0x02219F72 | 0x022599F8 DuelSelection_StartHandPenalty |
+
+The calls to 0x021C6E4C (Duel_QueueBanishHandEntry) already had
+relocations. Add the missing Thumb symbol at 0x022599F8 with size
+0x12, excluding the two padding bytes. Its call at 0x02259A04 passes
+job 5. The neighboring wrappers start jobs 6 and 7. Restore the other
+ten calls to job 5's wrapper at 0x021E8346, 0x0220C904, 0x0220F780,
+0x02214C6C, 0x0221558A, 0x0221B7E6, 0x02222606, 0x0222307A,
+0x022288FA and 0x0222EE3C. Check each target against the extracted
+Thumb instruction before adding a relocation.
+
 ### Card name selection in overlay 3
 
 The callback is shared by the six effect rows at 0x0227AB3C,

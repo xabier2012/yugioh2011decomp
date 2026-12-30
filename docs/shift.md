@@ -5705,6 +5705,44 @@ to 0x023947D0. Restore both switches to zero, the two story reads
 and the original configure options. With a stock configuration run
 `python tools/configure.py eur`, then `ninja sha1 mod pac-sha1`.
 
+#### Keep the hand on a miss
+
+Set `DD_DESIGNATOR_KEEP_ON_MISS` to 1 in
+[duel_designator.c](../src/ov003/duel_designator.c) and run `ninja mod`.
+This changes the spell for either duelist. The original value is zero.
+The edit takes effect after the reveal and the 30-frame wait request.
+It sends a miss directly to stage 100, which restores visibility.
+Returning zero immediately would skip that cleanup.
+
+| Matches | Stages after 128 | Result |
+| --- | --- | --- |
+| None, original | 120, 119, 118, 100 | Prompt the caster and banish one of their cards. |
+| None, option enabled | 100 | Spend the spell and keep the remaining hand. |
+| One | 126, 100 | Banish the matching card automatically. |
+| More than one | 127, 126, 100 | Select one matching card from the opposing hand. |
+
+Start from the [Narumi miss setup](#teach-the-ai-to-play-dd-designator)
+with the AI rule enabled and the guess at zero. Keep the deck and story
+settings unchanged. Enable the option and run these checks.
+
+```sh
+ninja mod pac
+python tools/check_designator.py build/eur/mod build/eur/pac/yugioh2011_eur.nds --keep-miss
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --designator-rom build/eur/pac/yugioh2011_eur.nds --first-spell designator-keep
+# Set AI_DESIGNATOR_GUESS to 0x152B for a single match.
+ninja mod pac
+python tools/check_designator.py build/eur/mod build/eur/pac/yugioh2011_eur.nds --hit
+# Set AI_DESIGNATOR_GUESS to 0x19C9 for two copies of Saber Beetle.
+ninja mod pac
+python tools/check_designator.py build/eur/mod build/eur/pac/yugioh2011_eur.nds --copies
+```
+
+On the edited miss both hand counters show five after the spell reaches
+the Graveyard. The ARM replay checks the reveal and hide commands,
+both banished counts and the remaining cards. In the two-copy replay
+the AI picks instance 28 and leaves instance 30. Restore the penalty
+switch to zero and undo the Narumi setup as above.
+
 #### Choose a name for Archfiend's Oath
 
 The AI has two separate decisions. To change the first, set

@@ -720,6 +720,12 @@ the countdown, keys, settings and save flags. It checks all 16
 rank selections, the first and last accepted updates, cancellation,
 the course 5 bypass and the first speed increment.
 
+To [shorten the start boost](formats/race.md#shorten-the-start-boost), keep chip 13 and early
+starts enabled in both builds. Use `--chip early` for 360 ticks and
+`--chip short` for 4. Run `python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur/mod --start-boost-link ../long-start`
+with the short link first. The clock must show speed lines only
+on the long run at one and two seconds. Both bikes must move.
+
 For [Quick Chip I](formats/race.md#change-quick-chip-i), run
 `python tools/check_race_steering.py build/eur/mod --chip stock`.
 Use `loaner` for chip 10 on Toru's bike and `strong` after also

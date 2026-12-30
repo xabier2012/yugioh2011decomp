@@ -114,7 +114,7 @@ def test_type4_option(monkeypatch, tmp_path, layout):
         assert options["patch_factor"] == 3686
 
 
-@pytest.mark.parametrize("option", ["--acceleration-link", "--slow-road-link", "--speed-link"])
+@pytest.mark.parametrize("option", ["--acceleration-link", "--slow-road-link", "--speed-link", "--start-boost-link"])
 def test_acceleration_links(monkeypatch, tmp_path, option):
     edited = tmp_path / "edited"
     edited.mkdir()
@@ -123,6 +123,9 @@ def test_acceleration_links(monkeypatch, tmp_path, option):
         (link / name).write_bytes(b"same files")
     monkeypatch.setattr(pac, "nitrofs_files", lambda data: {race_road.ARCHIVE: data})
     check = Mock()
+    if option == "--start-boost-link":
+        # Identical travel is valid when the visual effect ends earlier.
+        check.side_effect = lambda *args, **kw: kw["samples"].extend([(0x854AFAED, 13), (0x7E6047CF, 13)])
     monkeypatch.setattr(driver, "check", check)
     monkeypatch.setattr(driver, "check_launch", Mock())
     monkeypatch.setattr(driver, "check_travel", Mock())
@@ -134,7 +137,11 @@ def test_acceleration_links(monkeypatch, tmp_path, option):
         assert run.kwargs["launch"] == (option != "--speed-link")
     first, second = (run.kwargs["samples"] for run in check.call_args_list)
     assert first is not second
-    if option == "--speed-link":
+    if option == "--start-boost-link":
+        assert [run.kwargs["start_lines"] for run in check.call_args_list] == [False, True]
+        driver.check_launch.assert_not_called()
+        driver.check_travel.assert_not_called()
+    elif option == "--speed-link":
         assert all(run.kwargs["compare_patch"] for run in check.call_args_list)
         driver.check_travel.assert_called_once_with(first, second)
         driver.check_launch.assert_not_called()
@@ -180,6 +187,11 @@ def test_start_boost_clock(monkeypatch, streak):
     clean = [0x854AFAED, 0x7E6047CF]
     monkeypatch.setattr(driver, "elapsed", lambda sample, *, whole: sample if whole else None)
     assert [driver.launch_clock(s) for s in clean + streak] == clean * 2
+    for visible, frames in ((False, clean), (True, streak)):
+        assert [driver.launch_clock(s, start_lines=visible) for s in frames] == clean
+        for frame in frames:
+            with pytest.raises(SystemExit, match="start boost lines"):
+                driver.launch_clock(frame, start_lines=not visible)
     driver.check_launch(list(zip(clean, (5, 5))), [(driver.launch_clock(s), 14) for s in streak])
     with pytest.raises(SystemExit, match="missing clock transition"):
         driver.check_launch(list(zip(clean, (5, 5))), [(driver.launch_clock(s), 14) for s in (streak[0], 0)])
@@ -285,7 +297,8 @@ def test_equipment_gauge(own, width):
 @pytest.mark.parametrize("scale,cues,chip", [
     (5000, None, None), (2696, None, None), (None, "stock", None), (None, "swap", None),
     (None, "swap-impact", None), (None, "fade-crash", None), (None, "fade-alt", None), (None, "fade-both", None),
-    (None, None, "stock"), (None, None, "loaner"), (None, None, "strong"), (None, None, "rapid"), (None, None, "early"),
+    (None, None, "stock"), (None, None, "loaner"), (None, None, "strong"),
+    (None, None, "rapid"), (None, None, "early"), (None, None, "short"),
 ])
 def test_rider_link(monkeypatch, tmp_path, scale, cues, chip):
     (tmp_path / "yugioh2011_eur.nds").write_bytes(b"base")

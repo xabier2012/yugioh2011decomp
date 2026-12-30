@@ -12,6 +12,12 @@ extern s32 data_ov029_0217ded4;
 #error RACE_EARLY_RAPID_START must be 0 or 1
 #endif
 
+// The race update decrements this counter before applying acceleration.
+#define RACE_START_BOOST_TICKS 360
+#if RACE_START_BOOST_TICKS < 1 || RACE_START_BOOST_TICKS > 0x7FFFFFFF
+#error RACE_START_BOOST_TICKS must be a positive signed 32-bit value
+#endif
+
 // Inclusive last countdown update for no Rapid Chip, then ranks I, II and III.
 s32 gRaceStartBoostLast[4] = {221, 223, 224, 225};
 
@@ -39,7 +45,7 @@ void Race_UpdateStartBoost(void *arg)
         if (((allowed && gRaceState.context->startUpdates >= 219)
              || (RACE_EARLY_RAPID_START && driver->rapidChip))
             && gRaceState.context->startUpdates <= gRaceStartBoostLast[driver->rapidChip]) {
-            driver->startBoost = 360;
+            driver->startBoost = RACE_START_BOOST_TICKS;
         } else {
             driver->startBoost = -1;
         }

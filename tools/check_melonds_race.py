@@ -226,15 +226,19 @@ def elapsed(screen, *, whole=False):
     return mask_crc(crop, lambda r, g, b: 4 * b > 3 * peak and 3 * g > 2 * peak)
 
 
-def launch_clock(screen):
+def launch_clock(screen, *, start_lines=None):
     # The white speed lines cycle through three positions over the timer.
     # Normalize only the full masks for 00:01 and 00:02. Keep adjacent samples.
     clock = elapsed(screen, whole=True)
     if clock in (0x3BF4FCC1, 0xE11D369C, 0xB3779DBD):
-        return 0x854AFAED
-    if clock in (0x2F8CE348, 0x1A378BBE, 0x485D209F):
-        return 0x7E6047CF
-    return clock
+        digit = 0x854AFAED
+    elif clock in (0x2F8CE348, 0x1A378BBE, 0x485D209F):
+        digit = 0x7E6047CF
+    else:
+        digit = clock
+    if start_lines is not None and digit in (0x854AFAED, 0x7E6047CF):
+        expect("start boost lines over timer", clock != digit, start_lines)
+    return digit
 
 
 def travel_at(samples, before, after):
@@ -381,7 +385,7 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
          answer=None,
          language="EN", west=103, confirm_caption=None, compare_patch=False, samples=None, caption=None,
          impact_damage=None, object_cooldown=None, start_life=70, own=None, slow=None, launch=False, boost=False, jet=False,
-         loaner_side=None, hands_free=None, slow_road=False, prompt_frames=None):
+         loaner_side=None, hands_free=None, slow_road=False, prompt_frames=None, start_lines=None):
     outline, start_x = ROADS[course]
     phase, last = "Continue", 0
     prompt_start = None
@@ -605,7 +609,7 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
                     return travel
                 return None
             if launch:
-                clock = launch_clock(screen)
+                clock = launch_clock(screen, start_lines=start_lines)
                 samples.append((clock, travel))
                 if jet or slow_road:
                     if clock == 0x6C96FF7D:
@@ -678,7 +682,7 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
           followup=None, answer=None,
           compare_patch=False, samples=None, caption=None, impact_damage=None, object_cooldown=None, start_life=70, own=None,
           slow=None, launch=False, boost=False, jet=False, loaner_side=None, hands_free=None,
-          slow_road=False, prompt_frames=None):
+          slow_road=False, prompt_frames=None, start_lines=None):
     with tempfile.TemporaryDirectory(prefix="byyp-race-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -711,7 +715,7 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
                                    compare_patch=compare_patch, samples=samples, impact_damage=impact_damage,
                                    object_cooldown=object_cooldown, start_life=start_life, own=own, slow=slow,
                                    launch=launch, boost=boost, jet=jet, loaner_side=loaner_side, hands_free=hands_free,
-                                   slow_road=slow_road)
+                                   slow_road=slow_road, start_lines=start_lines)
         if save:
             profile_side = 0 if loaner_side is not None else 6 if own is not None else None
             verify_save(link, (root / "test.sav").read_bytes(), saved_value, profile_side=profile_side)
@@ -760,6 +764,7 @@ def main():
                        help="compare Booster I with the profile equipment script in both ROMs")
     edits.add_argument("--slow-road-link", type=Path, help="compare a slow road with the original opening straight")
     edits.add_argument("--surface-link", type=Path, help="compare a boost on the first road with the original start")
+    edits.add_argument("--start-boost-link", type=Path, help="compare a short start boost with the 360-tick link")
     edits.add_argument("--acceleration-link", type=Path, help="compare launch acceleration with the same course and NitroFS")
     edits.add_argument("--capacity-link", type=Path, help="compare Beta Frame I load capacities 60 and 100")
     edits.add_argument("--steering-link", type=Path, help="compare stock and slower Beta Frame I steering")
@@ -814,6 +819,16 @@ def main():
         check(args.emulator, args.link, base, 1, own=False, loaner_side=args.loaner_side, **win)
         return
     files = pac.nitrofs_files(base.read_bytes())
+    if args.start_boost_link:
+        long = args.start_boost_link
+        expect("unchanged NitroFS", pac.nitrofs_files((long / base.name).read_bytes()) == files, True)
+        for link, lines in ((args.link, False), (long, True)):
+            samples = []
+            check(args.emulator, link, link / base.name, 1, samples=samples, launch=True, start_lines=lines)
+            travel = travel_at(samples, 0x854AFAED, 0x7E6047CF)
+            expect("moving at two seconds", travel[0] > 0, True)
+            print(f"{link} OK: speed lines {lines} at 1 and 2 s, minimap travel {travel}", flush=True)
+        return
     if args.slow_road_link:
         edited = args.slow_road_link / base.name
         expect("unchanged NitroFS", pac.nitrofs_files(edited.read_bytes()) == files, True)

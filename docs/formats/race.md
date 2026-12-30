@@ -661,6 +661,56 @@ Restore the chip ID and the early start option to 0. Run
 `ninja sha1 mod` and
 `python tools/check_race_steering.py build/eur/mod --chip stock`.
 
+### Shorten the start boost
+
+Set `RACE_START_BOOST_TICKS` in [race_start.c](../../src/ov029/race_start.c)
+to a positive signed 32-bit count. It applies to every successful
+start, including starts without a Rapid Chip. The default is 360.
+Changing this value leaves the input window and manual booster alone.
+
+The countdown can already accelerate the bike at 0x02169664 without
+decreasing the timer. The race update at 0x0217105C decrements a
+positive player timer **before** the speed call at 0x021710B0.
+A setting of 4 gives three boosted speed calls on that path. A
+setting of 1 gives none there. The countdown still gets its boost.
+
+| Player counter | Speed line bit after the update | First speed increment from rest with Rapid Chip I |
+| --- | --- | ---: |
+| 2 to 1 | On | 528 |
+| 1 to 0 | Off | 33 |
+| 0 to 0 | Off after expiry | 33 |
+
+The effect loader binds `r_ef_line` to context +0x555C. Bit 0x20 at
++0x11C within that object controls the lines. The ARM check runs
+the update through the player's speed call and resets only the
+speed between samples to isolate acceleration. A separate entry
+with driver index 1 and a synthetic positive timer skips both
+the decrement and the line update.
+
+1. Equip chip 13 on the loaner and enable early starts as
+   [above](#hold-a-from-the-starting-line). Keep the duration at 360.
+2. Run `ninja mod` and
+   `python tools/check_race_steering.py build/eur/mod --chip early`.
+   Copy the ROM, `arm9.o.xMAP` and `build` subdirectory of
+   `build/eur/mod` to a new private directory such as `../long-start`.
+3. Change only `RACE_START_BOOST_TICKS` to 4.
+
+```sh
+ninja mod
+python tools/check_race_steering.py build/eur/mod --chip short
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur/mod --start-boost-link ../long-start
+```
+
+On Toru's first straight in melonDS, the short run had a clear timer
+at one and two seconds. The 360-tick run still showed speed lines.
+Both life bars measured 14 pixels. The two samples bracketing the
+two-second mark showed 12 pixels of travel on the short run and
+12–13 on the long run. Those ranges overlap, so use the line
+effect to tell the runs apart.
+
+Restore 360, set the chip ID and early start option back to 0,
+run `ninja sha1 mod` and repeat the ARM test with `--chip stock`.
+
 ## Change throttle and early acceleration
 
 The [input readers](../../src/ov029/race_input.c) and the

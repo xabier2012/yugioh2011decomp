@@ -845,6 +845,14 @@ disabled. Check list playback separately with
 `python tools/check_replay_turns.py build/eur build/eur/shift-ov003`
 when the shared limit changes.
 
+For the [turn 1 Oath check](shift.md#play-archfiends-oath-from-the-shop),
+use `tools/check_oath_duel.py` with the matching mod link and PAC ROM.
+Choose only the edited outcome. The 34-card boundary distinguishes
+placing the spell from paying 500 LP. On Windows, use `--oath-rom`
+with `--first-spell oath-hit` or `oath-miss` in `tools/check_melonds_shop.py`
+to check the visible destination. The staged test below covers smaller
+decks and alternate artwork separately.
+
 For [Archfiend's Oath](shift.md#choose-a-name-for-archfiends-oath),
 run `python tools/check_oath.py build/eur/mod` with the original settings.
 The test supplies a field card, two remaining cards and a seed after

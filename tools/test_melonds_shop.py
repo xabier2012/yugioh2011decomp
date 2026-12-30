@@ -36,7 +36,35 @@ def test_first_spell_uses_opponent_fixture(tmp_path, monkeypatch, spell, salida,
     assert check.call_args.kwargs.get("fusion_top") == top
 
 
+@pytest.mark.parametrize("hit", [False, True])
+def test_oath_checks_payment_and_destination(hit):
+    fields = {
+        (24, 288, 201, 302): 0x3F421158,
+        (0, 0, 180, 18): 0xB85D1CB3,
+        (224, 152, 256, 164): 0x779229D3,
+        (116, 219, 136, 241): 0x2CF1AF64,
+        (33, 232, 43, 241): 0x0448C6A7,
+        (68, 362, 187, 383): 0x03BEE418,
+        (90, 192, 209, 210): 0x62858EF4 if hit else 0x3DFE3736,
+        (32, 267, 43, 278): 0x3821DE8D if hit else 0x29FE16B3,
+        (22, 255, 42, 266): 0x218E22E0 if hit else 0xE5AB5B90,
+    }
+    assert shop.oath_step("Oath cost", fields.get, hit) == "Oath cost"
+    fields[224, 152, 256, 164] = 0x0429B056
+    assert shop.oath_step("Oath cost", fields.get, hit) == "Oath reveal"
+    fields[0, 0, 180, 18] = 0x5865F895
+    assert shop.oath_step("Oath reveal", fields.get, hit) == "Oath destination"
+    fields[0, 0, 180, 18] = 0x79EFE1D0
+    assert shop.oath_step("Oath destination", fields.get, hit) == "Oath done"
+    assert shop.oath_step("Oath destination", fields.get, not hit) == "Oath destination"
+    fields[90, 192, 209, 210] = 0
+    assert shop.oath_step("Oath destination", fields.get, hit) == "Oath destination"
+
+
 @pytest.mark.parametrize("flags", [
+    ["--first-spell", "oath-hit"],
+    ["--first-spell", "oath-miss", "--oath-rom", "other.nds", "--salida"],
+    ["--first-spell", "fossil", "--oath-rom", "other.nds"],
     ["--first-spell", "fusion"],
     ["--salida", "--first-spell", "reinforcement", "--reply-rom", "other.nds"],
     ["--salida", "--first-spell", "fusion", "--reply-rom", "other.nds", "--fusion-rom", "two.nds"],

@@ -306,6 +306,11 @@ normal play supplies any of these 30 indices. Keep them out of the CSV.
 
 #### Change Narumi's opening hand
 
+To change one card in the same deck, [replace the first Fossil Dig
+with Archfiend's Oath](../shift.md#play-archfiends-oath-from-the-shop)
+and follow the AI decision on turn 1. To swap the whole deck, use
+the filename index below.
+
 Start from an unmodified [deck filename index](#deck-filename-index) CSV
 with `--deck-index` configured and `ninja pac-sha1` passing. Change only
 `22,RPG024_8_Narumi` to `22,WCS053_SinParadox`. This redirects every use of

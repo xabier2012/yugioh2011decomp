@@ -131,7 +131,7 @@ class StoryDuel(StoryReplay):
     def menu(self, slots, cancel):
         """Enter the actor interaction and supply the menu reply, not the event ID."""
         e, b = self.encounter, self.branches
-        if e == NARUMI:
+        if e.participant == NARUMI.participant:
             actor, gate, prompt, row, line = 3, 0x496E, 0x408A, 2, (31, 40)
             options = (301, 369, 358, 359, 391)
         else:

@@ -45,8 +45,9 @@ separate controls for the deck threshold and the name declared.
 The [resolver](shift.md#change-how-archfiends-oath-resolves) and
 both reveal commands link from C. The staged ARM check follows the
 top card to the hand, the Graveyard or back to the same position.
-Reproduce the activation in a duel with a modified deck and recover the other
-branches of the name chooser.
+[Narumi now plays the spell from an edited deck](shift.md#play-archfiends-oath-from-the-shop).
+The shop check follows both a hit and a miss through payment and
+transfer in melonDS. Recover the remaining branches of the name chooser.
 [Dreadmaster's graveyard filter](shift.md#change-dreadmasters-graveyard-targets)
 and [summon limit](shift.md#set-dreadmasters-summon-limit) now link
 from C and can change independently of the AI cap. The AI can also

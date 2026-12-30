@@ -5560,6 +5560,68 @@ to 0x023914B8. The main rules move to 0x0239480C. The threshold
 change keeps the 36-byte callback in place. Restore 20 and 0, run
 `ninja sha1 mod`, then `python tools/check_oath.py build/eur/mod`.
 
+#### Play Archfiend's Oath from the shop
+
+Give Narumi one copy and change her decision on turn 1. Start with the
+original sources and a new export path. Keep your own configure options
+and any earlier deck edits separate.
+
+```sh
+ninja sha1
+python tools/deck.py export extract/eur/files/Data_arc_pac/deck.pac extract/eur_pac/Data_arc_pac/bin2/card_intid.bin extract/eur_pac/oath.jsonl
+python tools/configure.py eur --decks extract/eur_pac/oath.jsonl
+ninja pac-sha1
+```
+
+1. In `rpg024_8_narumi.ydc` in the JSONL, change only `main[21]` from
+   `"0x20A0"` to `"0x169D"`. Leave the second Fossil Dig at index 22.
+2. In [story_duel.c](../src/main/story_duel.c), temporarily set
+   `gDuelSetup.firstTurn = 1;` and `gDuelSetup.shuffleSeed = 74;`
+   in place of the reads at offsets 0x12 and 0x16. These affect other
+   story duels too. Keep the read between them.
+3. In [duel_ai_oath.c](../src/ov005/duel_ai_oath.c), set
+   `AI_OATH_DECK_THRESHOLD` to 35. Leave the preferred ID at 0.
+
+```sh
+ninja mod pac
+python tools/check_oath_duel.py build/eur/mod build/eur/pac/yugioh2011_eur.nds --fixed --outcome miss
+python tools/check_melonds_shop.py /path/to/melonDS.exe build/eur/mod --oath-rom build/eur/pac/yugioh2011_eur.nds --first-spell oath-miss
+```
+
+The [ARM check](../tools/check_oath_duel.py) compares the whole PAC
+ROM to the matching mod ROM with just that slot changed. It follows
+the shop scripts through deck loading, supplies the starting side and
+shuffle seed at the recording boundary and declines response prompts.
+`--fixed` also verifies the two settings read from the story setup.
+The AI plays Oath in zone 7 with 34 cards left. Playing the spell
+and paying for its effect are separate decisions.
+
+Rebuild both targets after each edit. Use the same hand and change
+`--outcome` to match the row. The preferred ID is in
+[duel_ai_effect_targets.c](../src/ov005/duel_ai_effect_targets.c)
+and the keep switch is in [duel_oath.c](../src/ov003/duel_oath.c).
+
+| Threshold | `AI_OATH_PREFERRED_CID` | `OATH_KEEP_MISS_ON_TOP` | Outcome | Narumi's LP | Jurassic World |
+| --- | --- | --- | --- | --- | --- |
+| 34 | 0 | 0 | `pass` | 8000 | Still on top, no payment |
+| 35 | 0 | 0 | `miss` | 7500 | Graveyard |
+| 35 | 0 | 1 | `keep` | 7500 | Revealed and still on top |
+| 35 | 6823 | 0 | `hit` | 7500 | Sixth card in hand |
+
+For the last row, use `--first-spell oath-hit` with the same Windows
+melonDS command. The isolated English save starts in the shop. Check
+the declaration of Jurassic World, its reveal, six cards in hand,
+33 left in the deck and an empty Graveyard. With the original chooser,
+the ARM run named Jurrac Iguanon and a melonDS run named Jurrac Guaiba.
+The shuffle seed fixes the deal. The miss check in melonDS accepts
+different wrong names and requires Jurassic World in the Graveyard.
+A correct guess cannot serve as a miss. The pass and keep rows were
+checked in ARM only.
+
+Restore both story reads, the threshold of 20, both zero settings
+and the original Fossil Dig. Run `ninja sha1 mod pac-sha1`, then
+restore your original configure options and check the base again.
+
 #### Change how Archfiend's Oath resolves
 
 In [duel_oath.c](../src/ov003/duel_oath.c), set

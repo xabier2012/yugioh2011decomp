@@ -19,6 +19,7 @@ BOOL Duel_CheckFieldEffectFromCard(s32 side, s32 slot, BOOL opposing, s32 cid, s
 void Duel_QueueHandToDeck(s32 side, s32 index, BOOL onTop);
 void Duel_QueueZoneTransfer(s32 side, s32 zone, s32 instance, s32 owner, s32 destination,
                             s32 position, s32 flags);
+void Duel_QueueFieldTransferByCid(s32 side, u32 mask, s32 destination, u32 flags, s32 cid);
 void Duel_QueueFieldTransfer(DuelEffectSource *source, u32 mask, s32 destination, u32 flags);
 void Duel_QueueFieldMaskToGraveyard(DuelEffectSource *source, u32 mask);
 void Duel_QueueTargetToGraveyard(DuelEffectSource *source, s32 side, s32 slot);

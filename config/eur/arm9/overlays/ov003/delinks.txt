@@ -134,6 +134,10 @@ src/ov003/duel_field_transfer.c:
     complete
     .text       start:0x021cdd4c end:0x021cdda8
 
+src/ov003/duel_field_transfer_cid.c:
+    complete
+    .text       start:0x021cde04 end:0x021cde44
+
 src/ov003/duel_field_mask.c:
     complete
     .text       start:0x021cf310 end:0x021cf31c
@@ -166,6 +170,14 @@ src/ov003/duel_last_turn_target.c:
     complete
     .text       start:0x021de730 end:0x021de740
 
+src/ov003/duel_sanctity_cost.c:
+    complete
+    .text       start:0x021e8c40 end:0x021e8cc8
+
+src/ov003/duel_hand_cost.c:
+    complete
+    .text       start:0x021f0134 end:0x021f01c0
+
 src/ov003/duel_draw_check.c:
     complete
     .text       start:0x021f069c end:0x021f06b8
@@ -173,6 +185,10 @@ src/ov003/duel_draw_check.c:
 src/ov003/duel_last_turn.c:
     complete
     .text       start:0x021f591c end:0x021f5a1c
+
+src/ov003/duel_sanctity_check.c:
+    complete
+    .text       start:0x021f5d84 end:0x021f5e38
 
 src/ov003/duel_destruction.c:
     complete

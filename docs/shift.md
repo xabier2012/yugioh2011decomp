@@ -5787,6 +5787,54 @@ discard request separately and other cards in hand can affect it. The
 printed effect still describes the original rule. To update the card
 panel and follow the discard, use the combined example below.
 
+#### Activate Card of Sanctity with an empty field
+
+Set `SANCTITY_REQUIRE_FIELD` to 0 in
+[duel_sanctity_check.c](../src/ov003/duel_sanctity_check.c).
+The spell can now activate directly from the opening hand. It still
+needs at least one other hand card and two cards in the deck. Other
+field cards must still be eligible for banishment. Leave the
+[refill size](#refill-to-one-card-with-card-of-sanctity) at two.
+The printed card text stays unchanged.
+
+```sh
+ninja sha1 shift-ov003
+python tools/check_draw_counts.py build/eur build/eur/shift-ov003 --sanctity-field required
+# Set gDuelSetup.firstTurn = 0; temporarily in src/main/story_duel.c.
+ninja mod
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --sanctity-hand 2
+# Change SANCTITY_REQUIRE_FIELD from 1 to 0.
+ninja mod
+python tools/check_draw_counts.py build/eur/mod --sanctity-field optional
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --sanctity-hand 2 --sanctity-empty
+# Restore 1 and gDuelSetup.firstTurn = Bytes_ReadLE16(record + 0x12);
+ninja sha1 mod
+```
+
+With 40 copies in a temporary save, the first menu originally offers
+only Set. Set one copy and activate another. With the edit, choose
+Activate on the first copy. Both paths banish five cards, leave the
+spell in the Graveyard and finish with two cards in hand and 32 in
+the deck. Only the original path needs a field card.
+
+The [cost](../src/ov003/duel_sanctity_cost.c) first requests a transfer
+for the player's field excluding the activating slot, even if the
+field is empty. The next step removes hand index zero until the hand
+is empty. An empty command queue alone does not establish that the
+transfer finished. The ARM check waits for the banished count to
+advance and checks each instance. The synthetic hand has five cards
+in both runs, so the control with an extra field card banishes six.
+
+The [hand counters](../src/ov003/duel_hand_cost.c) preserve an unusual
+comparison. One searches for the source instance. The other compares
+the low 14 bits of each hand entry (the card ID) with that instance
+before checking eligibility. The original Thumb code makes this
+distinction at 0x021F0192.
+
+With the edit, the activation check shrinks from 180 to 172 bytes
+and moves to 0x0226C210 on the mod link. The payment function stays
+at 0x021E8C40.
+
 #### Refill to one card with Card of Sanctity
 
 Set `SANCTITY_HAND_SIZE` to 1 in

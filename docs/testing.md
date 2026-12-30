@@ -888,10 +888,14 @@ For [Card of Sanctity](shift.md#refill-to-one-card-with-card-of-sanctity),
 run `tools/check_draw_counts.py` with `--sanctity-hand 1` on the
 edited link. It checks all 189 fixed rows, 20 dynamic IDs and the
 refill limits on both sides, including redirected draws. The ARM
-test uses a synthetic field card to check activation, removes it
-and empties the hand before calling the resolver. It follows the
-exact drawn instances. The separate melonDS example pays the cost
-in the game.
+test uses a synthetic field card to check activation. It runs the
+actual cost callback, drains the field and hand transfers, and
+follows the banished and drawn instances. For a [field requirement
+edit](shift.md#activate-card-of-sanctity-with-an-empty-field) use
+`--sanctity-field required` or `--sanctity-field optional` to run
+only this card on both sides. With the optional field build, add
+`--sanctity-empty` to the shop check to activate the first copy
+without setting a card first.
 
 For [Graceful Charity](shift.md#change-how-many-cards-graceful-charity-draws), run
 `python tools/check_draw_counts.py build/eur build/eur/shift-ov003`.

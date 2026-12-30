@@ -117,8 +117,8 @@ def check_dynamic_counts(m, sanctity):
     expect("Bubbleman with a card in hand", m.call(COUNT, WINDOW), 0)
 
 
-def check_sanctity(m, decks, side, target):
-    """Use the original activation check, then enter the resolver with the cost already paid."""
+def check_sanctity(m, decks, side, target, *, empty_field=False):
+    """Check the field requirement, then pay the cost and resolve the draw."""
     m.start_deal(decks, side, side, 74, False, MODE)
     for _ in range(25):
         m.run_arm(m.frame + 0xE8, m.frame + 0x114, limit=2000000)
@@ -126,16 +126,31 @@ def check_sanctity(m, decks, side, target):
     base = m.players + STRIDE * side
     row = m.call("func_ov003_0224a118", WINDOW)
     expect("Sanctity resolver", m.word(row + 4), m.addr["Duel_ResolveDraw"] | 1)
-    # Sanctity needs another card to banish on the field as well as a nonempty hand.
+    pay = "Duel_PaySanctityCost"
+    expect("activation callback", m.word(row + 12), m.addr["Duel_CheckSanctityActivation"] | 1)
+    expect("cost callback", m.word(row + 16), m.addr[pay] | 1)
     activate = "Duel_CheckEffectActivation"
-    expect("no field cost", m.call(activate, WINDOW, 0), 0)
+    expect("empty field", m.call(activate, WINDOW, 0), int(empty_field))
+    m.store(base + 16, 1)
+    expect("empty field with one left", m.call(activate, WINDOW, 0), 0)
+    m.store(base + 16, 35)
     slot = base + 0x34 + 5 * 20
-    m.cpu.mem_write(slot, struct.pack("<5I", GREED | (60 << 23), 1, 2, 0, 0))
+    m.cpu.mem_write(slot, struct.pack("<5I", GREED | (side << 14) | (60 << 23), 1, 2, 0, 0))
     for n in (1, 2, 35):
         m.store(base + 16, n)
         expect(f"Sanctity activation with {n} left", m.call(activate, WINDOW, 0), int(n >= 2))
-    m.cpu.mem_write(slot, bytes(20))
     m.store(base + 12, 0)
+    expect("empty hand", m.call(activate, WINDOW, 0), 0)
+    m.store(base + 12, 5)
+    # A protected monster must still prevent payment, even with another valid card present.
+    monster = base + 0x34
+    m.cpu.mem_write(monster, struct.pack("<5I", 0x1A8D | (side << 14) | (61 << 23), 1, 1, 0, 0))
+    expect("cannot banish all cards", m.call(activate, WINDOW, 0), 0)
+    m.cpu.mem_write(monster, bytes(20))
+    if empty_field:
+        m.cpu.mem_write(slot, bytes(20))
+    expect("payable", m.call(activate, WINDOW, 0), 1)
+    check_sanctity_payment(m, side, empty_field)
     cards = bytes(m.cpu.mem_read(base + 0x304, target * 4))
     m.store(m.addr["data_ov003_0229a9fc"] + 0x50, WINDOW)
     expect("finish Sanctity", m.call("Duel_ResolveDraw", WINDOW, 0), 0)
@@ -144,6 +159,43 @@ def check_sanctity(m, decks, side, target):
         m.run_arm(m.frame + 0xE8, m.frame + 0x114, limit=2000000)
     expect("refilled hand", (m.word(base + 12), m.word(base + 16)), (target, 35 - target))
     expect("refilled instances", m.cpu.mem_read(base + 0x124, len(cards)), cards)
+
+
+def check_sanctity_payment(m, side, empty_field):
+    base = m.players + side * STRIDE
+    step = m.addr["gDuelEffectDispatch"] + 0x7C
+    selection = m.addr["gDuelFieldSelection"]
+    mask = m.players + 0x167C
+    pay = "Duel_PaySanctityCost"
+    m.store(step, 0)
+    m.cpu.mem_write(WINDOW + 4, b"\x25")
+    expect("skip special cost", m.call(pay, WINDOW, 0), 1)
+    expect("skip leaves step and mask", (m.word(step), m.word(mask)), (0, 0))
+    m.cpu.mem_write(WINDOW + 4, b"\x00")
+    expect("start field transfer", m.call(pay, WINDOW, 0), 0)
+    expect("exclude source slot", m.word(mask), (0xFFFF ^ (1 << 7)) << (16 * side))
+    expect("banish field", (m.word(step), m.word(selection + 24), m.word(selection + 0x44)), (1, 1, 15))
+    expect("cost event", m.cpu.mem_read(selection + 0x24, 1), b"\x24")
+
+    def drain(removed):
+        # A dequeued hand command still needs two updates to move the card.
+        for _ in range(12):
+            m.run_arm(m.frame + 0xE8, m.frame + 0x114, limit=2000000)
+            if not m.word(selection + 24) and not m.word(m.queue + 8) and m.word(base + 28) == removed:
+                return
+        raise SystemExit("unfinished Sanctity transfer")
+
+    start = int(not empty_field)
+    drain(start)
+    expect("field cost", m.word(base + 28), start)
+    hand = struct.unpack("<5I", m.cpu.mem_read(base + 0x124, 20))
+    for i, card in enumerate(hand):
+        expect("start hand transfer", m.call(pay, WINDOW, 0), 0)
+        drain(start + i + 1)
+        expect("one card per step", (m.word(step), m.word(base + 12), m.word(base + 28)), (1, 4 - i, start + i + 1))
+        expect("banished instance", instance(m.word(base + 0x7B4 + 4 * (start + i))), instance(card))
+    expect("empty hand advances", m.call(pay, WINDOW, 0), 0)
+    expect("cost complete", (m.word(step), m.call(pay, WINDOW, 0)), (2, 1))
 
 
 def check_negative(m):
@@ -369,6 +421,8 @@ def check_deck_return(m, decks, side, cid, robo_top):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
+    parser.add_argument("--sanctity-field", choices=("required", "optional"),
+                        help="run only the Card of Sanctity activation, cost and refill checks")
     parser.add_argument("--sanctity-hand", type=int, choices=(1, 2), default=2,
                         help="hand size after resolving Card of Sanctity")
     parser.add_argument("--charity-draw", type=int, choices=(2, 3), default=3)
@@ -377,10 +431,18 @@ def main():
                         help="minimum deck size for Graceful Charity in addition to the draw count")
     parser.add_argument("--robo-top", action="store_true", help="expect Helping Robo to return the card on top")
     args = parser.parse_args()
+    if args.sanctity_field and (args.charity_min or args.robo_top or args.charity_draw != 3 or args.charity_keep != 1):
+        parser.error("--sanctity-field cannot check unrelated card edits")
     if not 0 <= args.charity_min <= 60:
         parser.error("--charity-min must be between 0 and 60")
     _, cards, decks = read_opening(args.links[0] / "yugioh2011_eur.nds")
     for root in args.links:
+        if args.sanctity_field:
+            for side in (0, 1):
+                check_sanctity(Opening(root, cards), decks, side, args.sanctity_hand,
+                               empty_field=args.sanctity_field == "optional")
+            print(f"{root} Sanctity OK: field {args.sanctity_field}, both sides, refill to {args.sanctity_hand}")
+            continue
         m = Opening(root, cards)
         check_counts(m, args.charity_draw)
         check_dynamic_counts(Opening(root, cards), args.sanctity_hand)

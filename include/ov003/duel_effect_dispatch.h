@@ -10,6 +10,8 @@ typedef struct {
         s32 keptSlot;
         s32 handBeforeDraw;
     };
+    /* 0x78 */ u32 unk_78;
+    /* 0x7C */ s32 costStep;
 } DuelEffectDispatch;
 
 extern DuelEffectDispatch gDuelEffectDispatch;

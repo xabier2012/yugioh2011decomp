@@ -18,6 +18,8 @@ MODULES = {
 
 
 @pytest.mark.parametrize("site,opcode,target", [
+    (0x0225556C, 0xFC4AF778, 0x021CDE04),  # Transfer by card ID.
+    (0x021F5D9A, 0xFF15F7DC, 0x021D2BC8),  # Special cost path.
     (0x021F2810, 0xFD78F013, 0x02206304),  # Dynamic draw count.
     (0x0220A292, 0xF991F7FC, 0x022065B8),  # Direct draw resolution.
     (0x021E5D20, 0xF886F7D5, 0x021BAE30),  # Draw permission.

@@ -2996,6 +2996,45 @@ callers and the resolver's outgoing calls. On mod links only, move the
 [resized resolver](shift.md#keep-two-of-graceful-charitys-three-draws) to the end of the code so
 other calls across its original position keep their displacements.
 
+### Card of Sanctity activation and cost
+
+Size the existing Thumb entries with the following commands. Preview
+each with `-n` before the subcommand. Insert two missing functions in
+the overlay 3 symbol list before renaming. At 0x021CDE04 add
+`func_ov003_021cde04` with size 0x40. At 0x021F0168 add
+`func_ov003_021f0168` with size 0x58. Both use Thumb.
+
+```sh
+python tools/dsd_fix.py merge-function ov003 0x021f5d84 0x021f5e38
+python tools/dsd_fix.py merge-function ov003 0x021f0134 0x021f0168
+python tools/dsd_fix.py merge-function ov003 0x021e8c40 0x021e8cc8
+```
+
+Preview the following map with `python tools/rename_symbol.py -n --map`
+before applying it without `-n`.
+
+```text
+func_ov003_021f5d84 Duel_CheckSanctityActivation
+func_ov003_021f0134 Duel_CountOtherHandCards
+func_ov003_021f0168 Duel_CountBanishableHandCards
+func_ov003_021e8c40 Duel_PaySanctityCost
+func_ov003_021cde04 Duel_QueueFieldTransferByCid
+func_ov003_021c6e98 Duel_QueueHandBanish
+func_ov003_021d2bc8 Duel_SkipsActivationCost
+func_ov003_021babe8 Duel_CanBanish
+func_ov003_021b08e8 Duel_CheckFieldBanish
+```
+
+Use the [Thumb call scan](#draw-activation-and-count-table) to add 26
+calls to 0x021F0134, four to 0x021F0168 and three to 0x021CDE04.
+Also add calls at 0x021E8C44, 0x021F01A0, 0x021F5D9A, 0x021F5DA4
+and 0x021F5E0E. Their destinations are 0x021D2BC8, 0x021B945C,
+0x021D2BC8, 0x021BABE8 and 0x021B08E8 respectively. At 0x021E8CC4
+and 0x021F0164 replace the alias 0x0229ACA0 with `gDuelState` plus
+0xC. Keep the existing Thumb pointers at 0x02280A40 and 0x02280A44.
+The [optional field check](shift.md#activate-card-of-sanctity-with-an-empty-field)
+can resize the activation unit on a mod link.
+
 ### Dynamic draw count and resolution
 
 Run `python tools/dsd_fix.py merge-function ov003 0x022065b8 0x022065f8`

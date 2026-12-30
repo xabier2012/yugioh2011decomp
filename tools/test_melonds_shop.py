@@ -95,12 +95,18 @@ def test_sanctity(tmp_path, monkeypatch, target):
     shop.main()
     start.assert_called_once_with(tmp_path, struct.pack("<3I40H100x", 40, 0, 0, *([0x1567] * 40)))
     check.assert_called_once()
-    assert check.call_args.kwargs == {"sanctity_hand": target}
+    assert check.call_args.kwargs == {"sanctity_hand": target, "sanctity_empty": False}
     for extra in (["--charity-min", "34"], ["--charity-draw", "3"], ["--salida"]):
         monkeypatch.setattr("sys.argv", args + extra)
         with pytest.raises(SystemExit):
             shop.main()
     start.assert_called_once()
+    monkeypatch.setattr("sys.argv", args[:3] + ["--sanctity-empty"])
+    with pytest.raises(SystemExit):
+        shop.main()
+    monkeypatch.setattr("sys.argv", args + ["--sanctity-empty"])
+    shop.main()
+    assert check.call_args.kwargs == {"sanctity_hand": target, "sanctity_empty": True}
 
     fields = {
         (244, 314, 254, 323): 0x816BDA5A,

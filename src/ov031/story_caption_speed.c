@@ -17,7 +17,6 @@ enum {
     CAPTION_CLOSED = 6
 };
 
-extern u8 StoryCaption_ReadTag(StoryCaption *box, BOOL insertion);
 extern BOOL StoryCaption_ConvertKoreanGlyph(u8 *first, u8 *second);
 extern void StoryCaption_GetPosition(StoryCaption *box, s32 *x, s32 *y);
 extern void StoryCaption_DrawGlyph(StoryCaption *box, s32 x, s32 y, const u8 *text, s32 color, BOOL wide);

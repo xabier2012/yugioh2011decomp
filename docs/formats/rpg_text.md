@@ -448,6 +448,68 @@ paths include 420 wait ticks. Only a subset has been
 In particular, preserve numeric tags in system strings. These
 observations do not establish how each menu uses them.
 
+### Choose a caption branch
+
+In [story_caption_tick.c](../../src/ov031/story_caption_tick.c),
+set `CAPTION_PROFILE_BRANCH` to choose which text the field caption
+reader shows. This affects every line that passes through
+`StoryCaption_ReadTag`. For a change to just one line, edit its
+[message text](#edit-a-message) instead.
+
+| Value | Selection | `@MA@FB@OC` with bit 20 clear | With bit 20 set |
+| --- | --- | --- | --- |
+| `(-1)` | Follow the profile | AC | BC |
+| `0` | Always use `@M` | AC | AC |
+| `1` | Always use `@F` | BC | BC |
+
+The reader changes the box's visibility flag. The saved appearance
+word stays intact. The same code reads from the main cursor at +0x14
+or the insertion cursor at +0x48. Both consume the byte following the
+tag. Keep `@O` before the common ending to restore visibility and the
+configured font.
+
+```sh
+ninja sha1
+python tools/check_story_tags.py build/eur
+# Set CAPTION_PROFILE_BRANCH to 0.
+ninja mod
+python tools/check_story_tags.py build/eur/mod --branch M
+# Set CAPTION_PROFILE_BRANCH to 1.
+ninja mod
+python tools/check_story_tags.py build/eur/mod --branch F
+# Restore CAPTION_PROFILE_BRANCH to (-1).
+ninja sha1 mod
+python tools/check_story_tags.py build/eur/mod
+```
+
+The ARM replay supplies five lines in memory for each profile bit.
+It compares cursors, visibility, font loads, drawn glyphs, pixels,
+the appearance word and the next command in Klaus's conversation.
+The samples include a direct line feed, a line feed returned by a tag,
+font switches and a player name. Sound dispatch is intercepted.
+
+For a Windows melonDS check, copy just the exported `hom01_e.jsonl`
+to a fresh directory such as `../caption-test`. Set the text of ID 52
+to `@MA@FB@OC`. Start with the original setting, then repeat the build
+and check with the same data and the forced branch.
+
+```sh
+python tools/configure.py eur --rpg-text ../caption-test
+ninja pac
+python tools/check_story_tags.py build/eur/mod --packed build/eur/pac/yugioh2011_eur.nds --melonds /path/to/melonDS.exe
+# Set CAPTION_PROFILE_BRANCH to 1.
+ninja pac
+python tools/check_story_tags.py build/eur/mod --branch F --packed build/eur/pac/yugioh2011_eur.nds --melonds /path/to/melonDS.exe
+# Restore (-1) and the original configure options.
+python tools/configure.py eur
+ninja sha1 mod pac-sha1
+```
+
+The temporary home save shows **AC** with the original setting and
+**BC** with the forced choice. The test compares text and shadow
+pixels with the ARM replay, presses A and checks the return to the
+map. Other menu readers may interpret these tags differently.
+
 ### Timed pauses and system strings
 
 **Verified in overlay 31.** Seven profile messages use the following

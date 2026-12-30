@@ -2888,6 +2888,15 @@ The original literals use those symbols directly at 0x0215AF84 and
 0x0215AF80. All seven pointer relocations in the selection function
 retain the original symbols and addends.
 
+## Overlay 31 caption tags
+
+The language load at 0x02175324 uses the same profile subregion as
+overlay 7. Keep the shared declaration of `data_0212606c` in
+`variables.h`. Its language field at +0x438 is the one at
+`gSaveProfile + 0x2438`. The two glyph drawing paths also use
+the same sub BG tile base. Name the adjacent accessor with
+`python tools/rename_symbol.py func_ov031_02175338 StoryCaption_GetTiles`.
+
 ## Overlay 31 caption scratch space
 
 At 0x02175984 the body reader stores three bytes at offsets 3–5

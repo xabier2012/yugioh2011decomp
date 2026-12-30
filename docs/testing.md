@@ -763,6 +763,13 @@ add `--patch-factor 4096` to the edited link's `--clear-center` check.
 Use `--speed-link build/eur/mod` with the base link in melonDS. The
 driver compares the two runs with identical NitroFS contents.
 
+For [caption alternatives](formats/rpg_text.md#choose-a-caption-branch), use
+`tools/check_story_tags.py` on the affected links. The default checks
+both profile values. Use `--branch M` or `--branch F` for a fixed choice.
+With `--packed`, supply the ROM containing the edited Klaus line
+and use its matching `build/eur/mod` link. Add `--melonds` with the
+emulator path to check the displayed text and return to the map.
+
 For [inserted names](formats/rpg_ws.md#speed-up-inserted-names), run
 `tools/check_story_sound.py` with `--insert-cap 0` on the original
 and `--insert-cap 1` on the edited link. Check that the name takes

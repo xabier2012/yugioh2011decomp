@@ -131,7 +131,7 @@ class Home(StoryReplay):
                                      expected_updates=94 * self.interval + 2,
                                      continuation=(CALL + 3, *HOME.continuation))
                     elif alternate or self.original_language is not None:
-                        render(b, HOME, lang, text, self.pages, args[1])
+                        self.render_line(b, lang, text, args[1])
                     elif lang == "s":
                         play_caption(b, lang, text, profile_bit=0, continuation=(CALL + 3, *HOME.continuation))
                     continue
@@ -142,6 +142,9 @@ class Home(StoryReplay):
                     expect("first return", (0x1B15, BLOCK + 19) in pairwise(b.ips), True)
                     b.pending(BLOCK + 25, 0x882, 201, 120, 0xFFFFFFFF, 0, 1)
                 self.close_conversation(b, before)
+
+    def render_line(self, branch, lang, text, message):
+        render(branch, HOME, lang, text, self.pages, message)
 
     def open_conversation(self, b):
         b.expect(0x55B3, 0x901, 0x27F9, start=0x5570, argument=2)

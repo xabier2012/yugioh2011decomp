@@ -257,6 +257,12 @@ typedef struct {
 
 extern OverlayState gOverlayState;
 
+// The profile language is also read through a literal at gSaveProfile + 0x2000.
+extern struct {
+    /* 0x000 */ u8 unk_000[0x400];
+    /* 0x400 */ DeckProfileOptions options;
+} data_0212606c;
+
 typedef struct {
     /* 0x0 */ u32 cid : 14;
     /* 0x0 */ u32 unk_0_14 : 18;

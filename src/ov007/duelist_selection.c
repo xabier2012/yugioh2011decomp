@@ -22,10 +22,6 @@ typedef struct {
 extern DuelistSelection data_ov007_02160a68;
 // The original accesses teamNameLanguages and the profile through separate BSS symbols.
 extern s8 data_020b8aa0[2];
-extern struct {
-    /* 0x000 */ u8 unk_000[0x400];
-    /* 0x400 */ DeckProfileOptions options;
-} data_0212606c;
 
 extern void func_ov007_0215bb24(DuelistList *list);
 

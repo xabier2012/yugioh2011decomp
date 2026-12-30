@@ -187,7 +187,7 @@ def printing_delays(interval, elapsed, speed):
 
 def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), system=None, card=None,
                  number=None, continuation=None, capture=None, interval=None, expected_updates=None,
-                 insert_cap=0):
+                 insert_cap=0, expected_branch=None):
     """Execute states 14 and 1, skipping the unrelated world update and frame tail."""
     story, cpu = branch.story, branch.cpu
     addr, word = story.addr, story.word
@@ -248,6 +248,16 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
             events.append(name)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
+    returns = set()
+
+    def tag_entry(uc, pc, size, user):
+        # Both callers are ARM. Follow their BL return addresses even when a C edit moves them.
+        lr = uc.reg_read(UC_ARM_REG_LR)
+        if lr not in returns:
+            returns.add(lr)
+            name = "name tag" if uc.reg_read(UC_ARM_REG_R1) else "tag"
+            hooks.append(uc.hook_add(UC_HOOK_CODE, control, name, begin=lr, end=lr))
+
     def control(uc, pc, size, name):
         language = word(box + 0xFC)
         if name == "loader":
@@ -255,7 +265,7 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
             check("caption selected language", word(addr["gTextState"] + 0x24), language)
             request_caption_fonts(story, language, uc.reg_read(UC_ARM_REG_SP) - 0x38)
             return
-        if uc.reg_read(UC_ARM_REG_R4):
+        if name == "name tag":
             pos = word(box + 0x48) - expansion
             source = wrapped
         else:
@@ -296,7 +306,8 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
             raise SystemExit(f"premature caption events {events}")
 
     try:
-        cpu.mem_write(flag, struct.pack("<I", (word(flag) & ~(1 << 20)) | profile_bit << 20))
+        appearance = (word(flag) & ~(1 << 20)) | profile_bit << 20
+        cpu.mem_write(flag, struct.pack("<I", appearance))
         wrapped = b""
         if player is not None:
             name_lang, name = player
@@ -304,12 +315,10 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
             cpu.mem_write(identity, bytes([LANGUAGES.index(name_lang)]) + name + b"\0")
             wrapped = (b"@J" if name_lang == "j" else b"@E") + name + b"@O"
         hooks.append(cpu.hook_add(UC_HOOK_CODE, dispatch, begin=branch.dispatch, end=branch.dispatch))
-        # At the shared pop, r0 holds the returned byte and r4 selects the cursor.
-        for name, pc in (
-            ("tag", addr["StoryCaption_ReadTag"] + 0x120),
-            ("loader", addr["Font_LoadPairs"]),
-        ):
-            hooks.append(cpu.hook_add(UC_HOOK_CODE, control, name, begin=pc, end=pc))
+        pc = addr["StoryCaption_ReadTag"]
+        hooks.append(cpu.hook_add(UC_HOOK_CODE, tag_entry, begin=pc, end=pc))
+        pc = addr["Font_LoadPairs"]
+        hooks.append(cpu.hook_add(UC_HOOK_CODE, control, "loader", begin=pc, end=pc))
         confirm = ["Story_PlayCue", "Sound_Update", "OS_WaitVBlankIntr"]
         for name in ["TextPage_Render", *confirm]:
             pc = addr[name]
@@ -329,7 +338,8 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
         waited = 0
         frames = elapsed_print = 0
         speed = caption_speed(text)
-        steps = caption_updates(lang, text, profile=profile_bit, controls=controls, player=player,
+        selected = profile_bit if expected_branch is None else expected_branch
+        steps = caption_updates(lang, text, profile=selected, controls=controls, player=player,
                                 system=system, card=card, number=number)
         for pos, column, line, color, glyph, insert_pos, remaining in steps:
             waiting = line == 3 or pos > len(text)
@@ -376,6 +386,7 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
                     print(f"{branch.label} {lang}: {frames} printing updates to page {page_number + 1} "
                           f"at interval {interval}")
             cursor(pos, column, line, color)
+            check("caption appearance unchanged", word(flag), appearance)
             check("caption delay", word(box + 0x30), remaining or 0)
             waited += remaining is not None
             if insert_pos is not None:

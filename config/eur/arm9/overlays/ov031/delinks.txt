@@ -31,7 +31,7 @@ src/ov031/story_caption.c:
 
 src/ov031/story_caption_tick.c:
     complete
-    .text       start:0x02175328 end:0x02175338
+    .text       start:0x021751fc end:0x02175340
 
 src/ov031/story_choice_input.c:
     complete

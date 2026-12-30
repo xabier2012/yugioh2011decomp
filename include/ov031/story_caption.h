@@ -31,6 +31,8 @@ void StoryCaption_ClearPanel(void);
 void StoryCaption_ClearPage(void);
 void StoryCaption_ClearRows(StoryCaption *box, s32 firstRow);
 void Story_Clear16(s32 channel, void *dest, u16 fill, u32 size);
+u8 StoryCaption_ReadTag(StoryCaption *box, BOOL insertion);
+u8 *StoryCaption_GetTiles(void);
 void StoryCaption_PlayTick(StoryCaption *box, BOOL unused);
 void Story_PlayCue(s32 cue);
 

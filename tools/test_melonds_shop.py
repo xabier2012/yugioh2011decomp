@@ -10,6 +10,46 @@ import pytest
 from check_fusion_reply import TRUNADE
 
 
+def test_charity_packed_rom(tmp_path, monkeypatch):
+    (tmp_path / "yugioh2011_eur.nds").write_bytes(b"mod")
+    packed = tmp_path / "packed.nds"
+    packed.write_bytes(b"pac")
+    compare, check = Mock(), Mock()
+    monkeypatch.setattr(shop, "check_charity_rom", compare)
+    monkeypatch.setattr(shop, "start", Mock(return_value=b"save"))
+    monkeypatch.setattr(shop, "check", check)
+    args = ["check", "emu", str(tmp_path), "--charity-rom", str(packed)]
+    for extra in ([], ["--charity-draw", "3"], ["--charity-draw", "2", "--salida"]):
+        monkeypatch.setattr("sys.argv", args + extra)
+        with pytest.raises(SystemExit):
+            shop.main()
+    compare.assert_not_called()
+    monkeypatch.setattr("sys.argv", args + ["--charity-draw", "2"])
+    shop.main()
+    compare.assert_called_once_with(b"mod", b"pac")
+    assert check.call_args.args[2] == packed
+    assert check.call_args.kwargs["charity_text"]
+
+
+def test_charity_text_and_discard_result():
+    fields = {
+        (0, 0, 256, 22): 0x8B7FA82E,
+        (96, 24, 256, 110): 0xFF6586BC,
+        (46, 364, 210, 382): 0xD748189C,
+        (224, 313, 235, 323): 0xAC930260,
+        (219, 338, 238, 356): 0x6972EC36,
+        (24, 368, 40, 384): 0x82A312E7,
+        (216, 368, 232, 384): 0x82A312E7,
+        (68, 193, 188, 208): 0xF9138231,
+    }
+    shop.check_charity_text(fields.get)
+    shop.check_charity_result(fields.get)
+    for rect in fields:
+        fn = shop.check_charity_text if rect[1] < 192 else shop.check_charity_result
+        with pytest.raises(SystemExit):
+            fn((fields | {rect: 0}).get)
+
+
 @pytest.mark.parametrize("draw", [2, 3])
 def test_charity_discard(draw):
     fields = {
@@ -67,7 +107,8 @@ def test_hand_arrow_deck(tmp_path, monkeypatch, repeat, minimum):
     monkeypatch.setattr("sys.argv", ["check", "emu", str(tmp_path), "--marker-column", "2", *extra])
     shop.main()
     save.assert_called_once_with(tmp_path, struct.pack("<3I40H100x", 40, 0, 0, *([0x12CC] * 40)))
-    assert check.call_args.kwargs == {"marker_column": 2, "hand_repeat": repeat, "marker_min": minimum, "charity_draw": None}
+    assert check.call_args.kwargs == {"marker_column": 2, "hand_repeat": repeat, "marker_min": minimum,
+                                      "charity_draw": None, "charity_text": False}
     assert check.call_args.args[2:4] == (tmp_path / "yugioh2011_eur.nds", b"save")
     monkeypatch.setattr("sys.argv", ["check", "emu", str(tmp_path), "--marker-column", "2", "--salida"])
     with pytest.raises(SystemExit):

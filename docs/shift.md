@@ -5783,9 +5783,51 @@ the game asks which cards to discard.
 
 The check stops before selecting any cards. The resolver calculates the
 discard request separately and other cards in hand can affect it. The
-printed effect still describes the original rule. Edit the
-[card description](formats/cards.md#edit-card-names-and-descriptions)
-separately for a playable mod.
+printed effect still describes the original rule. To update the card
+panel and follow the discard, use the combined example below.
+
+#### Match the description to the draw count
+
+Start with the unmodified sources and [extracted PAC members](formats/pac.md#build-a-rom-from-the-extracted-members).
+Use a fresh export directory. The commands below assume the default
+build options. Preserve any other options you already use.
+
+```sh
+ninja sha1
+python tools/card_text.py export extract/eur_pac/Data_arc_pac/bin2 extract/eur_pac/charity --language e
+python tools/configure.py eur --card-text extract/eur_pac/charity
+ninja pac-sha1
+```
+
+In `extract/eur_pac/charity/card_text_e.jsonl`, find internal ID 625
+(CID `0x12CC`). Change only its `description` to
+`Draw 2 cards, then discard 1 card.` Keep the name and both IDs.
+Set [GRACEFUL_CHARITY_DRAW](../src/ov003/duel_draw_counts.c) to 2.
+For the isolated duel, temporarily set `gDuelSetup.firstTurn = 0;`
+in [story_duel.c](../src/main/story_duel.c).
+
+```sh
+ninja mod pac
+python tools/check_draw_counts.py build/eur/mod --charity-draw 2
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --charity-draw 2 --charity-rom build/eur/pac/yugioh2011_eur.nds
+```
+
+The first check exercises the rule in ARM. The second compares the
+entire packed ROM against the same code with only the expected English
+text and index edits. In melonDS it checks the unchanged title and new
+description above the discard prompt. It taps the middle card and waits
+for Main Phase 1 to resume. Six cards remain in hand, 33 in the deck and
+two in the Graveyard (the spell and the discard). All 40 cards in this
+test deck are identical, so the screen cannot distinguish their instances.
+
+Restore the count to 3 and the first turn to
+`Bytes_ReadLE16(record + 0x12)`. Return to your original configuration
+and rebuild. This leaves the separate export available for further edits.
+
+```sh
+python tools/configure.py eur
+ninja sha1 mod pac-sha1
+```
 
 #### Change how Archfiend's Oath resolves
 

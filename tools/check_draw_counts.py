@@ -4,6 +4,8 @@ import argparse
 import struct
 from pathlib import Path
 
+import card_prop
+import pac
 from check_display_cells import expect
 from check_duel_opening import MODE, Opening, read_opening
 from check_last_turn import STRIDE
@@ -14,6 +16,29 @@ GREED = 0x12EC
 PROTECTOR = 0x178B
 CHECK = "Duel_CheckDrawActivation"
 COUNT = "Duel_GetDrawCount"
+
+
+def check_charity_rom(link_rom, packed_rom):
+    """Require the shorter English description and its new offsets, with the same code and all other data."""
+    archive = pac.nitrofs_files(link_rom)["Data_arc_pac/bin2.pac"]
+    members = dict(pac.parse_pac(archive))
+    cids = card_prop.cids_by_index(members["card_intid.bin"])
+    record = cids.index(CHARITY)
+    index = bytearray(members["card_indx_e.bin"])
+    descriptions = members["card_desc_e.bin"]
+    start, _, end = struct.unpack_from("<3I", index, 8 * record + 4)
+    expect("original Charity description size", end - start, 72)
+    replacement = b"Draw 2 cards, then discard 1 card.\0\0"
+    members["card_desc_e.bin"] = descriptions[:start] + replacement + descriptions[end:]
+    # Move every later description, including the end offset. Name offsets stay fixed.
+    delta = len(replacement) - (end - start)
+    for position in range(8 * (record + 1) + 4, len(index), 8):
+        struct.pack_into("<I", index, position, pac.u32(index, position) + delta)
+    members["card_indx_e.bin"] = bytes(index)
+    expected = pac.pack_pac(list(members.items()))
+    expect("same bin2 footprint", len(expected), len(archive))
+    expect("unique bin2 archive", link_rom.count(archive), 1)
+    expect("only Charity text and offsets changed", packed_rom == link_rom.replace(archive, expected, 1), True)
 
 
 def source(m, cid, side, flip=0):

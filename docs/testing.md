@@ -895,6 +895,12 @@ and checks the exact instances transferred. Only Charity requests a
 discard. Pot of Greed still draws two. On the modified link use
 `build/eur/mod --charity-draw 2` instead. Use the same option in the
 shop check with the player going first to verify the prompt in melonDS.
+For the [combined text and rule change](shift.md#match-the-description-to-the-draw-count),
+add `--charity-rom build/eur/pac/yugioh2011_eur.nds` to that shop
+command. It compares the packed ROM with the corresponding mod build
+before launching melonDS. The original description, a stale index or
+any unrelated ROM edit fails the comparison. This mode also checks
+the title, description, hand, deck and Graveyard through the discard.
 
 For [Archfiend's Oath](shift.md#choose-a-name-for-archfiends-oath),
 run `python tools/check_oath.py build/eur/mod` with the original settings.

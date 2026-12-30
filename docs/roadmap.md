@@ -42,7 +42,9 @@ leaves the main rules intact. The linked multi-target loop can
 [cap optional selections](shift.md#cap-optional-ai-selections).
 The [draw table and activation check](shift.md#change-how-many-cards-graceful-charity-draws)
 link from C. Graceful Charity uses the same count for the deck limit and
-the actual draw. Its discard logic still uses the original object.
+the actual draw. The [combined edit](shift.md#match-the-description-to-the-draw-count) checks
+the English text and the return to the field after a discard. The
+discard logic still uses the original object.
 [Archfiend's Oath](shift.md#choose-a-name-for-archfiends-oath) has
 separate controls for the deck threshold and the name declared.
 The [resolver](shift.md#change-how-archfiends-oath-resolves) and

@@ -792,6 +792,16 @@ files byte for byte. The full ROM passed SHA-1 with all five card CSVs
 enabled at the same time. Buffer checks do not test how edited text
 wraps or which characters the game can display.
 
+### Shorten one description and check the next offsets
+
+The [Graceful Charity example](../shift.md#match-the-description-to-the-draw-count) changes
+one English description along with the rule in overlay 3. The padded
+record for internal ID 625 at byte 84,264 shrinks from 72 to 36 bytes.
+All later description offsets, including the final length, decrease by
+36. For example, Pot of Greed (ID 649) moves from 87,936 to 87,900
+with its text intact. All name offsets and the other languages stay
+unchanged. The outer `bin2.pac` still fits in the same space.
+
 ## Edit card name search keys
 
 Export the [extracted members](pac.md#build-a-rom-from-the-extracted-members)

@@ -24,6 +24,7 @@ from check_deck_redirect import (
     redirect,
 )
 from check_display_cells import expect
+from check_draw_counts import check_charity_rom
 from check_fusion_choice import fusion_files
 from check_fusion_reply import TYPHOON, reply_files
 from check_melonds_exchange import (
@@ -443,6 +444,18 @@ def hold_hand_arrow(user, hwnd, x, repeat):
     raise SystemExit("no second hand move while holding the arrow")
 
 
+def check_charity_text(crc):
+    expect("Graceful Charity name", crc((0, 0, 256, 22)), 0x8B7FA82E)
+    expect("two-card English description", crc((96, 24, 256, 110)), 0xFF6586BC)
+
+
+def check_charity_result(crc):
+    expect("six cards after discard", crc((46, 364, 210, 382)), 0xD748189C)
+    expect("spell and discard in Graveyard", crc((224, 313, 235, 323)), 0xAC930260)
+    expect("33 cards left in Deck", crc((219, 338, 238, 356)), 0x6972EC36)
+    check_hand_arrows(crc, 3, visible=False)
+
+
 def check_charity_draw(crc, draw):
     # The spell leaves a five-card hand. Only the original draw reaches eight.
     check_hand_arrows(crc, 3, visible=draw == 3)
@@ -462,7 +475,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
          after_win=None, memory_stars=1, prize_row=None, collect=False, clear_pairs=None, save_next=False,
          fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume=None,
          hint_display=None, banish_target=False, summon_turn=None, deal_order=None, take_double=False, triple=False,
-         marker_column=None, hand_repeat=None, marker_min=None, charity_draw=None):
+         marker_column=None, hand_repeat=None, marker_min=None, charity_draw=None, charity_text=False):
     duel_row = 1 if salida else 2
     invitation = 0xC101821A if salida else 0xAC0C5A72
     spells = SALIDA_SPELLS if salida else SPELLS
@@ -568,6 +581,16 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
         elif phase == "Charity discard":
             if crc((23, 274, 182, 290)) == 0x8B60932D and hand_cursor(screen) is not None:
                 check_charity_draw(crc, charity_draw)
+                if not charity_text:
+                    return True
+                check_charity_text(crc)
+                time.sleep(0.65)
+                tap_screen(user, hwnd, 128, 178)
+                phase = "Charity resolved"
+        elif phase == "Charity resolved":
+            # Wait for the field to reappear and the hand to settle after the transfer.
+            if crc((23, 274, 182, 290)) == 0xFBF726A0 and crc((46, 364, 210, 382)) == 0xD748189C:
+                check_charity_result(crc)
                 return True
         elif phase in ("eight cards", "scroll hand"):
             if crc((23, 274, 182, 290)) != 0x8B60932D:
@@ -996,7 +1019,7 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
           salida=False, after_win=None, memory_stars=1, prize_row=None, board=None, multiplier=1, clear_pairs=None, save_next=False,
           fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume_next=None,
           hint_display=None, banish_target=False, summon_turn=None, deal_order=None, save_resumed=False, hint_count=3,
-          double_factor=None, triple=False, marker_column=None, hand_repeat=None, marker_min=None, charity_draw=None):
+          double_factor=None, triple=False, marker_column=None, hand_repeat=None, marker_min=None, charity_draw=None, charity_text=False):
     with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -1014,9 +1037,13 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
              reply=reply, set_only=set_only, return_target=return_target, summon_turn=summon_turn, deal_order=deal_order,
              resume=struct.unpack_from("<9H", board, 8) if hint_display else None, hint_display=hint_display,
              banish_target=banish_target, take_double=double_factor is not None, triple=triple,
-             marker_column=marker_column, hand_repeat=hand_repeat, marker_min=marker_min, charity_draw=charity_draw)
+             marker_column=marker_column, hand_repeat=hand_repeat, marker_min=marker_min, charity_draw=charity_draw,
+             charity_text=charity_text)
         if charity_draw:
-            print(f"{link} melonDS OK: Graceful Charity draws {charity_draw}, discard {charity_draw - 1}")
+            if charity_text:
+                print(f"{rom} melonDS OK: English Charity text, 6 in hand, 33 in Deck, 2 in Graveyard")
+            else:
+                print(f"{link} melonDS OK: Graceful Charity draws {charity_draw}, discard {charity_draw - 1}")
             return
         if marker_column is not None:
             print(f"{link} melonDS OK: Graceful Charity, hand arrows at inset {marker_column}, cursor moved")
@@ -1095,6 +1122,7 @@ def main():
     parser.add_argument("link", type=Path)
     parser.add_argument("--charity-draw", type=int, choices=(2, 3),
                         help="check the deck and discard prompt with a player-first Graceful Charity deck")
+    parser.add_argument("--charity-rom", type=Path, help="also check the English two-card description in this PAC ROM")
     parser.add_argument("--marker-min", type=int, choices=(6, 8),
                         help="also check arrow visibility at six cards with --marker-column")
     parser.add_argument("--hand-repeat", type=int, choices=(2, 30),
@@ -1142,20 +1170,26 @@ def main():
         parser.error("--marker-min requires --marker-column")
     if args.hand_repeat and args.marker_column is None:
         parser.error("--hand-repeat requires --marker-column")
+    if args.charity_rom and args.charity_draw != 2:
+        parser.error("--charity-rom requires --charity-draw 2")
     if args.marker_column is not None or args.charity_draw:
         allowed = {"emulator", "link"}
         if args.charity_draw:
-            allowed.add("charity_draw")
+            allowed.update(("charity_draw", "charity_rom"))
         else:
             allowed.update(("marker_column", "hand_repeat", "marker_min"))
         if any(v for k, v in vars(args).items() if k not in allowed):
             parser.error("use --charity-draw or --marker-column with a standalone player-first link")
         # A non-regulation deck makes the hand independent of the shuffle.
         deck = struct.pack("<3I40H100x", 40, 0, 0, *([0x12CC] * 40))
+        rom = args.link / "yugioh2011_eur.nds"
+        if args.charity_rom:
+            check_charity_rom(rom.read_bytes(), args.charity_rom.read_bytes())
+            rom = args.charity_rom
         save = start(args.link, deck)
-        check(args.emulator, args.link, args.link / "yugioh2011_eur.nds", save, 9, 1330,
+        check(args.emulator, args.link, rom, save, 9, 1330,
               marker_column=args.marker_column, hand_repeat=args.hand_repeat, marker_min=args.marker_min,
-              charity_draw=args.charity_draw)
+              charity_draw=args.charity_draw, charity_text=bool(args.charity_rom))
         return
     if bool(args.oath_rom) != (args.first_spell in OATH_CHECKS):
         parser.error("use --oath-rom with --first-spell oath-miss or oath-hit")

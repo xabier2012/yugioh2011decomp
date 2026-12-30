@@ -17,7 +17,8 @@ typedef struct {
 } PeerRecordContext;
 
 typedef struct {
-    /* 0x00 */ u8 unk_00[8];
+    /* 0x00 */ u32 state;
+    /* 0x04 */ u8 unk_04[4];
     /* 0x08 */ u32 appearance;
     /* 0x0C */ u16 facePartColor;
     /* 0x0E */ u16 thirdPartColor;
@@ -35,6 +36,7 @@ typedef struct {
     /* 0x100 */ u32 size;
 } PeerProfileMessage;
 
+PeerRecords *PeerRecords_GetState(void);
 void PeerRecords_Refresh(PeerRecords *state, Duelist *duelist);
 SaveRecord3 *PeerRecords_ApplyProfile(PeerRecords *state, s32 slot, PeerProfileMessage *message);
 BOOL PeerRecords_Save(PeerRecords *state);

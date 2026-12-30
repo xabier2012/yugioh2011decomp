@@ -849,6 +849,19 @@ python tools/rename_symbol.py func_ov006_02155bb8 PeerRecords_ApplyProfile
 python tools/rename_symbol.py func_ov006_021557dc PeerRecords_Refresh --also src/ov006/peer_records.c
 ```
 
+The [mode 2 profile unit](arm9_main.md#keep-received-peer-options)
+links 0x02014480–0x020145C8 in main. It keeps both ARM calls to
+overlay 6 at 0x02014512 and 0x02014520 and the Thumb destination
+in the literal at 0x02014488. The getter returns the same record
+table used during the scan and the subsequent list update.
+
+```sh
+python tools/rename_symbol.py func_02014480 Link_SendProfile
+python tools/rename_symbol.py func_0201448c Link_ReadPeerProfile --also tools/check_peer_records.py
+python tools/rename_symbol.py func_02014588 Link_GetProfileSpan
+python tools/rename_symbol.py func_ov006_0215527c PeerRecords_GetState --also tools/check_peer_records.py
+```
+
 ## 18. Player slot fields
 
 The [slot setters](code_progress.md#player-slots) index the same fields

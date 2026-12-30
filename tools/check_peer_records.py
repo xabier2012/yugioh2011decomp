@@ -10,6 +10,8 @@ from check_download_results import cartridge, seed
 from check_peer_import import fill_to, load_overlay
 from check_shift import overlays
 from check_story_save import ARGUMENT
+from unicorn import UC_HOOK_CODE
+from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1
 
 STATE = ARGUMENT
 BUFFER = ARGUMENT + 0x3000
@@ -120,7 +122,81 @@ def check_close(root, table, free):
             save.call("PeerRecords_Free", STATE, thumb=False)
 
 
-def check_profile(root, table, renames, change):
+def setup_session(save, count):
+    session = ARGUMENT + 0x10000
+    statuses, messages = session + 0x594, session + 0x694
+    save.store(save.addr["data_020b69e4"], session)
+    save.store(session + 0x580, 2 | (count << 24))
+    save.store(session + 0x58C, statuses)
+    save.store(session + 0x590, messages)
+    return session, statuses, messages
+
+
+def check_session(root, table):
+    """Check the sender boundary and the span of a sparse list with no saved table."""
+    with ExitStack() as hooks:
+        save = cartridge(root, hooks)
+        load_overlay(root, table, save, "ov006")
+        save.store(save.addr["data_02130bd8"] + 12, 0)
+        expect("offline send", save.call("Link_SendProfile", BUFFER), 0)
+
+        def send(cpu, pc, size, data):
+            expect("profile address", cpu.reg_read(UC_ARM_REG_R0), BUFFER)
+            expect("profile size", cpu.reg_read(UC_ARM_REG_R1), 48)
+            cpu.reg_write(UC_ARM_REG_R0, 1)
+            cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+        target = save.addr["func_0205dc6c"]
+        hooks.callback(save.cpu.hook_del, save.cpu.hook_add(UC_HOOK_CODE, send, begin=target, end=target))
+        expect("sender result", save.call("Link_SendProfile", BUFFER), 1)
+        save.store(save.addr["data_020b69e4"], 0)
+        expect("no session", save.call("Link_GetProfileSpan"), 0)
+        state = save.call("PeerRecords_GetState", thumb=False)
+        save.store(state + 4, 0)
+        session, statuses, messages = setup_session(save, 4)
+        # One missing status, then a state override and an invalid trailing message.
+        for i, (status, size) in enumerate(((1, 48), (0, 48), (6, 48), (1, 47))):
+            save.cpu.mem_write(statuses + 4 * i, bytes([63, status, 2, 1]))
+            save.store(messages + 0x104 * i, 1)
+            save.store(messages + 0x104 * i + 0x100, size)
+        expect("span includes hole", save.call("Link_GetProfileSpan"), 3)
+        for index, result, word in ((0, 1, 1), (1, 0, 0), (2, 1, 6), (3, 0, 0), (4, 0, 0)):
+            save.store(BUFFER, 99)
+            expect("profile status", save.call("Link_ReadPeerProfile", index, BUFFER), result)
+            expect("first word", save.word(BUFFER), word)
+        save.cpu.mem_write(statuses + 11, b"\x02")
+        expect("equal status counters", save.call("Link_ReadPeerProfile", 2, BUFFER), 1)
+        expect("state retained", save.word(BUFFER), 1)
+        save.store(session + 0x590, 0)
+        expect("no message storage", save.call("Link_GetProfileSpan"), 0)
+
+
+def read_list(save, hooks):
+    """Use the mode 2 scan and list builder, skipping the final UI notification."""
+    exchange, view = ARGUMENT + 0x1000, ARGUMENT + 0x8000
+    save.store(save.addr["data_020b4bf0"], 2)
+    save.store(exchange + 0x14, 2)
+
+    def notify(cpu, pc, size, data):
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    target = save.addr["func_ov006_02156ac4"]
+    hooks.callback(save.cpu.hook_del, save.cpu.hook_add(UC_HOOK_CODE, notify, begin=target, end=target))
+    expect("mode 2 scan", save.call("func_ov006_02158720", exchange, thumb=False), 1)
+    expect("list span", save.word(exchange + 4), 1)
+    expect("scan span", save.word(exchange + 0x54), 1)
+    node = view + 0x1914
+    save.cpu.mem_write(view, bytes(0x2100))
+    save.store(view + 0x2078, exchange)
+    save.store(view + 0x1910, node)
+    save.call("func_ov006_0215ef98", view, thumb=False)
+    expect("list count", save.word(view + 0x1904), 1)
+    expect("list head", save.word(view + 0x190C), node)
+    expect("index and timer", save.word(node + 0x30), 120 << 16)
+    return node
+
+
+def check_profile(root, table, renames, change, keep_options):
     """Feed main one received profile, follow it into overlay 6, close and reload."""
     with ExitStack() as hooks:
         save = cartridge(root, hooks)
@@ -139,7 +215,7 @@ def check_profile(root, table, renames, change):
         free = save.call("Save_CountAvailableBlocks")
         before = save.backup.copy()
 
-        state = save.call("func_ov006_0215527c", thumb=False)
+        state = save.call("PeerRecords_GetState", thumb=False)
         save.cpu.mem_write(state, bytes(8) + b"\xff" * SLOTS)
         save.call("PeerRecords_Reset", state, thumb=False)
         buffer = save.word(state + 4)
@@ -152,14 +228,11 @@ def check_profile(root, table, renames, change):
         save.cpu.mem_write(CONTEXT + 0x200, bytes(SLOTS * 12))
 
         # The receiver stores 0x30 bytes of profile in a 0x104-byte message.
-        session, status, message, out = (ARGUMENT + offset for offset in (0x100, 0x800, 0x900, 0xB00))
-        save.store(save.addr["data_020b69e4"], session)
-        save.store(session + 0x580, 0x01000001)
-        save.store(session + 0x58C, status)
-        save.store(session + 0x590, message)
-        save.store(session + 0x594, 63)
-        save.store(status, 0x100)
+        _, status, message = setup_session(save, 1)
+        save.cpu.mem_write(status, bytes([62 if change == "unmapped" else 63, 1, 0, 0]))
         profile = bytearray(0x30)
+        profile[0] = 1
+        profile[0x2B:] = b"wxyz!"
         profile[0x14] = 2 if change == "language" else 1
         names = {"short": b"New", "limit": b"01234567890123456789", "unterminated": b"X" * 21}
         name = names.get(change, b"Original")
@@ -168,16 +241,22 @@ def check_profile(root, table, renames, change):
         if change in appearance:
             profile[appearance[change]] = 1
         save.cpu.mem_write(message, bytes(profile) + bytes(0xD0) + struct.pack("<I", len(profile)))
-        expect("receive profile", save.call("func_0201448c", 0, out), 1)
+        if change in ("options", "unmapped", "face"):
+            out = read_list(save, hooks)
+        else:
+            out = ARGUMENT + 0xB00
+            expect("receive profile", save.call("Link_ReadPeerProfile", 0, out), 1)
+        expect("message intact", save.cpu.mem_read(message, len(profile)), profile)
         no_writes(save, before)
         expect("slot 63 maps to 0", save.cpu.mem_read(state + 8 + 63, 1)[0], 0)
         updated = old.copy()
-        if change != "unterminated":
+        if change not in ("unterminated", "unmapped"):
             updated[0x10] = profile[0x14]
             updated[0x11:0x12 + len(name)] = name + b"\0"
             updated[0x34:0x3C] = profile[8:16]
-            # Main copies these saved options only when the overlay returns a record.
-            profile[0x2B:] = old[0x58:0x5C] + old[0x62:0x63]
+            if not keep_options:
+                profile[0x2B:0x2F] = old[0x58:0x5C]
+            profile[0x2F] = old[0x62]
         expect("receiver output", save.cpu.mem_read(out, len(profile)), profile)
         expect("compacted table", save.cpu.mem_read(buffer, len(EMPTY)) == updated + EMPTY[SIZE:], True)
         pending = change in appearance or (renames and change in ("short", "limit"))
@@ -216,14 +295,22 @@ if __name__ == "__main__":
     parser.add_argument("--margin", type=int, choices=(0, 1), default=0)
     parser.add_argument("--save-renames", action="store_true", help="expect name changes to request a save")
     parser.add_argument("--profiles-only", action="store_true", help="skip the capacity and allocation checks")
+    parser.add_argument("--keep-options", action="store_true", help="expect all four received option bytes")
+    parser.add_argument("--options-only", action="store_true", help="check the session and mode 2 list only")
     args = parser.parse_args()
     for link in args.links:
         overlays_by_name = overlays((link / "yugioh2011_eur.nds").read_bytes())
+        check_session(link, overlays_by_name)
+        for case in ("options", "unmapped", "face"):
+            check_profile(link, overlays_by_name, args.save_renames, case, args.keep_options)
+        print(f"{link} OK: profile span, mode 2 list, keep options {args.keep_options}, close and reload")
+        if args.options_only:
+            continue
         check_invalid_profile(link, overlays_by_name)
-        for case in ("short", "limit", "same", "language", "appearance", "face", "third"):
-            check_profile(link, overlays_by_name, args.save_renames, case)
+        for case in ("short", "limit", "same", "language", "appearance", "third"):
+            check_profile(link, overlays_by_name, args.save_renames, case, args.keep_options)
         if args.save_renames:
-            check_profile(link, overlays_by_name, True, "unterminated")
+            check_profile(link, overlays_by_name, True, "unterminated", args.keep_options)
         print(f"{link} OK: peer profiles, save renames {args.save_renames}, slot remap, close and reload")
         if args.profiles_only:
             continue

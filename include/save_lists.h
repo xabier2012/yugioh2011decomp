@@ -18,7 +18,9 @@ typedef struct {
     /* 0x3C */ u8 unk_3C[0x58 - 0x3C];
     /* 0x58 */ u8 options[4];
     /* 0x5C */ u8 active;
-    /* 0x5D */ u8 unk_5D[0x80 - 0x5D];
+    /* 0x5D */ u8 unk_5D[0x62 - 0x5D];
+    /* 0x62 */ u8 unk_62;
+    /* 0x63 */ u8 unk_63[0x80 - 0x63];
 } SaveRecord3; // size 0x80
 
 BOOL Save_ReadDeck(s32 id, NamedDeck *record);

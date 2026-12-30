@@ -206,6 +206,12 @@ run `python tools/check_download_refresh.py build/eur/mod`. Add
 `--reset-code 10` for the edit. The test also checks an invalid
 signature, queue limits and the uncoded mode 1 writer.
 
+For [mode 2 peer options](arm9_main.md#keep-received-peer-options),
+run `python tools/check_peer_records.py build/eur --options-only`.
+Add `--keep-options` on the edited link. This checks the sender
+arguments, a sparse session, the received list and a fresh load.
+The test supplies messages in memory and skips the UI notification.
+
 For [peer name changes](formats/save.md#save-peer-name-changes-on-close),
 run `python tools/check_peer_records.py build/eur --profiles-only`.
 Add `--save-renames` for the edited link. The test supplies a received

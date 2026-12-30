@@ -800,6 +800,50 @@ The reader consumes 32 bytes. Target 1 is ignored after reset. Target
 pointer. The [unmatched function](#ad-hoc-game-code-in-c) then returns
 −1. Whether normal play can generate this sequence remains open.
 
+#### Keep received peer options
+
+Set `PEER_KEEP_RECEIVED_OPTIONS` to 1 in
+[link_profile.c](../src/main/link_profile.c) to keep the four incoming
+bytes at +0x2B through +0x2E in the mode 2 list. The original value is
+0. This choice affects the list entry. It leaves the options on the
+cartridge intact even when an appearance change triggers a
+[save on close](formats/save.md#save-peer-name-changes-on-close).
+
+```sh
+python tools/check_peer_records.py build/eur --options-only
+ninja mod
+python tools/check_peer_records.py build/eur/mod --options-only --keep-options
+```
+
+| Saved record | Original options | Edited options | Byte at +0x2F in both builds |
+| --- | --- | --- | --- |
+| Mapped | Record +0x58 through +0x5B | Received | Record +0x62 |
+| Unmapped | Received | Received | Received |
+
+The sender at 0x02156FB4 reads player options 0, 7, 8 and 9.
+Mode 1 advertises the profile through the ad-hoc interface. Mode 2
+passes 48 bytes to `Link_SendProfile`. The effect of each option on
+the display remains unknown.
+
+The mode 2 session at 0x020B69E4 points to a structure with a list
+at +0x580, 64 four-byte statuses at +0x594 and 64 messages of
+0x104 bytes at +0x694. Call `Link_ReadPeerProfile` with a nonnegative
+index below the list count. A missing message or a size other than
+48 clears the first word. Status zero also clears it. Status 6 sets
+it to 6 when status byte 3 is less than byte 2.
+
+`Link_GetProfileSpan` returns the last index with a nonzero first word
+plus one, or zero for an empty list. The scan can update records in
+RAM. Overlay 6 reads the profiles again at 0x021587AC and builds list
+nodes at 0x0215EF98. The [ARM check](../tools/check_peer_records.py)
+verifies the full 48-byte node payload, its index and the initial
+timer of 120. It supplies messages and cartridge transfers, intercepts
+the transport for the sender argument check and skips the final UI
+notification. It does not test wireless delivery or screen rendering.
+
+Restore 0, run `ninja sha1 mod` and repeat the mod check without
+`--keep-options`.
+
 #### Accept only addressed assignments
 
 The [six-byte header](../include/link_assignment.h) carries type, option,
@@ -1204,6 +1248,7 @@ to rejection and actual wireless delivery remain unverified.
 | 0x0200EFF8–0x0200F234, 0x0200F278–0x0200F404 | [Ad-hoc game interface](#ad-hoc-game-code-in-c) | Search, connection, error recovery, task controls, shutdown and parent data. | verified code, data and 80 relocations |
 | 0x02012100–0x0201217C, 0x02012324–0x020123F0, 0x0201288C–0x02012B40 | [Peer assignments](#accept-only-addressed-assignments) | Schedule new peers, queue messages and filter control destinations. | verified code and 41 relocations |
 | 0x0201217C–0x0201220C, 0x020127A0–0x020127D8 | [Data messages](#route-one-duel-message-to-a-single-peer) | Choose direct or broadcast delivery and scan four queues. | verified 194 code bytes and six relocations |
+| 0x02014480–0x020145C8 | [Mode 2 profiles](#keep-received-peer-options) | Send a profile, read a received entry and find the end of the list. | verified 328 code bytes and nine relocations |
 | 0x02014ff0-0x020150d4 | [`src/main/overlay_callbacks.c`](../src/main/overlay_callbacks.c) | Install the overlay entry point, reset [stage state](code_progress.md#overlay-2-startup-logos) and update the VBlank and [scanline callbacks](code_progress.md#main-frame-helpers). | verified code and 17 relocations |
 | 0x020150d4-0x02015134 | [`src/main/display_reset.c`](../src/main/display_reset.c) | Reset eleven bank assignments, graphics modes and both engines' scroll offsets. | verified code and 13 relocations |
 | 0x02015134-0x0201526c | [`src/main/array.c`](../src/main/array.c) | Find the first equal record, compact adjacent duplicates using `MI_CpuCopy8` and count set bits at 0x02015210. | verified code and two relocations |

@@ -35,7 +35,12 @@ struct DuelAIRule {
 }; // size 8
 
 extern DuelAICandidate data_ov003_0229a7fc[];
-extern const DuelAIRule gDuelAIMainRules[1240];
+// Append one optional main-phase rule after all original rules.
+#define AI_PLAY_DD_DESIGNATOR 0
+#if AI_PLAY_DD_DESIGNATOR != 0 && AI_PLAY_DD_DESIGNATOR != 1
+#error AI_PLAY_DD_DESIGNATOR must be 0 or 1
+#endif
+extern const DuelAIRule gDuelAIMainRules[1240 + AI_PLAY_DD_DESIGNATOR];
 
 s32 DuelAI_GetEffectArgument(const DuelAICandidate *card);
 s32 DuelAI_EvaluateEffectMode(const DuelAICandidate *card, s32 mode, const s32 *argument);

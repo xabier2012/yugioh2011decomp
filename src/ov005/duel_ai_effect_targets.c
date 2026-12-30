@@ -14,6 +14,12 @@
 // Zero keeps the original random declaration.
 #define AI_OATH_PREFERRED_CID 0
 
+// Set a fixed guess for D.D. Designator. Zero keeps the original search result.
+#define AI_DESIGNATOR_GUESS 0
+#if AI_DESIGNATOR_GUESS < 0 || AI_DESIGNATOR_GUESS > 0x3FFF
+#error AI_DESIGNATOR_GUESS must fit in a 14-bit card ID
+#endif
+
 #if AI_OATH_PREFERRED_CID < 0 || AI_OATH_PREFERRED_CID > 0x3FFF
 #error AI_OATH_PREFERRED_CID must fit in a 14-bit card ID
 #endif
@@ -25,7 +31,7 @@
 #error AI_REINFORCEMENT_MIN_ROWS must be between 0 and 128
 #endif
 
-enum { REINFORCEMENT_OF_THE_ARMY = 5328, ARCHFIENDS_OATH = 0x169D };
+enum { REINFORCEMENT_OF_THE_ARMY = 5328, ARCHFIENDS_OATH = 0x169D, DD_DESIGNATOR = 0x16D3 };
 
 extern u8 data_ov003_02299458[0x4B0];
 
@@ -98,6 +104,9 @@ s32 DuelAI_SearchEffectTargets(s32 side, s32 mode, s32 cid, s32 argument, s32 re
         } else if (mode >= 76) {
             // Keep the original draw even when we override its answer.
             status = DuelAI_ChooseEffectCid(side, mode, cid, retry) > 0;
+            if (AI_DESIGNATOR_GUESS && status && mode == 77 && cid == DD_DESIGNATOR) {
+                gDuelState.queryAnswer = AI_DESIGNATOR_GUESS;
+            }
             if (AI_OATH_PREFERRED_CID && status && mode == 77 && cid == ARCHFIENDS_OATH) {
                 const DuelPlayerState *player = &gDuelState.players[side & 1];
                 u32 i;

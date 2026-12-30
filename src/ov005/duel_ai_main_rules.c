@@ -1699,4 +1699,7 @@ const DuelAIRule gDuelAIMainRules[] = {
     { 0x1379, 0xF, 0, func_ov005_0231c535_unk },
     { 0x1FD3, 0xF, 0, func_ov005_0232f06d_unk },
     { 0x228F, 0xF, 0, func_ov005_02333525_unk },
+#if AI_PLAY_DD_DESIGNATOR
+    { 0x16D3, 0xF, 0, func_ov005_023107c1_unk }, // D.D. Designator
+#endif
 };

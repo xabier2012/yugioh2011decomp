@@ -82,6 +82,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x021AC620–0x021AC798, 0x021B1EE8–0x021B1F7C | Game | [Field order](../src/ov003/duel_field_order.c) and [graveyard race](../src/ov003/duel_graveyard_race.c) use both players’ slots. The active card check at 0x021ABFA8 also links from C. |
 | Overlay 3 | 0x02231E08–0x02231F50 | Game | [Four fusion lookups](#fusion-materials), 328 bytes and 11 relocations. |
 | Overlay 3 | 0x0219AD0C–0x0219AD50, 0x0225B6A0–0x0225B6FC, 0x0225C81C–0x0225C8F0 | Game | [Attribute requests and field choices](#attribute-requests-and-field-choices), three linked functions in 372 bytes. |
+| Overlay 3 | 0x0223686C–0x02236958 | Game | [Card name selection](../src/ov003/duel_effect_name.c) for six effects. One linked function, 236 bytes. |
 | Overlay 3 | 0x022378E4–0x022379B8, 0x02259A9C–0x02259ABE | Game | [Declare an attribute](../src/ov003/duel_effect_attribute.c) and [start selection job 12](../src/ov003/duel_attribute_request.c). Two linked functions in 246 bytes. |
 | Overlay 3 | 0x021AD334–0x021AD410, 0x021B0828–0x021B088C | Game | [Monster counts and field checks](#monster-counts-and-field-checks). Six functions in 316 code bytes. |
 | Overlay 3 | 0x021A0BC8–0x021A0D20 | Game | [Field links](#field-links). Three functions in 344 code bytes read the effects attached to the two players' field cards. |
@@ -2482,8 +2483,12 @@ At 0x02219402 the resolver compares the top card and the declaration
 with `Card_IsInSameNameRing`. The [ARM cases](../tools/check_oath.py)
 follow a match into the hand and a miss into the Graveyard. The
 [alternate artwork and miss options](shift.md#change-how-archfiends-oath-resolves)
-change these decisions independently. The AI chooser and the name
-request callback still use their original objects.
+change these decisions independently. The AI chooser remains in its original object.
+The [name selector](../src/ov003/duel_effect_name.c) now links from C.
+Its six effect rows use mode 76 for Prohibition, 78 for Dark Designator
+and 77 for Great Phantom Thief, Archfiend's Oath, D.D. Designator and
+Mind Crush. The [D.D. Designator example](shift.md#teach-the-ai-to-play-dd-designator) changes
+only that card's successful mode 77 answer.
 
 ## Fusion materials
 

@@ -29,6 +29,18 @@ def test_extra_priority(tmp_path):
         ai_priority.apply_preview(path, raw, "\r\n", lines, "replace target", True)
 
 
+def test_optional_rule_stays_outside_reordering():
+    lines = ai_priority.SOURCE.read_text("utf8").splitlines(keepends=True)
+    rules = ai_priority.parse(lines)
+    assert all(rule.cid != 0x16D3 for rule in rules)
+    start = lines.index("#if AI_PLAY_DD_DESIGNATOR\n")
+    edited = ai_priority.preferred(lines, rules, rules[-1].cid, 0x20A0)
+    assert edited[start:] == lines[start:]
+    lines[start + 1] = lines[start + 1].replace("0x16D3", "0x169D")
+    with pytest.raises(ValueError, match="unrecognized rule"):
+        ai_priority.parse(lines)
+
+
 def test_main_rules():
     lines = ai_priority.SOURCE.read_text("utf8").splitlines(keepends=True)
     rules = ai_priority.parse(lines)

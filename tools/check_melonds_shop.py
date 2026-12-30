@@ -46,7 +46,7 @@ from check_memory_prizes import (
     present_files,
     prize_files,
 )
-from check_oath_duel import oath_files
+from check_oath_duel import oath_files, spell_files
 from check_rpg_paths import Replay
 from check_shop_return import return_files
 from check_story_save import LOCK, StorySave
@@ -381,6 +381,26 @@ def fusion_on_field(crc, turn, dragon):
 
 
 OATH_CHECKS = ("oath-miss", "oath-hit")
+DESIGNATOR_CHECKS = ("designator-miss", "designator-hit")
+
+
+def designator_step(phase, crc, hit):
+    """Distinguish the two hands and the banished pile after the spell leaves the field."""
+    if phase == "Designator opening":
+        if (crc((25, 215, 44, 246)) == 0xFEC341C5 and crc((82, 173, 172, 184)) == 0x625382AC
+                and crc((68, 362, 187, 383)) == 0x03BEE418):
+            return "Designator declaration"
+    elif phase == "Designator declaration":
+        # A miss can name different cards. Check the message border and the exact fixed guess on a hit.
+        if (crc((0, 0, 180, 18)) == 0x53F19309 and crc((18, 282, 20, 309)) == 0x94D5C3F4
+                and (crc((24, 288, 201, 302)) == 0xB1758493) == hit):
+            return "Designator destination"
+    elif phase == "Designator destination" and crc((23, 252, 44, 277)) == 0x1F5BD4F4:
+        # Spell in Narumi's Graveyard. Compare both hand counters and the player's banished zone.
+        state = crc((0, 319, 17, 326)), crc((238, 260, 254, 271)), crc((236, 299, 256, 325))
+        if state == ((0x74022DAF, 0x8A247164, 0x90BB7612) if hit else (0x21A4EB1E, 0xD62B5BC0, 0xD70D1049)):
+            return "Designator done"
+    return phase
 
 
 def oath_step(phase, crc, hit):
@@ -586,6 +606,8 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                 phase = "fixed deal" if first_spell else "turn order"
                 if first_spell in OATH_CHECKS:
                     phase = "Oath opening"
+                if first_spell in DESIGNATOR_CHECKS:
+                    phase = "Designator opening"
                 if ravine_target:
                     phase = "Ravine deal"
                 if marker_column is not None or charity_draw or robo_return or charity_min or sanctity_hand:
@@ -712,6 +734,10 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                 if hand_repeat == 30:
                     expect("cursor after release", selected, 176)
                 check_hand_arrows(crc, marker_column)
+                return True
+        elif phase.startswith("Designator "):
+            phase = designator_step(phase, crc, first_spell == "designator-hit")
+            if phase == "Designator done":
                 return True
         elif phase.startswith("Oath "):
             phase = oath_step(phase, crc, first_spell == "oath-hit")
@@ -1205,7 +1231,9 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
         return
     if first_spell:
         result = f", revealed {fossil_target}, deck 33 and six cards" if fossil_target else ""
-        if first_spell in OATH_CHECKS:
+        if first_spell in DESIGNATOR_CHECKS:
+            result = ", player loses Swarm of Locusts" if first_spell == "designator-hit" else ", Narumi loses a card"
+        elif first_spell in OATH_CHECKS:
             destination = "hand" if first_spell == "oath-hit" else "graveyard"
             result = f", LP 7500, deck 33, Jurassic World to {destination}"
         elif summon_turn:
@@ -1276,12 +1304,13 @@ def main():
     parser.add_argument("--salida", action="store_true", help="choose Salida Noula at the counter (row 23)")
     parser.add_argument("--rom", type=Path, help="redirect the selected row to Rossi or, with --ravine-target, WCS055_Levatein")
     parser.add_argument("--status-rom", type=Path, help="also check a separate row 22 value_02 change to 1333")
-    parser.add_argument("--first-spell", choices=(*SPELLS.values(), *SALIDA_SPELLS.values(), *OATH_CHECKS),
+    parser.add_argument("--first-spell", choices=(*SPELLS.values(), *SALIDA_SPELLS.values(), *OATH_CHECKS, *DESIGNATOR_CHECKS),
                         help="check side 1 with seed 74 for Oath, 44967 for other Narumi spells or 201 with --salida")
     parser.add_argument("--fossil-target", choices=FOSSIL_TARGETS.values(), help="check the reveal and return to six cards")
     parser.add_argument("--ravine-target", choices=(*RAVINE_TARGETS.values(), "graveyard"), help="check the seed 43 redirect in --rom")
     parser.add_argument("--fusion-top", choices=("queen", "king"), help="check the graveyard after Future Fusion")
     deck = parser.add_mutually_exclusive_group()
+    deck.add_argument("--designator-rom", type=Path, help="PAC build with D.D. Designator in Narumi's deck")
     deck.add_argument("--oath-rom", type=Path, help="PAC build with Archfiend's Oath in Narumi's deck")
     deck.add_argument("--fusion-rom", type=Path, help="PAC build with the two-target Salida deck")
     deck.add_argument("--reply-rom", type=Path, help="PAC build with the player's turn 2 spell")
@@ -1343,6 +1372,8 @@ def main():
               marker_column=args.marker_column, hand_repeat=args.hand_repeat, marker_min=args.marker_min,
               charity_draw=args.charity_draw, charity_text=bool(args.charity_rom), charity_keep=args.charity_keep or 1)
         return
+    if bool(args.designator_rom) != (args.first_spell in DESIGNATOR_CHECKS):
+        parser.error("use --designator-rom with --first-spell designator-miss or designator-hit")
     if bool(args.oath_rom) != (args.first_spell in OATH_CHECKS):
         parser.error("use --oath-rom with --first-spell oath-miss or oath-hit")
     typhoon_test = args.set_only or args.return_target or args.banish_target
@@ -1434,6 +1465,9 @@ def main():
     if args.fusion_rom:
         files, _ = fusion_files(files, link_rom, args.fusion_rom)
         base = args.fusion_rom
+    if args.designator_rom:
+        files = spell_files(link_rom, args.designator_rom, 0x16D3)
+        base = args.designator_rom
     if args.oath_rom:
         files = oath_files(link_rom, args.oath_rom)
         base = args.oath_rom

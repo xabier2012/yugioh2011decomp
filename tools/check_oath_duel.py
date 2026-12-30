@@ -18,6 +18,10 @@ NARUMI_HAND = (8097, 8098, OATH, IGUANON, 8398, 6818)
 
 
 def oath_files(rom, path):
+    return spell_files(rom, path, OATH)
+
+
+def spell_files(rom, path, cid):
     """Check the entire PAC build against the matching mod link with one card replaced."""
     files = pac.nitrofs_files(rom)
     members = dict(pac.parse_pac(files[DECK]))
@@ -25,7 +29,7 @@ def oath_files(rom, path):
     raw = bytearray(members[name])
     expect("Narumi main count", struct.unpack_from("<H", raw, 8), (40,))
     expect("Fossil Dig in slots 21 and 22", struct.unpack_from("<2H", raw, 52), (FOSSIL_DIG, FOSSIL_DIG))
-    struct.pack_into("<H", raw, 52, OATH)
+    struct.pack_into("<H", raw, 52, cid)
     members[name] = bytes(raw)
     edited = pac.pack_pac(list(members.items()))
     expect("same deck archive size", len(edited), len(files[DECK]))

@@ -3187,6 +3187,23 @@ Add outgoing calls at 0x021F06A0 to 0x02206304 and 0x021F06AE to
 lookup calls `CardTable_Find` at 0x02206328 with 189 four-byte rows,
 placing the table end at 0x02270798. Check with `ninja sha1 shift-ov003`.
 
+### Card name selection in overlay 3
+
+The callback is shared by the six effect rows at 0x0227AB3C,
+0x0227FCFC, 0x02280A4C, 0x02281394, 0x02281B14 and 0x02287B8C.
+Each pointer at offset 20 holds 0x0223686D, including the Thumb bit.
+Preview each command with `-n` before applying it.
+
+```sh
+python tools/dsd_fix.py merge-function ov003 0x0223686c 0x02236958
+python tools/rename_symbol.py func_ov003_0223686c Duel_SelectEffectName
+```
+
+Update the selector in `tools/check_oath.py` from the old unknown
+name. Add the missing `thumb_call` at 0x02236938 to 0x021C3BC8 in
+overlay 3. This queues command 8 with the declared ID. Keep the two
+loads at 0x02236944 and 0x02236954 and the next callback at 0x02236958.
+
 ### Archfiend's Oath resolution
 
 The Thumb pointer at 0x0227AB40 is the entry at 0x0221939C plus one.

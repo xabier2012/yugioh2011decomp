@@ -53,6 +53,7 @@ also link from C. Graceful Charity can keep an extra card without
 changing the other five effects. The [hand-to-deck command](shift.md#return-a-card-on-top-with-helping-robo)
 also links from C. Helping Robo For Combat can return the chosen
 card on top while Good Goblin Housekeeping still puts it last.
+The [D.D. Designator example](shift.md#teach-the-ai-to-play-dd-designator) adds a main rule and changes a declaration independently.
 [Archfiend's Oath](shift.md#choose-a-name-for-archfiends-oath) has
 separate controls for the deck threshold and the name declared.
 The [resolver](shift.md#change-how-archfiends-oath-resolves) and

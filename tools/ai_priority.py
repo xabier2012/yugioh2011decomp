@@ -28,6 +28,14 @@ def parse(lines, count=1240):
     """Only accept one complete initializer per line, including its optional comment."""
     start = lines.index(HEADER + "\n") + 1
     end = lines.index("};\n", start)
+    # Reordering a conditional row into the original table would disable a different rule.
+    # Only the 1,240 unconditional rows participate in this editor.
+    if lines[end - 3:end] == [
+        "#if AI_PLAY_DD_DESIGNATOR\n",
+        "    { 0x16D3, 0xF, 0, func_ov005_023107c1_unk }, // D.D. Designator\n",
+        "#endif\n",
+    ]:
+        end -= 3
     rules = []
     for i in range(start, end):
         match = ROW.fullmatch(lines[i].rstrip("\n"))

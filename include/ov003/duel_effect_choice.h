@@ -38,6 +38,7 @@ void Duel_AppendInstanceTarget(DuelEffectSource *source, s32 side, s32 zone, s32
 void Duel_QueueInstanceTarget(s32 side, s32 zone, s32 instance, s32 index);
 void Duel_RequestRace(s32 side, u16 cid, u16 arg);
 BOOL Duel_SelectEffectRace(DuelEffectSource *source);
+BOOL Duel_SelectEffectName(DuelEffectSource *source);
 void DuelSelection_Start(s32 side, s32 kind, u16 value, u16 arg);
 void DuelSelection_StartAttribute(s32 side, s32 cid, s32 low, s32 high);
 BOOL Duel_SelectEffectAttribute(DuelEffectSource *source);

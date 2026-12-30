@@ -5641,6 +5641,70 @@ ARM test with supplied inputs.
 Restore minimum 0, retry 1 and both story reads. Run `ninja sha1 mod`
 and `python tools/check_salida.py build/eur/mod`.
 
+#### Teach the AI to play D.D. Designator
+
+The original main table has no entry for D.D. Designator (0x16D3).
+Set `AI_PLAY_DD_DESIGNATOR` to 1 in
+[duel_ai_rules.h](../include/ov005/duel_ai_rules.h) to append an
+eight-byte rule after the 1,240 original entries. It accepts a legal
+candidate without an extra strategy check. The original rows keep
+their indices. The [priority editor](../tools/ai_priority.py) edits
+only those unconditional rows. The new rule applies to any AI deck
+using the main list.
+
+To change what the AI declares, set `AI_DESIGNATOR_GUESS` in
+[duel_ai_effect_targets.c](../src/ov005/duel_ai_effect_targets.c)
+to a valid card ID. Zero keeps the original result. The override
+runs after a successful mode 77 choice, preserving the random draw.
+It uses a fixed guess without reading the opponent's hidden hand.
+It does not affect the other five users of the
+[shared selector](../src/ov003/duel_effect_name.c).
+
+For a controlled shop duel, export a fresh deck list and start with
+the original build options. Keep any earlier edits separate.
+
+```sh
+ninja sha1
+python tools/deck.py export extract/eur/files/Data_arc_pac/deck.pac extract/eur_pac/Data_arc_pac/bin2/card_intid.bin ../decks.jsonl
+```
+
+1. In `rpg024_8_narumi.ydc`, replace only `main[21]` (0x20A0) with
+   `"0x16D3"`. Leave the second Fossil Dig in place.
+2. In [story_duel.c](../src/main/story_duel.c), temporarily set
+   `gDuelSetup.firstTurn = 1;` and `gDuelSetup.shuffleSeed = 74;`
+   in place of the reads at 0x12 and 0x16. This affects other story
+   duels as well. Keep the intervening read.
+3. Enable the rule and leave the guess at zero. Use melonDS 1.1 on
+   Windows for the screen checks.
+
+```sh
+python tools/configure.py eur --decks ../decks.jsonl
+ninja mod pac
+python tools/check_designator.py build/eur/mod build/eur/pac/yugioh2011_eur.nds
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --designator-rom build/eur/pac/yugioh2011_eur.nds --first-spell designator-miss
+# Set AI_DESIGNATOR_GUESS to 0x152B.
+ninja mod pac
+python tools/check_designator.py build/eur/mod build/eur/pac/yugioh2011_eur.nds --hit
+python tools/check_oath.py build/eur/mod --fixed --designator-hit
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --designator-rom build/eur/pac/yugioh2011_eur.nds --first-spell designator-hit
+```
+
+In ARM the original chooser declared Verdant Sanctuary. Narumi
+banished Survival Instinct from her hand. The fixed guess declared
+Swarm of Locusts and banished it from the player's hand. The replay
+supplies the deal seed and declines response prompts. The random
+state at the declaration prompt is 0x47CFE74B in both runs.
+The screen test checks the declaration box and the two hand counts
+after the spell reaches the Graveyard. A random guess can vary.
+The hit test also requires the exact Swarm of Locusts message and
+the player's banished card.
+
+The fixed guess grows the target search from 468 to 500 bytes and
+moves it to 0x023914B8. The extended main table moves from 0x023945DC
+to 0x023947D0. Restore both switches to zero, the two story reads
+and the original configure options. With a stock configuration run
+`python tools/configure.py eur`, then `ninja sha1 mod pac-sha1`.
+
 #### Choose a name for Archfiend's Oath
 
 The AI has two separate decisions. To change the first, set

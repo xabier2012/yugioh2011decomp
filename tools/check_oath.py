@@ -17,7 +17,7 @@ from check_traps import FORTRESS
 OATH = 0x169D
 MAGICIAN, ART_2, ART_4 = 0x0FC9, 0x142D, 0x0F0B
 DINO, PTERA, VELO = 8563, 8238, 8097
-SELECT = "func_ov003_0223686d_unk"
+SELECT = "Duel_SelectEffectName"
 RESOLVE = "Duel_ResolveArchfiendsOath"
 
 
@@ -44,10 +44,13 @@ def check_random(m):
             expect("exactly one draw", m.word(state), after)
 
 
-def check_scope(m):
+def check_scope(m, designator):
     """Keep the original answer for another mode and a different source using mode 77."""
     m.store(m.players + STRIDE + 16, 2)
-    for cid, mode, answer in ((OATH, 76, PTERA), (0x16D3, 77, 8029)):
+    for cid, mode, answer in (
+        (OATH, 76, PTERA), (0x16D3, 77, 5419 if designator else 8029),
+        (0x15DE, 77, 8029), (0x16D3, 76, 8029),
+    ):
         m.store(m.players + 0x30A8, 15040)
         expect("control accepted", m.call("DuelAI_RunEffectCheck", 1, mode, cid, 0, 0, 0, 0, limit=8000000), 1)
         expect("control answer", m.word(m.players + 0x3134), answer)
@@ -146,10 +149,11 @@ def check_request(m, order, seed, preferred, keep, artwork_hit=None):
     expect("unchanged random stream", m.word(random), after)
 
 
-def check_link(root, threshold, preferred, keep, alternate):
+def check_link(root, threshold, preferred, keep, alternate, designator=False, fixed=False):
     rom = (root / "yugioh2011_eur.nds").read_bytes()
     deal = next(d for d in DEALS if d.seed == 44967)
-    _, recorder, decks = prepare_encounter(root, pac.nitrofs_files(rom), NARUMI, NARUMI.stem, first=1, seed=deal.seed)
+    encounter = NARUMI._replace(turn_option=1) if fixed else NARUMI
+    _, recorder, decks = prepare_encounter(root, pac.nitrofs_files(rom), encounter, NARUMI.stem, first=1, seed=deal.seed)
 
     def fresh():
         m = Decision(root, rom, recorder)
@@ -159,7 +163,7 @@ def check_link(root, threshold, preferred, keep, alternate):
 
     m = fresh()
     check_random(m)
-    check_scope(m)
+    check_scope(m, designator)
     check_rule(m, threshold)
     check_guards(m)
     for order, seed in (
@@ -169,7 +173,7 @@ def check_link(root, threshold, preferred, keep, alternate):
         check_request(fresh(), order, seed, preferred, keep)
     for art, hit in ((ART_2, True), (ART_4, alternate)):
         check_request(fresh(), (MAGICIAN, art, VELO), 15040, preferred, keep, hit)
-    check_target_calls(root, rom, m.addr, preferred != 0, 0, False)
+    check_target_calls(root, rom, m.addr, preferred != 0 or designator, 0, False)
     print(f"{root} Oath OK: below {threshold}, preferred ID {preferred}, one draw, keep={keep}, alternate={alternate}")
 
 
@@ -180,11 +184,14 @@ def main():
     parser.add_argument("--prefer-dino", action="store_true", help="expect Jurrac Dino when available")
     parser.add_argument("--keep-miss", action="store_true", help="expect a miss to leave the card on top")
     parser.add_argument("--alternate-art", action="store_true", help="compare base IDs before following name rings")
+    parser.add_argument("--designator-hit", action="store_true", help="expect only D.D. Designator to guess 0x152B")
+    parser.add_argument("--fixed", action="store_true", help="expect Narumi to start the story duel")
     args = parser.parse_args()
     if not 1 <= args.threshold <= 120:
         parser.error("threshold must be between 1 and 120")
     for root in args.roots:
-        check_link(root, args.threshold, DINO if args.prefer_dino else 0, args.keep_miss, args.alternate_art)
+        check_link(root, args.threshold, DINO if args.prefer_dino else 0, args.keep_miss, args.alternate_art,
+                   args.designator_hit, args.fixed)
 
 
 if __name__ == "__main__":

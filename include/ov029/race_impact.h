@@ -8,6 +8,7 @@ BOOL func_ov029_02175bf0(RaceDriver *driver, RaceObject *object, VecFx32 *positi
 BOOL Race_CheckType0Contact(RaceContext *context, RaceObject *object, s32 index);
 BOOL Race_CheckType1Contact(RaceContext *context, RaceObject *object, s32 index);
 void Race_CheckType2Contact(RaceContext *context, RaceObject *object, s32 index);
+void Race_CheckType3Contact(RaceContext *context, RaceObject *object, s32 index);
 void Race_CheckType4Contact(RaceContext *context, RaceObject *object, s32 index);
 void Race_CheckType5Contact(RaceContext *context, RaceObject *object, s32 index);
 void Race_CheckType6Contact(RaceContext *context, RaceObject *object, s32 index);

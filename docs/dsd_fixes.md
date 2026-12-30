@@ -447,6 +447,14 @@ python tools/rename_symbol.py data_ov029_02177744 gRaceContactIntervals
 python tools/rename_symbol.py data_ov029_021778f0 gRaceContactEntryCosts
 ```
 
+The [type 3 handler](formats/race.md#change-the-two-type-3-impact-zones)
+extends the contact unit by 532 bytes. The dispatcher calls it at
+0x021775DC. Its last two words hold speed factors 0xB33 and 0xD9A.
+
+```sh
+python tools/rename_symbol.py func_ov029_02176270 Race_CheckType3Contact
+```
+
 The [type 4 to 6 handlers](formats/race.md#disable-only-the-type-4-slowdown)
 use the existing call relocations from the dispatcher. The last
 literal at 0x0217660C belongs to the type 6 handler.

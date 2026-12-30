@@ -1041,8 +1041,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     [Type 4, 5 and 6 handlers](formats/race.md#disable-only-the-type-4-slowdown)
     link from C. The patch can now leave speed unchanged while the
     road still slows the rider. [Types 7 and 8](formats/race.md#change-type-8-damage-and-duration)
-    also link from C. Recover the remaining type 3 handler and trace
-    the Rapid Chip flags.
+    also link from C. With [type 3](formats/race.md#change-the-two-type-3-impact-zones),
+    all eleven object contact handlers now link from C. The collision
+    helpers and dispatcher remain in the original object code.
+    Trace the Rapid Chip flags.
     [Road effects](formats/race.md#boost-the-opening-road)
     now link from C. Trace the route choices on courses 3 and 4.
     Trace the slowdown after Over Boost, course multipliers and other steering penalties.

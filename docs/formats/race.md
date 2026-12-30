@@ -216,10 +216,11 @@ animation time, a rider and a zero distance table. It tests one object
 at a time. Course 1 has six type 0 points in slot 1. Both slots 3 and
 4 are empty in all seven stock tables. **In memory only**, the replay
 moves the last type 0 point to slot 2 for type 1 and inserts a type 2
-point in slot 3 at the first patch position. Type 1 ignores frames 120
+point in slot 3 at the first patch position and a type 3 point in slot 4
+on row 10. Type 1 ignores frames 120
 through 239 inclusive. Outside that interval it also checks a second
 rider point if the first misses. Type 0 only checks the first. The
-type 3 control supplies the outer radius and contact position directly.
+type 3 constructor supplies the outer radius and both segments.
 
 | Starting at 42 life and 12 effect ticks | Default life / ticks | Edited life / ticks |
 | --- | --- | --- |
@@ -1362,6 +1363,70 @@ values and the last protected update separately.
 
 Restore 150, run `python tools/configure.py eur` and
 `ninja sha1 mod pac-sha1`, then repeat the ARM check without overrides.
+
+## Change the two type 3 impact zones
+
+Edit [race_contact.c](../../src/ov029/race_contact.c). The inner zone
+is always active. The outer ring starts at the specified animation
+frame. A hit in the inner zone never adds the outer damage.
+
+| Setting | Original | Example |
+| --- | ---: | ---: |
+| `RACE_TYPE3_INNER_DAMAGE` | 10 | 22 |
+| `RACE_TYPE3_OUTER_DAMAGE` | 8 | 20 |
+| `RACE_TYPE3_OUTER_FRAME` | 30 | 45 |
+
+Use positive damage. A request for 5 uses the [common object
+setting](#change-race-object-damage). Frame numbers are whole
+numbers scaled by 4096 for the comparison. They refer to the
+object's animation, which can start at different frames.
+
+```sh
+ninja mod
+python tools/check_race_impact.py build/eur/mod --type3 edited
+```
+
+Omit `--type3 edited` with the original values. The test starts at
+42 life and 12 effect ticks. At the center the original leaves 32 life
+and 8 ticks, the edit 20 and 4. In the active ring the corresponding
+results are 34 and 9, then 22 and 5.
+
+| Distance in fixed-point units | Before the threshold | At the threshold |
+| --- | --- | --- |
+| Below 0x1E000 | Inner hit | Inner hit and event 0x200 |
+| 0x1E000 through 0x2FFFF | Restore the previous contact point | Outer hit and event 0x200 |
+| 0x30000 and above | Miss | Miss |
+
+The ARM replay supplies graphics handles and animation time. After a
+center hit with the constructed object it isolates each boundary at
+the origin. The inner hit starts a 15-update display and uses a speed
+factor of 0xB33. The outer hit uses 0xD9A. A separate segment test
+distinguishes restoring the contact from keeping the adjusted point.
+
+### Drive into a type 3 object
+
+The stock tables have no slot 4 entries. Start with the original C
+values and [export course 1](#compare-the-life-gauge-in-melonds)
+to a fresh `extract/eur_pac/impact` directory. Remove the first point
+from `slots["1"]` and set `slots["4"]` to
+`[[-862550, 1310721, 18882560]]`. Leave all other slots unchanged.
+
+```sh
+python tools/configure.py eur --race-gimmicks extract/eur_pac/impact
+ninja mod pac
+python tools/check_race.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --placements --locate 1 -862550 1310721 18882560
+python tools/check_melonds_race.py melonDS.exe build/eur/mod --type3-rom build/eur/pac/yugioh2011_eur.nds --type3 stock
+```
+
+Expect 81 placement points and row 10 on road 01_00. Apply the three
+example values, run `ninja mod pac` again and repeat the screen command
+with `--type3 edited`. The green bar starts at 14 pixels. At five,
+six and seven pixels of minimap travel it measures 12 with the original
+settings and 9 with the edit. The two zones give the same visible width
+within each run. Use the ARM check for exact damage and frame limits.
+
+Restore 10, 8 and 30, run `python tools/configure.py eur` and
+`ninja sha1 mod pac-sha1`, then repeat the ARM test without overrides.
 
 ## Change type 8 damage and duration
 

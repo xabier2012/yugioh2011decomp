@@ -31,7 +31,7 @@ src/ov029/race_input.c:
 
 src/ov029/race_contact.c:
     complete
-    .text       start:0x02175e78 end:0x02176270
+    .text       start:0x02175e78 end:0x02176484
 
 src/ov029/race_patches.c:
     complete

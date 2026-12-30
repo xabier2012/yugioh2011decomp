@@ -36,7 +36,7 @@ STOP = 0x023F8000
 
 
 def fixture(archive):
-    """Use one stock point for type 1 and supply type 2 at the first patch in memory."""
+    """Supply the missing type 2 and 3 objects and reuse one stock point for type 1."""
     members = pac.parse_pac(archive)
     by_name = dict(members)
     for course in range(7):
@@ -47,6 +47,7 @@ def fixture(archive):
     expect("type 0 count", len(slots["1"]), 6)
     slots["2"] = [slots["1"].pop()]
     slots["3"] = [slots["5"][0]]
+    slots["4"] = [[-862550, 1310721, 18882560]]
     changed = lz.compress(race_gimmick.encode(slots), source[0])
     return pac.pack_pac([(name, changed if name == OBJECTS else data) for name, data in members])
 
@@ -55,7 +56,8 @@ def load_objects(cpu, addresses):
     """Keep the original constructors and road lookups. Supply model and animation handles."""
     loader = addresses["func_ov029_021751c8"]
     resume = loader + 0x3D0
-    last = OBJECT + 9 * STRIDE
+    gate = OBJECT + 9 * STRIDE
+    last = gate + STRIDE
 
     def intercept(uc, pc, size, name):
         if pc == resume:
@@ -83,16 +85,18 @@ def load_objects(cpu, addresses):
             cpu.hook_del(hook)
     expect("last constructor", cpu.reg_read(UC_ARM_REG_PC), resume)
     first = OBJECT + 3 * STRIDE
-    for obj, kind, segments in ((first, 0, 2), (last, 2, 1)):
+    for obj, kind, segments in ((first, 0, 2), (gate, 2, 1), (last, 3, 2)):
         expect("type", struct.unpack("<I", cpu.mem_read(obj, 4))[0], kind)
         expect("segments", struct.unpack("<I", cpu.mem_read(obj + 0x78, 4))[0], segments)
-    expect("type 2 row", struct.unpack("<I", cpu.mem_read(last + 8, 4))[0], 35)
-    timed = last - STRIDE
+    expect("type 2 row", struct.unpack("<I", cpu.mem_read(gate + 8, 4))[0], 35)
+    expect("type 3 row", struct.unpack("<I", cpu.mem_read(last + 8, 4))[0], 10)
+    expect("type 3 radius", struct.unpack("<I", cpu.mem_read(last + 0x48, 4))[0], 0x30000)
+    timed = gate - STRIDE
     expect("type 1 control", struct.unpack("<I", cpu.mem_read(timed, 4))[0], 1)
-    return tuple(bytes(cpu.mem_read(obj, STRIDE)) for obj in (first, timed, last))
+    return tuple(bytes(cpu.mem_read(obj, STRIDE)) for obj in (first, timed, gate, last))
 
 
-def replay(cpu, addresses, loaded, *, common, type0, type2, type8, duration, cooldown):
+def replay(cpu, addresses, loaded, *, common, type0, type2, type3, type8, duration, cooldown):
     def store(addr, value):
         cpu.mem_write(addr, struct.pack("<I", value))
 
@@ -108,7 +112,7 @@ def replay(cpu, addresses, loaded, *, common, type0, type2, type8, duration, coo
         expect("return from " + name, cpu.reg_read(UC_ARM_REG_PC), STOP)
         return cpu.reg_read(UC_ARM_REG_R0)
 
-    ordinary, timed, gate = load_objects(cpu, addresses)
+    ordinary, timed, gate, radial = load_objects(cpu, addresses)
     store(CONTEXT + 0x178, RIDER)
     store(CONTEXT + 0x1BC, MODEL + 0x1000)
     store(CONTEXT + 0x7424, 1)
@@ -213,18 +217,48 @@ def replay(cpu, addresses, loaded, *, common, type0, type2, type8, duration, coo
     expect("first hit", cross(48 * 4096), normal)
     expect("cooldown still scales speed", dispatch(), (42 - type2, remaining, 0x1CCF, cooldown, 0x410))
 
-    # Type 3 has no slot in the original tables either. Supply the outer radius directly.
-    setup(gate)
-    store(OBJECT, 3)
-    store(OBJECT + 0x78, 0)
-    store(OBJECT + 0x48, 0x30000)
-    cpu.mem_write(OBJECT + 12, bytes(12))
-    for offset in (0xC8, 0xF8):
-        cpu.mem_write(RIDER + offset, struct.pack("<3i", 0x22000, 0, 0))
-    store(FRAME, 0x1DFFF)
-    expect("early type 3", dispatch(), unchanged)
-    store(FRAME, 0x1E000)
-    expect("type 3", dispatch(), (34, 9, 0x4402, cooldown, 0x210))
+    inner, outer, first_frame = (22, 20, 45) if type3 == "edited" else (10, 8, 30)
+    threshold = first_frame * 4096
+    inner_hit = (42 - inner, 12 - (inner + 2) // 3, 0x37FF, cooldown, 0x10)
+    outer_hit = (42 - outer, 12 - (outer + 2) // 3, 0x4402, cooldown, 0x210)
+
+    # Keep both constructed segments for the first check on the opening straight.
+    setup(radial)
+    store(FRAME, 0)
+    expect("type 3 center", dispatch(), inner_hit)
+    check_transform(radial, position(0xC8))
+
+    def radial_hit(distance, frame, *, previous=None, **kwargs):
+        setup(radial, **kwargs)
+        store(FRAME, frame)
+        # Isolate the two radii at the origin. A supplied segment starts at the previous point.
+        cpu.mem_write(OBJECT + 12, bytes(12))
+        store(OBJECT + 0x78, int(previous is not None))
+        point = struct.pack("<3i", distance, 0, 0)
+        cpu.mem_write(RIDER + 0xC8, point)
+        if previous is not None:
+            point = struct.pack("<3i", previous, 0, 0)
+            cpu.mem_write(OBJECT + 0x7C, point)
+        cpu.mem_write(RIDER + 0xF8, point)
+        result = dispatch()
+        expect("restored outer radius", struct.unpack("<I", cpu.mem_read(OBJECT + 0x48, 4))[0], 0x30000)
+        return result
+
+    expect("type 3 early center", radial_hit(0, threshold - 1), inner_hit)
+    check_transform(radial, (-0x1E000, 0, -4096))
+    expect("type 3 inner only", radial_hit(0x1DFFF, threshold), (*inner_hit[:4], 0x210))
+    check_transform(radial, (0x1E000, 0, -4096))
+    for distance in (0x1E000, 0x22000, 0x2FFFF):
+        expect("type 3 inactive ring", radial_hit(distance, threshold - 1), unchanged)
+        expect("type 3 active ring", radial_hit(distance, threshold), outer_hit)
+        expect("no inner display", word(0x714), 0)
+    expect("type 3 outer limit", radial_hit(0x30000, threshold), unchanged)
+    expect("early segment", radial_hit(0x24000, threshold - 1, previous=0x22000), unchanged)
+    expect("restored contact", position(0xC8), (0x24000, 0, 0))
+    expect("active segment", radial_hit(0x24000, threshold, previous=0x22000), outer_hit)
+    expect("adjusted contact", position(0xC8), (0x22000, 0, 0))
+    expect("protected ring", radial_hit(0x22000, threshold, effect=3), (42 - outer // 2, *outer_hit[1:]))
+    expect("fatal center", radial_hit(0, threshold, life=inner), (0, 12, 0, cooldown, 0x240))
 
     setup(ordinary, effect=1)
     expect("driver damage", call("Race_ApplyDriverImpact", RIDER, 5), 2)
@@ -414,6 +448,8 @@ def main():
     parser.add_argument("--common", type=int, choices=(5, 9), default=5)
     parser.add_argument("--type0", type=int, choices=(5, 9), help="override the shared damage for type 0")
     parser.add_argument("--type2", type=int, choices=(10, 7), default=10)
+    parser.add_argument("--type3", choices=("stock", "edited"), default="stock",
+                        help="expect inner damage, outer damage and first outer frame of 10/8/30 or 22/20/45")
     parser.add_argument("--type8", type=int, choices=(30, 15), default=30)
     parser.add_argument("--type8-duration", type=int, choices=(60, 90), default=60)
     parser.add_argument("--object-cooldown", type=int, choices=(15, 150), default=150)
@@ -422,10 +458,10 @@ def main():
     for root in args.links:
         files = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
         run = partial(replay, common=args.common, type0=type0, type2=args.type2,
-                      type8=args.type8, duration=args.type8_duration, cooldown=args.object_cooldown)
+                      type3=args.type3, type8=args.type8, duration=args.type8_duration, cooldown=args.object_cooldown)
         check_archive(root, fixture(files[race_road.ARCHIVE]), first_course=run)
         print(f"{root} OK: type 0 damage {type0}, type 1 damage {args.common}, type 2 damage {args.type2}, "
-              f"type 8 damage {args.type8}, type 8 timer {args.type8_duration}, "
+              f"type 3 {args.type3}, type 8 damage {args.type8}, type 8 timer {args.type8_duration}, "
               f"object protection {args.object_cooldown}, driver protection 150, crash and speed checks")
 
 

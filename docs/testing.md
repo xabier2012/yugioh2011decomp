@@ -703,6 +703,13 @@ keep the five-point damage. Pass `--object-cooldown 150` or
 `--object-cooldown 15` to both checks. Only the screen check needs the
 relocated object and `--impact-rom`.
 
+For [type 3](formats/race.md#change-the-two-type-3-impact-zones),
+`tools/check_race_impact.py` constructs a slot 4 object in memory and
+checks the radial limits and animation threshold. Use `--type3 edited`
+for the 22/20/45 example. The melonDS check also needs `--type3-rom`
+with the single replacement on row 10. Only the ARM replay identifies
+which zone hit the rider.
+
 For [type 8](formats/race.md#change-type-8-damage-and-duration),
 use `tools/check_race_impact.py` with `--type8 15 --type8-duration 90`
 on the edited link. Omit both flags on the original. The ARM check

@@ -50,7 +50,12 @@ typedef struct {
 typedef struct {
     /* 0x000 */ u8 unk_000[0x18];
     /* 0x018 */ MtxFx33 rotation;
-    /* 0x03C */ u8 unk_03C[0x3D0 - 0x3C];
+    /* 0x03C */ u8 unk_03C[0x48 - 0x3C];
+    /* 0x048 */ union {
+        fx32 radius;
+        VecFx32 vertex;
+    } shape;
+    /* 0x054 */ u8 unk_054[0x3D0 - 0x54];
     /* 0x3D0 */ void *model;
     /* 0x3D4 */ u8 unk_3D4[0x3E0 - 0x3D4];
 } RaceObject;

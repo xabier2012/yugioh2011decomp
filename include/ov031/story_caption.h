@@ -15,8 +15,14 @@ typedef struct {
     /* 0x2C */ s32 elapsed;
     /* 0x30 */ s32 wait;
     /* 0x34 */ s32 skipLocked;
+    /* 0x38 */ u8 unk_38[0x48 - 0x38];
+    /* 0x48 */ const u8 *insertCursor;
+    /* 0x4C */ u8 unk_4C[0xFC - 0x4C];
+    /* 0xFC */ s32 language;
+    /* 0x100 */ BOOL visible;
 } StoryCaption; // Known prefix of the field message box.
 
+void StoryCaption_PrintInsertion(StoryCaption *box);
 void StoryCaption_NewLine(StoryCaption *box);
 void StoryCaption_Close(StoryCaption *box);
 void StoryCaption_CheckSkip(StoryCaption *box);
@@ -25,7 +31,7 @@ void StoryCaption_ClearPanel(void);
 void StoryCaption_ClearPage(void);
 void StoryCaption_ClearRows(StoryCaption *box, s32 firstRow);
 void Story_Clear16(s32 channel, void *dest, u16 fill, u32 size);
-void StoryCaption_PlayTick(void);
+void StoryCaption_PlayTick(StoryCaption *box, BOOL unused);
 void Story_PlayCue(s32 cue);
 
 #endif // OV031_STORY_CAPTION_H

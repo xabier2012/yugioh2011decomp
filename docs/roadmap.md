@@ -199,7 +199,9 @@ for the matching save. Both paths return to the map in melonDS.
 [Preview all seven translations](formats/rpg_text.md#preview-a-translation-before-rebuilding)
 from CSV and check the English or Spanish result in melonDS.
 [Speed up story dialogue](formats/rpg_ws.md#speed-up-story-dialogue)
-and compare the updates to confirmation on the same line. To change
+and compare the updates to confirmation on the same line. You can also
+[shorten the delay inside inserted names](formats/rpg_ws.md#speed-up-inserted-names)
+while keeping the surrounding text at its scripted speed. To change
 just one new translation, [set the interval in its CSV cell](formats/rpg_text.md#set-the-speed-of-one-translation).
 The [West example](formats/rpg_text.md#add-a-victory-line-for-west) now
 adds a line in a second group. More groups and a full lap with the

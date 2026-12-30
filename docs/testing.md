@@ -763,6 +763,13 @@ add `--patch-factor 4096` to the edited link's `--clear-center` check.
 Use `--speed-link build/eur/mod` with the base link in melonDS. The
 driver compares the two runs with identical NitroFS contents.
 
+For [inserted names](formats/rpg_ws.md#speed-up-inserted-names), run
+`tools/check_story_sound.py` with `--insert-cap 0` on the original
+and `--insert-cap 1` on the edited link. Check that the name takes
+six fewer updates and both surrounding letters retain their spacing.
+Use the Helio trade in `tools/check_exchange_entry.py --melonds`
+for the return to dialogue after the card award.
+
 For [story dialogue speed](formats/rpg_ws.md#speed-up-story-dialogue),
 run `tools/check_story_sound.py` with `--interval 3` on the original
 and `--interval 1` on the faster link. The ARM check counts updates

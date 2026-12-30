@@ -22,7 +22,8 @@ src/ov031/story_clear.c:
 
 src/ov031/story_caption_speed.c:
     complete
-    .text       start:0x02174968 end:0x021749f8
+    .text       start:0x02174738 end:0x021749f8
+    .bss        start:0x021c9a40 end:0x021c9a68
 
 src/ov031/story_caption.c:
     complete

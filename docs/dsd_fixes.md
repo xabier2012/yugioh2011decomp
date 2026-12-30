@@ -2888,6 +2888,26 @@ The original literals use those symbols directly at 0x0215AF84 and
 0x0215AF80. All seven pointer relocations in the selection function
 retain the original symbols and addends.
 
+## Overlay 31 caption scratch space
+
+At 0x02175984 the body reader stores three bytes at offsets 3–5
+from 0x021C9A40, then passes 0x021C9A43 to the glyph renderer. The
+insertion reader uses the first three bytes. The speaker name starts
+at offset 6 and the initializer clears 31 bytes. Keep the remaining
+three bytes opaque. Linking just the first glyph realigns the next
+BSS section to 0x021C9A44, moving the name and later buffers by one.
+
+Before renaming the base to `gCaptionScratch`, fold the interior
+symbols into the same allocation. With the original symbol names, run
+
+```sh
+python tools/dsd_fix.py fold-symbol ov031 data_ov031_021c9a43 data_ov031_021c9a40
+python tools/dsd_fix.py fold-symbol ov031 data_ov031_021c9a46 data_ov031_021c9a40
+```
+
+The unit owns 0x021C9A40–0x021C9A68. Three references retain their
+addends. Check the next symbol at 0x021C9A68 and run `ninja sha1`.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

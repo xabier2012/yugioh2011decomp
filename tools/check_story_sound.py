@@ -258,6 +258,14 @@ def check(root, header, cue, *, buttons_only, hold, interval=None):
         expect("stack", cpu.reg_read(UC_ARM_REG_SP), STACK)
         expect(name, calls, expected)
 
+    # A locked insertion must still wait on the second update at interval three.
+    cpu.mem_write(box, struct.pack("<I", 5))
+    cpu.mem_write(box + 0x28, struct.pack("<4I", 3, 1, 0, 1))
+    cpu.mem_write(box + 0x48, struct.pack("<I", cursor))
+    cpu.mem_write(cursor, bytes(1))
+    call("StoryCaption_PrintInsertion", box, [])
+    expect("locked insertion counter", struct.unpack("<I", cpu.mem_read(box + 0x2C, 4))[0], 2)
+    expect("locked insertion cursor", struct.unpack("<I", cpu.mem_read(box + 0x48, 4))[0], cursor)
     if interval is not None:
         check_skip(cpu, addr, box, call, interval)
     dirty = b"\xA5" * (PAGE_BYTES + 4)
@@ -304,12 +312,17 @@ def main():
     controls = parser.add_mutually_exclusive_group()
     controls.add_argument("--hold", action="store_true", help="expect hold confirmation and delays of 40 and 32")
     controls.add_argument("--buttons-only", action="store_true", help="expect touch to leave the caption waiting")
-    parser.add_argument("--interval", type=int, choices=(1, 3), help="also check Klaus's printing interval")
+    timing = parser.add_mutually_exclusive_group()
+    timing.add_argument("--interval", type=int, choices=(1, 3), help="also check Klaus's printing interval")
+    timing.add_argument("--insert-cap", type=int, choices=(0, 1), help="check the inserted name and surrounding text")
     args = parser.parse_args()
     for root in args.links:
         files = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
         check(root, files["sound/ds_data_hed.sdat"], 0x4A if args.menu_cue else 0x105,
               buttons_only=args.buttons_only, hold=args.hold, interval=args.interval)
+        if args.insert_cap is not None:
+            Home(root, files, original_language="e", interval=3,
+                 insert_cap=args.insert_cap).story_requests("hom01", False)
         if args.interval is not None:
             Home(root, files, original_language="e", interval=args.interval).story_requests("hom01", False)
 

@@ -121,7 +121,7 @@ def check_dialogue(branch, language, *, alternate=None, caption=None, return_pc=
     state = story.state
     sp = cpu.reg_read(UC_ARM_REG_SP)
     stack = bytes(cpu.mem_read(sp, branch.maps.stack - sp))
-    name = story.addr["data_ov031_021c9a46"]
+    name = story.addr["gCaptionScratch"] + 6
     body = story.addr["data_ov031_021c9cac"]
     group = "system"
     if caption:

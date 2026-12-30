@@ -2172,11 +2172,48 @@ cue requests (0x104), the waiting page and the next script command.
 It also checks a two-update script wait and the skip lock separately.
 Sound dispatch and the frame tail are intercepted.
 
-The cap leaves the mode 5 insertion handler alone, but an insertion
-can inherit a shorter interval from the preceding text. This example
-does not measure insertion timing. The Windows melonDS check compares
-the completed line and the map after confirmation. Use the ARM replay
-for timing.
+An insertion inherits the current interval. The Windows melonDS check
+compares the completed line and the map after confirmation. Use the
+ARM replay for timing.
+
+#### Speed up inserted names
+
+In [story_caption_speed.c](../../src/ov031/story_caption_speed.c),
+leave `CAPTION_MAX_INTERVAL` at 0 and set `CAPTION_INSERT_MAX_INTERVAL`
+to 1. This shortens unlocked mode 5 insertions across field dialogue,
+including player names, card names, numbers and system strings. Zero
+preserves the original timing. The cap never increases a shorter
+interval or overrides the skip lock.
+
+```sh
+python tools/check_story_sound.py build/eur --insert-cap 0
+# Set CAPTION_INSERT_MAX_INTERVAL to 1.
+ninja mod
+python tools/check_story_sound.py build/eur/mod --insert-cap 1
+python tools/check_exchange_entry.py build/eur/mod --melonds /path/to/melonDS.exe
+# Restore CAPTION_INSERT_MAX_INTERVAL to 0.
+ninja sha1 mod
+python tools/check_story_sound.py build/eur/mod --insert-cap 0
+```
+
+The ARM replay replaces Klaus's English line in memory with
+`A\Na0001BC` and supplies the name `MAX`. The first inserted glyph
+prints during the command. Further glyphs and the insertion terminator
+wait for the counter to **exceed** the interval. At interval 3 this
+takes four updates. With the cap it takes two.
+
+| Update | A | M | A in MAX | X | End of name | B | C | Confirmation ready |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original | 3 | 6 | 10 | 14 | 18 | 19 | 22 | 25 |
+| Cap 1 | 3 | 6 | 8 | 10 | 12 | 13 | 16 | 19 |
+
+On consuming the name's final `@O` and NUL, the reader restores the
+elapsed counter to the inherited interval plus one. B prints on the
+next update and C follows three updates later. The replay compares
+both cursors, glyph pixels and tick requests with sound dispatch
+intercepted. The Windows melonDS trade checks the reward prefix and
+continuation. The awarded card varies, so the screen check excludes
+its name and does not measure individual updates.
 
 #### Change the dialogue confirmation sound
 

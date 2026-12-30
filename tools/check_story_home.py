@@ -53,11 +53,13 @@ def home_choice(files, rom, table=None, message=HOME.first):
 
 
 class Home(StoryReplay):
-    def __init__(self, root, files, *, message=None, original_language=None, interval=None, followup=False):
+    def __init__(self, root, files, *, message=None, original_language=None, interval=None, followup=False,
+                 insert_cap=None):
         super().__init__(root, files)
         self.message = message
         self.original_language = original_language
         self.interval = interval
+        self.insert_cap = insert_cap
         self.followup = followup
         self.pages = {}
 
@@ -115,6 +117,13 @@ class Home(StoryReplay):
                             text = check_dialogue(b, language, caption=(stem, 201, 120),
                                                   return_pc=self.addr["func_ov031_0216bd60"] + 0x258)
                         play_caption(b, lang, text, profile_bit=0, continuation=(CALL + 3, *HOME.continuation))
+                    elif self.insert_cap is not None:
+                        # Keep the real box, font and continuation. Replace only the in-memory line.
+                        text = b"A\\Na0001BC"
+                        self.cpu.mem_write(self.addr["data_ov031_021c9cac"], text.ljust(rpg_text.BUFFER_SIZE, b"\0"))
+                        play_caption(b, lang, text, profile_bit=0, interval=3, insert_cap=self.insert_cap,
+                                     expected_updates=19 if self.insert_cap else 25,
+                                     continuation=(CALL + 3, *HOME.continuation))
                     elif self.interval is not None:
                         expect("Klaus default interval", self.word(self.state + 0x3DC + 0x28), 3)
                         # English line 52 has 93 glyphs, two line feeds and a terminator.

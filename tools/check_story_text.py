@@ -186,7 +186,8 @@ def printing_delays(interval, elapsed, speed):
 
 
 def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), system=None, card=None,
-                 number=None, continuation=None, capture=None, interval=None, expected_updates=None):
+                 number=None, continuation=None, capture=None, interval=None, expected_updates=None,
+                 insert_cap=0):
     """Execute states 14 and 1, skipping the unrelated world update and frame tail."""
     story, cpu = branch.story, branch.cpu
     addr, word = story.addr, story.word
@@ -254,7 +255,7 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
             check("caption selected language", word(addr["gTextState"] + 0x24), language)
             request_caption_fonts(story, language, uc.reg_read(UC_ARM_REG_SP) - 0x38)
             return
-        if name == "name tag":
+        if uc.reg_read(UC_ARM_REG_R4):
             pos = word(box + 0x48) - expansion
             source = wrapped
         else:
@@ -303,10 +304,9 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
             cpu.mem_write(identity, bytes([LANGUAGES.index(name_lang)]) + name + b"\0")
             wrapped = (b"@J" if name_lang == "j" else b"@E") + name + b"@O"
         hooks.append(cpu.hook_add(UC_HOOK_CODE, dispatch, begin=branch.dispatch, end=branch.dispatch))
-        # Inspect the returned byte in both callers before it is processed.
+        # At the shared pop, r0 holds the returned byte and r4 selects the cursor.
         for name, pc in (
-            ("tag", addr["func_ov031_0217579c"] + 0xB0),
-            ("name tag", addr["func_ov031_02174738"] + 0x64),
+            ("tag", addr["StoryCaption_ReadTag"] + 0x120),
             ("loader", addr["Font_LoadPairs"]),
         ):
             hooks.append(cpu.hook_add(UC_HOOK_CODE, control, name, begin=pc, end=pc))
@@ -336,8 +336,17 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
             inserting = insert_pos is not None and glyph is not None
             if interval is not None:
                 previous = word(box + 0x14)
-                for delta, counter, delay in printing_delays(interval, elapsed_print, speed):
-                    update(0, 3)
+                in_insert = word(box) == 5
+                if in_insert:
+                    previous_insert = word(box + 0x48)
+                    limit = min(interval, insert_cap or interval)
+                    delays = ((0, i, interval) for i in range(elapsed_print + 1, limit + 1))
+                else:
+                    delays = printing_delays(interval, elapsed_print, speed)
+                for delta, counter, delay in delays:
+                    update(0, 5 if in_insert else 3)
+                    if in_insert:
+                        check("delayed insert cursor", word(box + 0x48), previous_insert)
                     frames += 1
                     check("delayed cursor", word(box + 0x14), previous + delta)
                     elapsed_print = counter
@@ -351,8 +360,11 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
                 frames += 1
                 if speed is not None:
                     interval, speed = speed, None
-                # A line feed retains the counter.
-                elapsed_print = 0 if glyph or waiting else elapsed_print + 1
+                # An insertion terminator restores the inherited counter. A line feed retains it.
+                if in_insert and not glyph:
+                    elapsed_print = interval + 1
+                else:
+                    elapsed_print = 0 if glyph or waiting else elapsed_print + 1
                 check("printing interval", word(box + 0x28), interval)
                 check("counter after byte", word(box + 0x2C), elapsed_print)
                 if ticks_played != ([pos] if glyph and interval else []):

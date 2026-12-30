@@ -24,6 +24,12 @@
 #define NAME_PAUSE          96
 #define FIRST_SPELL_ZONE    5
 
+// Swap the two complete fields on the background panel, including unknown values.
+#define CARD_INFO_DEF_FIRST 0
+#if CARD_INFO_DEF_FIRST != 0 && CARD_INFO_DEF_FIRST != 1
+#error CARD_INFO_DEF_FIRST must be 0 or 1
+#endif
+
 #define DRAW_ICON(map, base) do {                       \
     (map)[0] = (base);                                  \
     (map)[1] = (base) + 1;                              \
@@ -117,8 +123,8 @@ void CardInfo_DrawStats(s32 cid)
         TextPage_Init(&gTextPage, 17, 2);
         TextPage_SetAdvances(&gTextPage, 8, 0);
         gTextSingleByte = 1;
-        TextPage_DrawOutlined(&gTextPage, attack, tiles, 1, 2, TEXT_SIZE);
-        TextPage_DrawOutlined(&gTextPage, defense, tiles, 71, 2, TEXT_SIZE);
+        TextPage_DrawOutlined(&gTextPage, attack, tiles, CARD_INFO_DEF_FIRST ? 71 : 1, 2, TEXT_SIZE);
+        TextPage_DrawOutlined(&gTextPage, defense, tiles, CARD_INFO_DEF_FIRST ? 1 : 71, 2, TEXT_SIZE);
         gTextSingleByte = saved;
         TextPage_FillTilemap(&gTextPage, Display_GetScreenBase(sCardInfoPanel.secondLayer) + 22 * MAP_WIDTH + 14, STATS_TILE, 0);
     } else {

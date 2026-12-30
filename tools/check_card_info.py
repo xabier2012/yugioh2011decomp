@@ -10,7 +10,7 @@ from check_card_fragments import check_fragments
 from check_card_info_draw import MonsterPanel, check_draw
 from check_card_info_icons import PanelIcons, check_panel_icons
 from check_card_info_pages import check_panel_updates
-from check_card_info_stats import check_panel_stats
+from check_card_info_stats import check_panel_stats, check_stat_order
 from check_card_info_text import check_panel_text
 from check_display_cells import ARGS, FILES, SCRATCH, Machine, expect
 from check_pac_io import lookup, start_cache
@@ -428,10 +428,25 @@ if __name__ == "__main__":
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--stat-icon-y", type=int, choices=range(136, 145), metavar="Y",
                        help="only check the duel stat icons and monster headings at Y=136..144")
+    group.add_argument("--stat-order", choices=("atk-first", "def-first"),
+                       help="only check monster statistics and the spell and sprite controls")
+    parser.add_argument("--melonds", type=Path, help="also check --stat-order during Helio's trade in Windows melonDS")
     group.add_argument("--all-cards", action="store_true", help="check BG statistics for every card")
     args = parser.parse_args()
+    if args.melonds and not args.stat_order:
+        parser.error("--melonds requires --stat-order")
     for root in args.roots:
-        if args.stat_icon_y is None:
+        if args.stat_order:
+            rom = (root / "yugioh2011_eur.nds").read_bytes()
+            files = pac.nitrofs_files(rom)
+            def_first = args.stat_order == "def-first"
+            check_stat_order(root, files, def_first)
+            print(f"{root}: {args.stat_order} OK, 7 background panels and 6 update paths", flush=True)
+            if args.melonds:
+                from check_melonds_exchange import check_trade_stats
+
+                check_trade_stats(args.melonds, root, rom, files, def_first)
+        elif args.stat_icon_y is None:
             run(root, args.all_cards)
         else:
             files = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())

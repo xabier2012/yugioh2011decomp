@@ -380,6 +380,12 @@ also checks the saved replay in melonDS 1.1. Both commands accept
 `--friendly-only` for the edited rule. The emulator command includes
 the ARM recording and playback checks.
 
+To [reverse ATK and DEF on the background panel](arm9_main.md#show-def-before-atk-in-card-selection),
+run `python tools/check_card_info.py build/eur/mod --stat-order def-first`.
+Use `atk-first` on the original. Add `--melonds path/to/melonDS.exe`
+to compare the two monsters and the spell in the selection screen
+without completing the trade.
+
 For the [two stat icons](arm9_main.md#move-the-atk-and-def-icons-in-a-duel),
 use `python tools/check_card_info.py build/eur/mod --stat-icon-y 136`
 for just the sprite and heading checks. Add `--stat-icon-y 136` to

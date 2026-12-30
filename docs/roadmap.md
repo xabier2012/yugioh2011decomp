@@ -271,6 +271,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    follows 74 Duel2D paths through the PAC lookup, LZ decoder and CPU
    transfers. [Move both stat icons](arm9_main.md#move-the-atk-and-def-icons-in-a-duel)
    and check their pixels alongside the unchanged numbers in melonDS.
+   [Reverse ATK and DEF](arm9_main.md#show-def-before-atk-in-card-selection)
+   on the upper screen while keeping the trade list intact.
    The [statistics check](arm9_main.md#card-panel-statistics)
    follows all three calls from the card update and checks the background
    tiles and [text pixels](formats/fw_font.md#itcm-glyph-drawing) for all 4,305 cards.

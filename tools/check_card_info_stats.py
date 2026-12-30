@@ -61,11 +61,12 @@ class TextRun(NamedTuple):
 
 
 class Stats(PanelIcons):
-    def __init__(self, root, files):
+    def __init__(self, root, files, *, def_first=False):
         super().__init__(root, files, folders=("duel2d", "trunk"), hooks=(
             "TextPage_DrawOutlined", "File_ReadPart", "CardInfo_DrawName", "CardInfo_DrawStats",
         ))
         data = dict(pac.parse_pac(files["Data_arc_pac/bin2.pac"]))
+        self.def_first = def_first
         self.ids = data["card_intid.bin"]
         self.cids = card_prop.cids_by_index(self.ids)
         self.props = data["card_prop.bin"]
@@ -182,7 +183,8 @@ class Stats(PanelIcons):
             rect(2, 22, 0xFD, 10)
             key = 0xFFFFFFFF
             if monster:
-                for prefix, shift, x in ((b"ATK/", 14, 1), (b"DEF/", 23, 71)):
+                atk_x, def_x = (71, 1) if self.def_first else (1, 71)
+                for prefix, shift, x in ((b"ATK/", 14, atk_x), (b"DEF/", 23, def_x)):
                     value = (prop >> shift) & 511
                     text = prefix + (b"   ?" if value == 511 else b"%4d" % (10 * value))
                     self.expected.append(TextRun(text, 0x1820, x, 2, 12, 17, 2, (8, 0), 1))
@@ -239,6 +241,21 @@ class Stats(PanelIcons):
             expect(f"level tiles {cid:#x}", self.cpu.mem_read(self.bg + 0x26A0, 512), tiles[0x26A0:] + star)
 
 
+def check_stat_calls(m):
+    for mode, sprites in product(range(3), range(2)):
+        record = 0 if mode == 1 and not sprites else 158
+        m.case(record, sprites=sprites, single=sprites, mode=mode)
+
+
+def check_stat_order(root, files, def_first):
+    """Cover both renderers, including the three cards seen in Helio's selection."""
+    m = Stats(root, files, def_first=def_first)
+    check_stat_calls(m)
+    # Blank, spell, two monsters and each combination of unknown values.
+    for record in (0, 3421, 3345, 3344, 172, 1752, 1769):
+        m.case(record, single=1)
+
+
 def check_panel_stats(root, files, all_cards):
     m = Stats(root, files)
     for enabled, present, timer in product((0, 1), (0, 1), (0, 110, 111, 112)):
@@ -265,9 +282,7 @@ def check_panel_stats(root, files, all_cards):
             pos = end.find(key[:2])
             expect("marker", m.call("CardInfo_FindDescriptionMarker", ptr + 64, ptr), ptr + pos if pos >= 0 else 0)
 
-    for mode, sprites in product(range(3), range(2)):
-        record = 0 if mode == 1 and not sprites else 158
-        m.case(record, sprites=sprites, single=sprites, mode=mode)
+    check_stat_calls(m)
     for zone, record in product((4, 5), (0, 1, 158, 619)):
         m.case(record, sprites=1, zone=zone)
     for mask in (0, (1 << 64) - 1, *(1 << bit for bit in range(64))):

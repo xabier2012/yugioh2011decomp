@@ -2362,7 +2362,8 @@ records it compares the rendered tiles against the [FW glyphs](formats/fw_font.m
 including outlines and the blank space after each page. The synthetic
 masks and caller probes compare text arguments at the renderer entry.
 The caller probes skip name drawing and stop when the statistics
-routine returns. Composition in a duel remains open.
+routine returns. The [trade menu](#show-def-before-atk-in-card-selection)
+shows the background panel. The source of the duel numbers remains open.
 
 ```sh
 python tools/check_card_info.py build/eur build/eur/shift-ov003 --all-cards
@@ -2379,6 +2380,44 @@ position, genre cap, level threshold, timer period, marker branch,
 first genre bit, unknown ATK string and DEF field width. Returning
 early from either the foreground or the outline routine in ITCM
 also caused a pixel mismatch.
+
+#### Show DEF before ATK in card selection
+
+Set `CARD_INFO_DEF_FIRST` to 1 in
+[card_info_stats.c](../src/main/card_info_stats.c). This changes the
+shared background panel wherever it draws monster statistics. The
+two labels move with their values, including a question mark for an
+unknown stat. The original order uses 0. Only the X arguments at
+0x02022008 and 0x0202201A change in the default ARM9 layout.
+
+```sh
+ninja sha1 mod
+python tools/check_card_info.py build/eur/mod --stat-order atk-first
+# Set CARD_INFO_DEF_FIRST to 1.
+ninja mod
+python tools/check_card_info.py build/eur/mod --stat-order def-first
+# Restore 0.
+ninja sha1 mod
+```
+
+Append `--melonds /path/to/melonDS.exe` to either check on Windows to
+inspect the same build in Helio's trade menu. The driver uses a temporary
+English save and stops before offering a card. The first selection is
+Hydro Pressure Cannon, whose Equip label stays in place. Press Down once
+for Locomotion R-Genex and again for Naturia Barkion.
+
+| Card | Original panel | Edited panel |
+| --- | --- | --- |
+| Locomotion R-Genex | ATK/2500 DEF/2000 | DEF/2000 ATK/2500 |
+| Naturia Barkion | ATK/2500 DEF/1800 | DEF/1800 ATK/2500 |
+
+The name, attribute and both rows of numbers on the lower screen stay
+the same. The [ARM check](../tools/check_card_info_stats.py) uses the
+three selections, a blank panel and all three combinations with one
+or both values unknown. It also checks all three update paths in both
+rendering modes. The [duel icons](#move-the-atk-and-def-icons-in-a-duel)
+have their own positions. Change [card properties](formats/cards.md#change-a-battle-result-with-one-atk-edit)
+to affect battle results.
 
 ### Names
 

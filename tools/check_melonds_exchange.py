@@ -89,11 +89,39 @@ def resumed_radar(screen):
     return None
 
 
-def play(root, trade, resume):
+# Title, attribute and the two 66-pixel fields in the upper panel.
+# Stop above the dithered bottom edge, which differs between columns.
+# The list below uses a separate renderer and keeps its original order.
+TRADE_PANELS = (
+    ("Hydro Pressure Cannon", 0x9BA54051, 0x2C0FF0EA, 0x6BF4EA6E, 0xF96F0DEC),
+    ("Locomotion R-Genex", 0x91B8DCB3, 0x45470807, 0xE89A636F, 0x3B85AC56),
+    ("Naturia Barkion", 0x172CF2CE, 0x2E436C52, 0xE89A636F, 0xFFBEABFA),
+)
+
+
+def trade_panels(def_first):
+    checks = {}
+    for i, (name, title, attribute, left, right) in enumerate(TRADE_PANELS):
+        if i and def_first:
+            left, right = right, left
+        checks[name] = (
+            ((0, 0, 256, 20), title), ((0, 176, 112, 192), attribute),
+            ((116, 176, 182, 188), left), ((186, 176, 252, 188), right),
+            ((145, 280, 232, 295), 0xCE92119F), ((145, 312, 232, 327), 0x85FA3376),
+        )
+    return checks
+
+
+def play(root, trade, resume, *, panels=None):
     # On a second boot the unlocks are already saved. Continue goes to the menu.
     steps = TRADE_STEPS if trade else STEPS
     if resume:
         steps = (STEPS[0], *STEPS[4:])
+    if panels:
+        # Stop on the last card without offering it or writing a field save.
+        _, box, crc, _ = TRADE_STEPS[10]
+        rows = [(name, box, crc, "Down" if i + 1 < len(panels) else None) for i, name in enumerate(panels)]
+        steps = (*TRADE_STEPS[:10], *rows)
     step = 0
     last = 0
     marker = None
@@ -141,6 +169,8 @@ def play(root, trade, resume):
             return
         if box == YES and not matches((43, 198, 193, 210), 0xCDD14662):
             return
+        if panels and label in panels and not all(matches(*check) for check in panels[label]):
+            return
         if box == CHOICES:
             row = ("Talk", "Duel", "Trade").index(label)
             if screen.getpixel((60, 250 + 32 * row)) != (0, 113, 154):
@@ -170,8 +200,8 @@ def play(root, trade, resume):
 
 
 @contextmanager
-def field_save(emulator, link, backup, *, trade, resume=False):
-    """Sign a fixture or reuse the emulator's bytes unchanged, then load the new field save."""
+def field_session(emulator, link, backup, *, trade, resume=False):
+    """Sign a fixture or reuse the emulator's bytes unchanged on an isolated desktop."""
     with ExitStack() as hooks:
         cart = StorySave(Replay(link), hooks)
         cart.store(cart.addr["gSaveLockId"], LOCK)
@@ -193,8 +223,31 @@ def field_save(emulator, link, backup, *, trade, resume=False):
             )
             path = root / "test.sav"
             path.write_bytes(cart.backup)
-            play(root, trade, resume)
-            output = path.read_bytes()
+            yield cart, root, path
+
+
+def check_trade_stats(emulator, link, rom, files, def_first):
+    """Open the selection screen with the original English trade fixture."""
+    import fw_font
+    import lcfont
+    import pac
+    from check_exchange_entry import enter
+    from check_shift import overlays
+
+    cards = dict(pac.parse_pac(files["Data_arc_pac/bin2.pac"]))
+    fonts = tuple(dict(pac.parse_pac(files[path])) for path in (fw_font.ARCHIVE, lcfont.ARCHIVE))
+    _, (backup, _) = enter(link, overlays(rom), files, cards, fonts, make_save=True)
+    with field_session(emulator, link, backup, trade=True) as (_, root, _):
+        play(root, True, False, panels=trade_panels(def_first))
+    print(f"{link} melonDS OK: Equip, 2500/2000 and 2500/1800, DEF first={def_first}, list unchanged")
+
+
+@contextmanager
+def field_save(emulator, link, backup, *, trade, resume=False):
+    """Run through a field save and load the new directory from the cartridge."""
+    with field_session(emulator, link, backup, trade=trade, resume=resume) as (cart, root, path):
+        play(root, trade, resume)
+        output = path.read_bytes()
         expect("save length", len(output), len(cart.backup))
         expect("cartridge changed", output != cart.backup, True)
         # First boot publishes a menu profile and a field save. On the next

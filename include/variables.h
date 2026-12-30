@@ -365,10 +365,12 @@ typedef struct {
     /* 0x06 */ union {
         u16 coinBits;
         u16 attributeMask;
+        u16 handIndex;
     };
     /* 0x08 */ union {
         u16 coinMatchCount;
         u16 attribute;
+        u16 hasHandChoice;
     };
 } DuelSelectionResult;
 

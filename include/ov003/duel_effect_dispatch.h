@@ -6,7 +6,10 @@
 typedef struct {
     /* 0x00 */ u8 unk_00[0x70];
     /* 0x70 */ s32 stage;
-    /* 0x74 */ s32 keptSlot;
+    /* 0x74 */ union {
+        s32 keptSlot;
+        s32 handBeforeDraw;
+    };
 } DuelEffectDispatch;
 
 extern DuelEffectDispatch gDuelEffectDispatch;

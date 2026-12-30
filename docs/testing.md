@@ -902,6 +902,17 @@ before launching melonDS. The original description, a stale index or
 any unrelated ROM edit fails the comparison. This mode also checks
 the title, description, hand, deck and Graveyard through the discard.
 
+To [change only the discard](shift.md#keep-two-of-graceful-charitys-three-draws), use
+`--charity-keep 2` with `tools/check_draw_counts.py` and add it to
+`--charity-draw 3` in the shop check. Use a mod link with the player
+going first. The ARM test enters stage 0x7F directly with a synthetic
+hand for 192 requests across six effects. It varies the hand size gain,
+marks, side and Mystical Refpanel. It also checks both selection modes
+with zero, one and a count that truncates to two. At stage 0x7E it tests
+a cancelled and a confirmed selection with the opening hand and follows
+the exact third card to the bottom of the deck. That last branch belongs
+to Helping Robo For Combat and Good Goblin Housekeeping.
+
 For [Archfiend's Oath](shift.md#choose-a-name-for-archfiends-oath),
 run `python tools/check_oath.py build/eur/mod` with the original settings.
 The test supplies a field card, two remaining cards and a seed after

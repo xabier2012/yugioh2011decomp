@@ -31,6 +31,23 @@ def test_charity_packed_rom(tmp_path, monkeypatch):
     assert check.call_args.kwargs["charity_text"]
 
 
+def test_charity_keep_two(tmp_path, monkeypatch):
+    check = Mock()
+    monkeypatch.setattr(shop, "start", Mock(return_value=b"save"))
+    monkeypatch.setattr(shop, "check", check)
+    args = ["check", "emu", str(tmp_path), "--charity-keep", "2"]
+    for extra in ([], ["--charity-draw", "2"], ["--charity-draw", "3", "--charity-rom", "other"]):
+        monkeypatch.setattr("sys.argv", args + extra)
+        with pytest.raises(SystemExit):
+            shop.main()
+    check.assert_not_called()
+    monkeypatch.setattr("sys.argv", args + ["--charity-draw", "3"])
+    shop.main()
+    assert check.call_args.kwargs["charity_keep"] == 2
+    assert check.call_args.kwargs["charity_draw"] == 3
+    assert not check.call_args.kwargs["charity_text"]
+
+
 def test_charity_text_and_discard_result():
     fields = {
         (0, 0, 256, 22): 0x8B7FA82E,
@@ -44,6 +61,10 @@ def test_charity_text_and_discard_result():
     }
     shop.check_charity_text(fields.get)
     shop.check_charity_result(fields.get)
+    seven = fields | {(46, 364, 210, 382): 0x7D9BAC7A, (219, 338, 238, 356): 0xBB651E7A}
+    shop.check_charity_result(seven.get, 3)
+    with pytest.raises(SystemExit, match="hand after discard"):
+        shop.check_charity_result(fields.get, 3)
     for rect in fields:
         fn = shop.check_charity_text if rect[1] < 192 else shop.check_charity_result
         with pytest.raises(SystemExit):
@@ -60,6 +81,10 @@ def test_charity_discard(draw):
         (126, 301, 155, 317): 0x9055E75D if draw == 3 else 0x21CC8CF4,
     }
     shop.check_charity_draw(fields.get, draw)
+    if draw == 3:
+        shop.check_charity_draw((fields | {(126, 301, 155, 317): 0x21CC8CF4}).get, 3, 2)
+        with pytest.raises(SystemExit, match="discard count"):
+            shop.check_charity_draw(fields.get, 3, 2)
     for rect, label in (((219, 338, 238, 356), "cards left"), ((126, 301, 155, 317), "discard count")):
         with pytest.raises(SystemExit, match=label):
             shop.check_charity_draw((fields | {rect: 0}).get, draw)
@@ -108,7 +133,7 @@ def test_hand_arrow_deck(tmp_path, monkeypatch, repeat, minimum):
     shop.main()
     save.assert_called_once_with(tmp_path, struct.pack("<3I40H100x", 40, 0, 0, *([0x12CC] * 40)))
     assert check.call_args.kwargs == {"marker_column": 2, "hand_repeat": repeat, "marker_min": minimum,
-                                      "charity_draw": None, "charity_text": False}
+                                      "charity_draw": None, "charity_text": False, "charity_keep": 1}
     assert check.call_args.args[2:4] == (tmp_path / "yugioh2011_eur.nds", b"save")
     monkeypatch.setattr("sys.argv", ["check", "emu", str(tmp_path), "--marker-column", "2", "--salida"])
     with pytest.raises(SystemExit):

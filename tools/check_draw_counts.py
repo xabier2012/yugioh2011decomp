@@ -8,7 +8,7 @@ import card_prop
 import pac
 from check_display_cells import expect
 from check_duel_opening import MODE, Opening, read_opening
-from check_last_turn import STRIDE
+from check_last_turn import STRIDE, instance
 from check_replay_turns import WINDOW
 
 CHARITY = 0x12CC
@@ -92,7 +92,85 @@ def check_activation(m, cid, draw):
                 m.cpu.mem_write(slot, bytes(20))
 
 
-def check_resolution(m, decks, cid, draw, side):
+def check_draw_callbacks(m):
+    # The last two effects use a different event table from the spell activation fixture.
+    target = m.addr["Duel_ResolveDrawDiscard"] | 1
+    for table, count, cids in (("data_ov003_0227e64c", 1307, [0x0DAE, CHARITY, 0x1888, 0x19B7]),
+                               ("data_ov003_022860d4", 1334, [0x15DC, 0x187D])):
+        rows = m.cpu.mem_read(m.addr[table], count * 24)
+        expect("draw callbacks in " + table, [cid for cid, fn in struct.iter_unpack("<II16x", rows) if fn == target], cids)
+
+
+def check_discard_modes(m):
+    selection = m.addr["gDuelFieldSelection"] + 0x6C
+    for flags in range(8):
+        for count in (0, 1, 0x10002):
+            for mode in (1, 2):
+                m.cpu.mem_write(selection, bytes(20))
+                if mode == 1:
+                    m.call("DuelSelection_StartDiscard", 1, count, flags & 1, flags & 2)
+                    bits = flags & 3
+                else:
+                    m.call("DuelSelection_StartDiscardMode2", 1, count, flags & 1, flags & 4, flags & 2)
+                    bits = 0x20 | (flags & 3) | ((flags & 4) << 1)
+                request = (1, 1, mode, 0, (count & 0xFFFF) | bits << 16)
+                if mode == 1 and count == 0:
+                    request = (0, 0, 0, 0, 0)
+                expect(f"discard mode {mode} flags {flags} count {count}",
+                       struct.unpack("<5I", m.cpu.mem_read(selection, 20)), request)
+
+
+def discard_request(cid, side, reflected, delta, marked, charity_keep):
+    empty = (0, 0, 0, 0, 0)
+    if cid in (0x1888, 0x15DC):
+        # These two effects ask the source side for a card unless all eight are marked.
+        if marked == 8:
+            return 0, empty
+        return 0x7E, (1, side, 7, 0, cid)
+    keep = charity_keep if cid == CHARITY else 1
+    count = delta - keep - max(0, marked - 1)
+    if count <= 0:
+        return 0, empty
+    mode, flags = (2, 0x20) if cid == 0x0DAE else (1, 0)
+    flags |= 2 if reflected else 0
+    return 0, (1, side ^ reflected, mode, 0, count | flags << 16)
+
+
+def check_discard_requests(m, charity_keep=1):
+    """Resume stage 0x7F directly with a synthetic hand, including cards marked by Parasite Paracide."""
+    dispatch = m.addr["gDuelEffectDispatch"]
+    selection = m.addr["gDuelFieldSelection"] + 0x6C
+    pool = m.addr["data_ov003_0229d33c"]
+    m.store(m.addr["data_ov003_0229a9fc"] + 0x50, WINDOW)
+    m.store(dispatch + 0x70, 0x7F)
+    # Pairs share the same serial number but differ in bit 14.
+    hand = [GREED | ((i // 2 + 1) << 23) | ((i & 1) << 14) for i in range(8)]
+    for i, card in enumerate(hand, 1):
+        m.cpu.mem_write(pool + 10 * i, struct.pack("<5H", 0x12A1, 0, instance(card), 0, i - 1))
+
+    for side in (0, 1):
+        for reflected in (False, True):
+            player = side ^ reflected
+            base = m.players + player * STRIDE
+            m.store(m.players + (1 - player) * STRIDE + 12, 0)
+            m.store(base + 12, len(hand))
+            m.cpu.mem_write(base + 0x124, struct.pack("<8I", *hand))
+            for cid in (CHARITY, 0x19B7, 0x187D, 0x0DAE, 0x1888, 0x15DC):
+                source(m, cid, side)
+                if reflected:
+                    m.cpu.mem_write(WINDOW + 0x0F, b"\x01")
+                    m.store(WINDOW + 0x24, 0x12DA)  # Mystical Refpanel
+                for delta, marked in ((0, 0), (1, 0), (2, 0), (3, 0), (3, 1), (3, 2), (3, 3), (3, 8)):
+                    m.store(dispatch + 0x74, len(hand) - delta)
+                    m.cpu.mem_write(base + 0x3E + 11 * 20, struct.pack("<H", marked))
+                    m.cpu.mem_write(selection, bytes(20))
+                    label = f"{cid:#x} side {side} reflected {reflected} gain {delta} marked {marked}"
+                    stage, request = discard_request(cid, side, reflected, delta, marked, charity_keep)
+                    expect(label, m.call("Duel_ResolveDrawDiscard", WINDOW, 0), stage)
+                    expect(label, struct.unpack("<5I", m.cpu.mem_read(selection, 20)), request)
+
+
+def check_resolution(m, decks, cid, draw, side, charity_keep):
     # Finish the opening deal, then enter the spell directly with five cards.
     m.start_deal(decks, side, side, 74, False, MODE)
     for _ in range(25):
@@ -102,7 +180,7 @@ def check_resolution(m, decks, cid, draw, side):
     top = bytes(m.cpu.mem_read(base + 0x304, draw * 4))
     source(m, cid, side)
     row = m.call("func_ov003_0224a118", WINDOW)
-    resolver = "func_ov003_0220ca45_unk" if cid == CHARITY else "func_ov003_022065b9_unk"
+    resolver = "Duel_ResolveDrawDiscard" if cid == CHARITY else "func_ov003_022065b9_unk"
     expect("effect CID", m.word(row), cid)
     expect("resolver", m.word(row + 4), m.addr[resolver] | 1)
     expect("activation", m.word(row + 12), m.addr[CHECK] | 1)
@@ -120,25 +198,57 @@ def check_resolution(m, decks, cid, draw, side):
         expect("saved hand size", m.word(dispatch + 0x74), 5)
         m.store(dispatch + 0x70, 0x7F)
         expect("finish Charity", m.call(resolver, WINDOW, 0), 0)
-        expect("discard side", m.word(selection + 0x70), side)
-    expect("discards", m.word(selection + 0x7C) & 0xFFFF, draw - 1 if cid == CHARITY else 0)
+        if draw > charity_keep:
+            expect("discard side", m.word(selection + 0x70), side)
+    expect("discards", m.word(selection + 0x7C) & 0xFFFF, draw - charity_keep if cid == CHARITY else 0)
+
+
+def check_deck_return(m, decks, side):
+    """Resume the separate hand choice with no choice, then return the third instance to the bottom."""
+    m.start_deal(decks, side, side, 74, False, MODE)
+    for _ in range(25):
+        m.run_arm(m.frame + 0xE8, m.frame + 0x114, limit=2000000)
+    base = m.players + side * STRIDE
+    hand = bytes(m.cpu.mem_read(base + 0x124, 20))
+    deck = bytes(m.cpu.mem_read(base + 0x304, 35 * 4))
+    source(m, (0x15DC, 0x1888)[side], side)
+    m.store(m.addr["data_ov003_0229a9fc"] + 0x50, WINDOW)
+    m.store(m.addr["gDuelEffectDispatch"] + 0x70, 0x7E)
+    for chosen in (0, 1):
+        m.cpu.mem_write(m.addr["gDuelSelectionResult"] + 6, struct.pack("<HH", 2, chosen))
+        expect("finish hand choice", m.call("Duel_ResolveDrawDiscard", WINDOW, 0), 0)
+        expect("queue only a confirmed choice", m.word(m.queue + 8), chosen)
+    for _ in range(3):
+        m.run_arm(m.frame + 0xE8, m.frame + 0x114, limit=2000000)
+    expect("four left in hand", m.word(base + 12), 4)
+    expect("remaining instances", m.cpu.mem_read(base + 0x124, 16), hand[:8] + hand[12:])
+    expect("one more card in deck", m.word(base + 16), 36)
+    expect("same deck with chosen instance last", m.cpu.mem_read(base + 0x304, 36 * 4), deck + hand[8:12])
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--charity-draw", type=int, choices=(2, 3), default=3)
+    parser.add_argument("--charity-keep", type=int, choices=(1, 2), default=1)
     args = parser.parse_args()
     _, cards, decks = read_opening(args.links[0] / "yugioh2011_eur.nds")
     for root in args.links:
         m = Opening(root, cards)
         check_counts(m, args.charity_draw)
+        check_draw_callbacks(m)
         check_negative(m)
+        selection = Opening(root, cards)
+        check_discard_modes(selection)
+        check_discard_requests(selection, args.charity_keep)
+        for side in (0, 1):
+            check_deck_return(Opening(root, cards), decks, side)
         for cid, draw in ((CHARITY, args.charity_draw), (GREED, 2)):
             check_activation(m, cid, draw)
             for side in (0, 1):
-                check_resolution(Opening(root, cards), decks, cid, draw, side)
-        print(f"{root} draw counts OK: 189 rows, both sides, Protector, Charity draws {args.charity_draw}, Greed draws 2")
+                check_resolution(Opening(root, cards), decks, cid, draw, side, args.charity_keep)
+        print(f"{root} draw counts OK: 189 rows, both sides, Protector, six discard effects, "
+              f"Charity draws {args.charity_draw} and keeps {args.charity_keep}, Greed draws 2")
 
 
 if __name__ == "__main__":

@@ -5786,6 +5786,49 @@ discard request separately and other cards in hand can affect it. The
 printed effect still describes the original rule. To update the card
 panel and follow the discard, use the combined example below.
 
+#### Keep two of Graceful Charity's three draws
+
+Change `GRACEFUL_CHARITY_KEEP` from 1 to 2 in
+[duel_draw_discard.c](../src/ov003/duel_draw_discard.c). Leave the draw
+count at 3. The activation check still requires at least three cards in
+the deck. In the example duel the player draws all three and discards
+only one. This edit changes the rule alone. The English description
+still gives the original discard count.
+
+```sh
+ninja sha1 shift-ov003
+python tools/check_draw_counts.py build/eur build/eur/shift-ov003
+# Set GRACEFUL_CHARITY_KEEP to 2 and temporarily set
+# gDuelSetup.firstTurn = 0; in src/main/story_duel.c.
+ninja mod
+python tools/check_draw_counts.py build/eur/mod --charity-keep 2
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --charity-draw 3 --charity-keep 2
+# Restore 1 and gDuelSetup.firstTurn = Bytes_ReadLE16(record + 0x12);
+ninja sha1 mod
+```
+
+With the same isolated deck of 40 copies, look for eight cards and
+both arrows when the game requests one discard. After selecting the
+middle card, seven remain in hand, 32 in the deck and two in the
+Graveyard. The arrows disappear.
+
+The resolver saves the hand size at stage 0x80. At 0x7F it measures
+the actual gain, which can differ from the requested draw. Graceful
+Charity subtracts the configured amount from that gain. Treasure Map
+and Spiral Spear Strike still subtract one. Each Parasite Paracide
+mark beyond the first reduces the request by one more. A nonpositive
+result skips the request. Mystical Refpanel can switch the recipient.
+Speed Spell - Angel Baton uses selection mode 2. Helping Robo For
+Combat and Good Goblin Housekeeping use a separate choice and return
+the chosen card to the bottom of the deck at stage 0x7E.
+
+**Layout.** The modified function grows from 368 to 380 bytes. On this
+mod link it moves to 0x0226C210, leaving the surrounding code in place.
+The draw table moves from 0x022704A4 to 0x02270620. Growing the function
+in place left unresolved calls across its boundary and the test duel
+did not reach the opening draw. Keep the [mod layout rule](../tools/link_layout.py)
+until those calls have been recovered.
+
 #### Match the description to the draw count
 
 Start with the unmodified sources and [extracted PAC members](formats/pac.md#build-a-rom-from-the-extracted-members).

@@ -44,7 +44,9 @@ The [draw table and activation check](shift.md#change-how-many-cards-graceful-ch
 link from C. Graceful Charity uses the same count for the deck limit and
 the actual draw. The [combined edit](shift.md#match-the-description-to-the-draw-count) checks
 the English text and the return to the field after a discard. The
-discard logic still uses the original object.
+[shared resolver and two discard requests](shift.md#keep-two-of-graceful-charitys-three-draws)
+also link from C. Graceful Charity can keep an extra card without
+changing the other five effects.
 [Archfiend's Oath](shift.md#choose-a-name-for-archfiends-oath) has
 separate controls for the deck threshold and the name declared.
 The [resolver](shift.md#change-how-archfiends-oath-resolves) and

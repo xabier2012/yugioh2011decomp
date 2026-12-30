@@ -2936,6 +2936,45 @@ python tools/dsd_fix.py fold-symbol ov031 data_ov031_021c9a46 data_ov031_021c9a4
 The unit owns 0x021C9A40–0x021C9A68. Three references retain their
 addends. Check the next symbol at 0x021C9A68 and run `ninja sha1`.
 
+### Draw and discard resolution
+
+Run `python tools/dsd_fix.py merge-function ov003 0x0220ca44 0x0220cbb4`
+to replace the unknown Thumb entry. The previous callback returns at
+0x0220CA2A before its literals. This one returns at 0x0220CB88 and has
+ten literals after alignment. Add the missing Thumb function
+`func_ov003_02259994` of size 0x34 before 0x022599C8. Use the following
+map with `python tools/rename_symbol.py --map`. Preview both tools with
+`-n` first.
+
+```text
+func_ov003_0220ca44 Duel_ResolveDrawDiscard
+func_ov003_021d2d40 Duel_GetLinkedEffectCid
+func_ov003_021d12f4 Duel_QueueEffectDraw
+func_ov003_021c6988 Duel_QueueHandToDeck
+func_ov003_022598a0 DuelSelection_StartDiscard
+func_ov003_02259994 DuelSelection_StartDiscardMode2
+```
+
+As in the [draw activation scan](#draw-activation-and-count-table),
+decode Thumb calls in overlay 3. Of 26 calls to 0x022598A0, 23 need
+records. Add all 11 to 0x02259994. These include the calls at
+0x0220CB6C and 0x0220CB3E. Restore four more inside the resolver.
+
+| Call | Target |
+| --- | --- |
+| 0x0220CA4C | 0x02206304 |
+| 0x0220CA54 | 0x021D2D40 |
+| 0x0220CA8C | 0x021D12F4 |
+| 0x0220CB80 | 0x021C6988 |
+
+The literal at 0x0220CB98 is `gDuelState + 0xC`, the first hand count.
+Use that base and addend for the C relocation. Keep the six loads of
+0x0220CA45 in the effect tables. No direct Thumb calls or branches enter
+this unit from outside. `tools/check_shift.py` checks the two helpers'
+callers and the resolver's outgoing calls. On mod links only, move the
+[resized resolver](shift.md#keep-two-of-graceful-charitys-three-draws) to the end of the code so
+other calls across its original position keep their displacements.
+
 ### Draw activation and count table
 
 Replace the zero-size Thumb entry at 0x021F069C with

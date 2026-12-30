@@ -182,6 +182,10 @@ src/ov003/duel_choice_effect.c:
     complete
     .text       start:0x022087b4 end:0x02208848
 
+src/ov003/duel_draw_discard.c:
+    complete
+    .text       start:0x0220ca44 end:0x0220cbb4
+
 src/ov003/duel_traps.c:
     complete
     .text       start:0x02214dc0 end:0x0221500c
@@ -250,6 +254,14 @@ src/ov003/duel_target_list.c:
 src/ov003/duel_target_reaction.c:
     complete
     .text       start:0x022460c0 end:0x02246128
+
+src/ov003/duel_discard_request.c:
+    complete
+    .text       start:0x022598a0 end:0x022598cc
+
+src/ov003/duel_discard_request_2.c:
+    complete
+    .text       start:0x02259994 end:0x022599c8
 
 src/ov003/duel_attribute_request.c:
     complete

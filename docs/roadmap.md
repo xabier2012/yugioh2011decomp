@@ -1073,7 +1073,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     also link from C. With [type 3](formats/race.md#change-the-two-type-3-impact-zones),
     all eleven object contact handlers now link from C. The collision
     helpers and dispatcher remain in the original object code.
-    Trace the Rapid Chip flags.
+    The [Rapid Chip countdown](formats/race.md#change-the-rapid-chip-start-window)
+    and its four deadlines link from C. Trace the timer through
+    the end of the boost and the transition to normal acceleration.
     [Road effects](formats/race.md#boost-the-opening-road)
     now link from C. Trace the route choices on courses 3 and 4.
     Trace the slowdown after Over Boost, course multipliers and other steering penalties.

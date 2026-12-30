@@ -108,7 +108,8 @@ typedef struct {
     /* 0x53C */ s32 maxLife;
     /* 0x540 */ s32 life;
     /* 0x544 */ s32 laps;
-    /* 0x548 */ u8 unk_548[8];
+    /* 0x548 */ u8 unk_548[4];
+    /* 0x54C */ s32 startBoost;
     /* 0x550 */ s32 unk_550;
     /* 0x554 */ s32 unk_554;
     /* 0x558 */ s32 unk_558;
@@ -116,6 +117,8 @@ typedef struct {
     /* 0x560 */ u32 unk_560 : 2;
     /* 0x560 */ u32 turboJet : 3;
     /* 0x560 */ u32 speedFactorIndex : 3;
+    /* 0x560 */ u32 unk_560_8 : 6;
+    /* 0x560 */ u32 rapidChip : 2;
     /* 0x564 */ u8 unk_564[4];
     /* 0x568 */ s32 phase3Updates;
     /* 0x56C */ RaceDriverFlags flags;
@@ -156,7 +159,9 @@ typedef struct {
 
 typedef struct {
     /* 0x0000 */ RaceSettings *settings;
-    /* 0x0004 */ u8 unk_0004[0x4C - 4];
+    /* 0x0004 */ u8 unk_0004[0x14 - 4];
+    /* 0x0014 */ s32 startUpdates;
+    /* 0x0018 */ u8 unk_0018[0x4C - 0x18];
     /* 0x004C */ s32 driverCount;
     /* 0x0050 */ u8 unk_0050[8];
     /* 0x0058 */ s32 result;
@@ -187,6 +192,7 @@ extern const s32 gRaceContactRepeatCosts[6];
 extern const u32 gRaceContactIntervals[6];
 extern RaceSpeedFactors gRaceSpeedFactors[5];
 extern RaceState gRaceState;
+extern s32 gRaceStartBoostLast[4];
 extern s32 gRaceBoostDurations[4];
 extern s32 gRaceDriverCues[4];
 extern s32 gRaceSpatialCues[7];
@@ -197,6 +203,7 @@ void Race_UpdateOpponentKeys(RaceContext *context, s32 index);
 void Race_ReadOpponentKeys(RaceContext *context, s32 index);
 void Race_ReadPlayerKeys(RaceContext *context, s32 index);
 void Race_InitDrivers(void);
+void Race_UpdateStartBoost(void *arg);
 void Race_InitOpponents(void);
 void Race_UpdateLifeGauge(void);
 void Race_StartDriverCues(RaceState *state);

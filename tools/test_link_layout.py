@@ -53,10 +53,15 @@ LAYOUT = """        OV003_TEXT_START = .;
         menu.o(.text)
         . = ALIGN(4);
         OV008_TEXT_END = .;
+        OV029_TEXT_START = .;
+        race_start.o(.text)
+        race.o(.text)
+        . = ALIGN(4);
+        OV029_TEXT_END = .;
 """
 
 
-ANCHORS = {"OV003": "original.o", "OV005": "ai.o", "OV008": "menu.o"}
+ANCHORS = {"OV003": "original.o", "OV005": "ai.o", "OV008": "menu.o", "OV029": "race.o"}
 
 
 @pytest.mark.parametrize("name", MOVABLE_TEXT)
@@ -68,8 +73,8 @@ def test_resized_overlay_text(name):
     for change in (-4, 24):
         linked = move_resized_text(LAYOUT, name, size + change)
         assert linked.count(selector) == 1
-        assert linked.index(f". = . + {size};") < linked.index(anchor)
-        assert linked.index(anchor) < linked.index(selector) < linked.index(f"{module}_TEXT_END")
+        body = linked.split(f"{module}_TEXT_START")[1].split(f"{module}_TEXT_END")[0]
+        assert body.index(f". = . + {size};") < body.index(anchor) < body.index(selector)
     with pytest.raises(ValueError):
         move_resized_text(LAYOUT, name, 0)
     with pytest.raises(ValueError):

@@ -172,6 +172,19 @@ def test_opening_road_lists(monkeypatch, surface, boost, slow):
         check_race.check_road_effects(word, 0, 0x1000, surface)
 
 
+@pytest.mark.parametrize("streak", [
+    [0x3BF4FCC1, 0x2F8CE348], [0xE11D369C, 0x1A378BBE], [0xB3779DBD, 0x485D209F],
+])
+def test_start_boost_clock(monkeypatch, streak):
+    # Preserve the unmodified timer and reject a frame with no recognized transition.
+    clean = [0x854AFAED, 0x7E6047CF]
+    monkeypatch.setattr(driver, "elapsed", lambda sample, *, whole: sample if whole else None)
+    assert [driver.launch_clock(s) for s in clean + streak] == clean * 2
+    driver.check_launch(list(zip(clean, (5, 5))), [(driver.launch_clock(s), 14) for s in streak])
+    with pytest.raises(SystemExit, match="missing clock transition"):
+        driver.check_launch(list(zip(clean, (5, 5))), [(driver.launch_clock(s), 14) for s in (streak[0], 0)])
+
+
 def test_compare_rider_at_clock_transitions():
     def samples(start, end):
         return [(0x854AFAED, start), (0x7E6047CF, start + 1), (0xEFBAC4E4, end), (0x6C96FF7D, end + 1)]
@@ -272,7 +285,7 @@ def test_equipment_gauge(own, width):
 @pytest.mark.parametrize("scale,cues,chip", [
     (5000, None, None), (2696, None, None), (None, "stock", None), (None, "swap", None),
     (None, "swap-impact", None), (None, "fade-crash", None), (None, "fade-alt", None), (None, "fade-both", None),
-    (None, None, "stock"), (None, None, "loaner"), (None, None, "strong"),
+    (None, None, "stock"), (None, None, "loaner"), (None, None, "strong"), (None, None, "rapid"), (None, None, "early"),
 ])
 def test_rider_link(monkeypatch, tmp_path, scale, cues, chip):
     (tmp_path / "yugioh2011_eur.nds").write_bytes(b"base")

@@ -478,10 +478,15 @@ def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, 
         return cpu.reg_read(UC_ARM_REG_R0)
 
     use_loaner = False
+    story_start = False
 
     def select_parts(uc, pc, size, data):
-        expect("loaner flag", uc.reg_read(UC_ARM_REG_R0), 0x2737)
-        uc.reg_write(UC_ARM_REG_R0, int(use_loaner))
+        key = uc.reg_read(UC_ARM_REG_R0)
+        if key == 0x2788 and chip in ("stock", "rapid", "early"):
+            uc.reg_write(UC_ARM_REG_R0, int(story_start))
+        else:
+            expect("loaner flag", key, 0x2737)
+            uc.reg_write(UC_ARM_REG_R0, int(use_loaner))
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
     entry = addr["Save_GetVariable"] & ~1
@@ -514,6 +519,64 @@ def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, 
         expect("first road", word(driver + 4), addr["data_ov029_0217deec"])
         expect("tuning copy", cpu.mem_read(driver + 0x1D0, 0x54) == cpu.mem_read(options + 0x20, 0x54), True)
         return tuple(word(driver + i) for i in (0x208, 0x20C, 0x210, 0x540))
+
+    def check_start_boost():
+        early = chip == "early"
+        course = addr["data_ov029_0217ded4"]
+
+        def update(count, keys=1, timer=0, *, story=False, flags=0):
+            nonlocal story_start
+            story_start = story
+            store(options + 8, flags)
+            store(context + 0x14, count - 1)
+            store(driver + 0x54C, timer & 0xFFFFFFFF)
+            cpu.mem_write(driver + 0x51C, struct.pack("<H", keys))
+            call("Race_UpdateStartBoost", context)
+            expect("start counter", word(context + 0x14), count - int(word(course) == 5))
+            return word(driver + 0x54C)
+
+        def launch(keys=1):
+            store(driver + 0x1C0, 0)
+            tick(keys)
+            return word(driver + 0x1C0)
+
+        expect("start deadlines", struct.unpack("<4I", cpu.mem_read(addr["gRaceStartBoostLast"], 16)),
+               (221, 223, 224, 225))
+        for part in range(16):
+            prepare(4, 0, slot6=part)
+            expect(f"Rapid Chip rank for ID {part}", word(driver + 0x560) >> 14 & 3, max(0, part - 12))
+
+        # Slot 6 ID, inclusive deadline, first A increment without and with the start boost.
+        for part, last, normal, boosted in (
+            (0, 221, 42, 672), (10, 221, 59, 936),
+            (13, 223, 33, 528), (14, 224, 29, 464), (15, 225, 25, 400),
+        ):
+            prepare(4, 0, slot6=part)
+            immediate = early and part >= 13
+            for count in (1, 218, 219, 222, last, last + 1):
+                active = (immediate or count >= 219) and count <= last
+                label = f"chip {part}, update {count}"
+                expect(label, update(count), 360 if active else -1)
+                expect(label + " speed", launch(), boosted if active else normal)
+            for story in (False, True):
+                for flags in (0, 1, 2):
+                    blocked = story and flags == 1 and not immediate
+                    expect("story gate", update(219, story=story, flags=flags), -1 if blocked else 360)
+
+        expect("no throttle", update(219, 0), 0)
+        expect("missed start stays missed", update(219, timer=-1), -1)
+        expect("A and B on first press", update(219, 3), 360)
+        for keys in (0, 1, 2, 3):
+            expect("keep only with A and no B", update(226, keys, 360), 360 if keys == 1 else -1)
+        store(course, 5)
+        expect("course 5 bypass", update(219), 0)
+        store(course, 1)
+
+        # Toru supplies the loaner over a profile with Quick Chip III.
+        prepare(4, 0, slot6=12, loaner=True)
+        expect("loaner chip", cpu.mem_read(addr["gRaceDefaults"] + 14, 1)[0], 0 if chip == "stock" else 13)
+        expect("loaner start", update(1, story=True, flags=1), 360 if early else -1)
+        expect("loaner first A", launch(), {"stock": 42, "rapid": 33, "early": 528}[chip])
 
     def check_chips():
         strong = chip == "strong"
@@ -920,7 +983,10 @@ def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, 
             expect("last boost update", (read(0x1C0), read(0x758)), (result, 0))
 
     if chip:
-        check_chips()
+        if chip in ("stock", "rapid", "early"):
+            check_start_boost()
+        if chip not in ("rapid", "early"):
+            check_chips()
         cpu.hook_del(hook)
         return
 
@@ -991,8 +1057,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     edits = parser.add_mutually_exclusive_group()
-    edits.add_argument("--chip", choices=("stock", "loaner", "strong"),
-                       help="check the original loaner or Quick Chip I with a 40 or 240 percent bonus")
+    edits.add_argument("--chip", choices=("stock", "loaner", "strong", "rapid", "early"),
+                       help="check the original loaner, Quick Chip I bonuses or Rapid Chip start timing")
     edits.add_argument("--controls", choices=("stock", "auto", "fast", "both"),
                        help="test automatic throttle and the first acceleration factor")
     edits.add_argument("--driver-cues",
@@ -1014,7 +1080,9 @@ def main():
                         pitch_scale=args.pitch_scale, driver_cues=args.driver_cues, controls=args.controls, chip=args.chip)
         check_archive(root, files[race_road.ARCHIVE], first_course=check,
                       surface="slow" if args.surface == "gentle" else args.surface)
-        if args.chip:
+        if args.chip in ("rapid", "early"):
+            print(f"{root} OK: {args.chip}, 16 slot 6 IDs, start windows, cancellation, story gate and loaner speed")
+        elif args.chip:
             print(f"{root} OK: chip mode {args.chip}, 16 slot 6 IDs, phase counter, road flags and braking")
         elif args.controls:
             print(f"{root} OK: {args.controls} throttle, braking, five factor rows and course 5 object offset")

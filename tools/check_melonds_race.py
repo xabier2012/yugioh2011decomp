@@ -226,6 +226,17 @@ def elapsed(screen, *, whole=False):
     return mask_crc(crop, lambda r, g, b: 4 * b > 3 * peak and 3 * g > 2 * peak)
 
 
+def launch_clock(screen):
+    # The white speed lines cycle through three positions over the timer.
+    # Normalize only the full masks for 00:01 and 00:02. Keep adjacent samples.
+    clock = elapsed(screen, whole=True)
+    if clock in (0x3BF4FCC1, 0xE11D369C, 0xB3779DBD):
+        return 0x854AFAED
+    if clock in (0x2F8CE348, 0x1A378BBE, 0x485D209F):
+        return 0x7E6047CF
+    return clock
+
+
 def travel_at(samples, before, after):
     """Bracket minimap travel between adjacent samples at a game clock transition."""
     for (first, low), (second, high) in pairwise(samples):
@@ -594,7 +605,7 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
                     return travel
                 return None
             if launch:
-                clock = elapsed(screen, whole=True)
+                clock = launch_clock(screen)
                 samples.append((clock, travel))
                 if jet or slow_road:
                     if clock == 0x6C96FF7D:

@@ -597,6 +597,70 @@ and a 14-pixel life bar.
 Restore the bonus to 40 and the loaner chip to 0. Run `ninja sha1 mod`
 and `python tools/check_race_steering.py build/eur/mod --chip stock`.
 
+## Change the Rapid Chip start window
+
+[Race_UpdateStartBoost](../../src/ov029/race_start.c) checks the first
+player's held keys during the countdown. To change the last update
+that accepts A, edit the corresponding entry in `gRaceStartBoostLast`.
+The original window starts at update 219. Both endpoints count.
+
+| Slot 6 | Rapid rank | Last update | First A outside the window | First A inside the window |
+| --- | ---: | ---: | ---: | ---: |
+| Empty | 0 | 221 | 42 | 672 |
+| Quick Chip I (10) | 0 | 221 | 59 | 936 |
+| Rapid Chip I (13) | 1 | 223 | 33 | 528 |
+| Rapid Chip II (14) | 2 | 224 | 29 | 464 |
+| Rapid Chip III (15) | 3 | 225 | 25 | 400 |
+
+The last two columns give the first speed increment from rest on
+course 1 with frame 4, engine 1, controller 1 and no side armor.
+IDs 10 and 13 both add eight units of load. Only ID 10 selects
+a Quick Chip acceleration row. Overlay 28 sets the Rapid rank in
+bits 14–15 of the word copied to driver +0x560.
+
+The countdown caller at 0x02169638 passes the held keys through
+driver +0x51C. The check increments context +0x14 before testing A.
+A miss sets driver +0x54C to −1 and prevents a second try. A hit
+sets it to 360. On later countdown updates releasing A or pressing
+B cancels it. A+B can pass the initial check, but holding both
+cancels it on the next update. Course 5 skips the check entirely.
+With variable 0x2788 set and bit 0 of settings +8 set, the original
+check rejects even an otherwise valid press.
+
+### Hold A from the starting line
+
+1. Set `0, // chip` to `13, // chip` in
+   [race_defaults.c](../../src/ov029/race_defaults.c).
+2. Run `ninja mod` and
+   `python tools/check_race_steering.py build/eur/mod --chip rapid`.
+   Copy the mod ROM, `arm9.o.xMAP` and the `build` subdirectory
+   to a fresh private directory such as `../rapid-reference`.
+3. Set `RACE_EARLY_RAPID_START` to 1 in
+   [race_start.c](../../src/ov029/race_start.c). This admits early
+   presses and bypasses the story restriction for all three Rapid
+   ranks. The last update, cancellation and course 5 rules still apply.
+
+```sh
+ninja mod
+python tools/check_race_steering.py build/eur/mod --chip early
+python tools/check_melonds_race.py C:/tools/melonDS.exe ../rapid-reference --acceleration-link build/eur/mod
+```
+
+The ARM test supplies the counter and flags and runs the linked
+check and speed update. The mod grows the routine from 244 to 272
+bytes. Both melonDS runs hold A from the starting line on course 1
+with isolated saves and identical NitroFS. At two seconds the rider
+had moved 5 minimap pixels with the original rule and 13 with early
+starts enabled. Both life bars measured 14 pixels.
+
+White speed lines cross the timer in three positions. The check recognizes a full digit mask for each
+position at one and two seconds. It requires adjacent samples
+across that transition.
+
+Restore the chip ID and the early start option to 0. Run
+`ninja sha1 mod` and
+`python tools/check_race_steering.py build/eur/mod --chip stock`.
+
 ## Change throttle and early acceleration
 
 The [input readers](../../src/ov029/race_input.c) and the

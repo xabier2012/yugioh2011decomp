@@ -3009,6 +3009,22 @@ the confirmation site is 0x4A. Keep 0x02159160 inside the existing
 function at 0x02158C70. The [trade test](formats/rpg_ws.md#exclude-an-extra-trade-reward)
 exercises both calls and the relocated table in the larger mod.
 
+### Overlay 29 start boost
+
+```sh
+python tools/rename_symbol.py func_ov029_0216919c Race_UpdateStartBoost
+python tools/rename_symbol.py data_ov029_021793e8 gRaceStartBoostLast
+```
+
+The player branch calls 0x0216919C at 0x02169638. There are no
+interior entries. The preceding function returns before its literal
+pool and the next begins at 0x02169290. Preserve the Thumb call to
+`Save_GetVariable` at 0x021691C4 and the three pointer loads at
+0x02169280, 0x02169284 and 0x0216928C. The last selects one of four
+signed words in 0x021793E8–0x021793F8. In the [early start mod](formats/race.md#change-the-rapid-chip-start-window)
+the resized function moves to the end of overlay 29 text. The
+original slot stays reserved to keep neighboring code in place.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

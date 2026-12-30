@@ -102,7 +102,7 @@ func_ov029_02168d34 kind:function(arm,size=0x1a0) addr:0x02168d34
 func_ov029_02168ed4 kind:function(arm,size=0x20) addr:0x02168ed4
 func_ov029_02168ef4 kind:function(arm,size=0xac) addr:0x02168ef4
 func_ov029_02168fa0 kind:function(arm,size=0x1fc) addr:0x02168fa0
-func_ov029_0216919c kind:function(arm,size=0xf4) addr:0x0216919c
+Race_UpdateStartBoost kind:function(arm,size=0xf4) addr:0x0216919c
 func_ov029_02169290 kind:function(arm,size=0x80c) addr:0x02169290
 func_ov029_02169a9c kind:function(arm,size=0x51c) addr:0x02169a9c
 func_ov029_02169fb8 kind:function(arm,size=0x1b8) addr:0x02169fb8
@@ -248,7 +248,7 @@ data_ov029_021793a8 kind:data(any) addr:0x021793a8
 gRaceDriverCues kind:data(any) addr:0x021793b8
 data_ov029_021793c8 kind:data(any) addr:0x021793c8
 data_ov029_021793d8 kind:data(any) addr:0x021793d8
-data_ov029_021793e8 kind:data(any) addr:0x021793e8
+gRaceStartBoostLast kind:data(any) addr:0x021793e8
 data_ov029_021793f8 kind:data(any) addr:0x021793f8
 data_ov029_02179414 kind:data(any) addr:0x02179414
 data_ov029_02179430 kind:data(any) addr:0x02179430

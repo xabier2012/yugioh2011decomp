@@ -712,6 +712,14 @@ For [manual boost](formats/race.md#change-manual-boost), run
 The melonDS comparison takes two ROMs with the same profile equipment
 script. The ARM check uses a supplied profile and intercepts the loaner flag.
 
+For the [Rapid Chip start window](formats/race.md#change-the-rapid-chip-start-window), run
+`python tools/check_race_steering.py build/eur/mod --chip rapid`
+with chip 13 on the loaner. Use `early` with the early start enabled
+and `stock` after restoring both files. The ARM replay supplies
+the countdown, keys, settings and save flags. It checks all 16
+rank selections, the first and last accepted updates, cancellation,
+the course 5 bypass and the first speed increment.
+
 For [Quick Chip I](formats/race.md#change-quick-chip-i), run
 `python tools/check_race_steering.py build/eur/mod --chip stock`.
 Use `loaner` for chip 10 on Toru's bike and `strong` after also

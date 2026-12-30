@@ -182,6 +182,10 @@ src/ov003/duel_draw_check.c:
     complete
     .text       start:0x021f069c end:0x021f06b8
 
+src/ov003/duel_both_hands.c:
+    complete
+    .text       start:0x021f4e24 end:0x021f4e58
+
 src/ov003/duel_last_turn.c:
     complete
     .text       start:0x021f591c end:0x021f5a1c
@@ -189,6 +193,10 @@ src/ov003/duel_last_turn.c:
 src/ov003/duel_sanctity_check.c:
     complete
     .text       start:0x021f5d84 end:0x021f5e38
+
+src/ov003/duel_designator_check.c:
+    complete
+    .text       start:0x021f7624 end:0x021f7644
 
 src/ov003/duel_destruction.c:
     complete

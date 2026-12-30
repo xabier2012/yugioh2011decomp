@@ -280,6 +280,26 @@ def test_first_spell_uses_opponent_fixture(tmp_path, monkeypatch, spell, salida,
     assert check.call_args.kwargs.get("fusion_top") == top
 
 
+def test_designator_block_requires_a_summon_without_a_spent_spell():
+    fields = {
+        (25, 215, 44, 246): 0xFEC341C5,
+        (82, 173, 172, 184): 0x625382AC,
+        (68, 362, 187, 383): 0x03BEE418,
+        (0, 0, 180, 18): 0xD18DB34F,
+        (23, 252, 44, 277): 0x18662384,
+    }
+    phase = shop.designator_step("Designator opening", fields.get, False, blocked=True)
+    assert phase == "Designator alternative"
+    assert shop.designator_step(phase, fields.get, False, blocked=True) == phase
+    fields[182, 262, 192, 272] = 0x4B5DCABA
+    assert shop.designator_step(phase, fields.get, False, blocked=True) == "Designator done"
+    fields[23, 252, 44, 277] = 0x1F5BD4F4
+    assert shop.designator_step(phase, fields.get, False, blocked=True) == phase
+    fields[0, 0, 180, 18] = 0x53F19309
+    with pytest.raises(SystemExit, match="below its hand threshold"):
+        shop.designator_step(phase, fields.get, False, blocked=True)
+
+
 @pytest.mark.parametrize(("hit", "keep"), [(False, False), (True, False), (False, True)])
 def test_designator_requires_the_right_hand_and_declaration(hit, keep):
     fields = {

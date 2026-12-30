@@ -5705,6 +5705,42 @@ to 0x023947D0. Restore both switches to zero, the two story reads
 and the original configure options. With a stock configuration run
 `python tools/configure.py eur`, then `ninja sha1 mod pac-sha1`.
 
+#### Require a larger hand for D.D. Designator
+
+Edit `DD_DESIGNATOR_MIN_OTHER_HAND` in
+[duel_designator_check.c](../src/ov003/duel_designator_check.c).
+The original minimum is one. Set it to two to require at least two
+cards in the opposing hand. Run `ninja mod` for a code-only edit.
+The upper bound of 120 is the hand array capacity.
+
+Both the activation check and stage 128 of the resolver consult the
+same condition. Imperial Iron Wall still prevents banishing. The
+[caster must have another card](../src/ov003/duel_both_hands.c)
+even when the miss penalty is disabled. A second copy counts because
+the game excludes only the activating instance. The other three users
+of the shared condition (0x1462, 0x15E8 and Mind Crush, 0x1803) keep
+their one-card minimum.
+
+For a visible boundary, start with the [Narumi miss setup](#teach-the-ai-to-play-dd-designator).
+Check the original play before setting the minimum to six. Keep
+the AI rule enabled and the original guess and penalty.
+
+```sh
+python tools/check_designator_activation.py build/eur build/eur/shift-ov003
+python tools/check_designator.py build/eur/mod build/eur/pac/yugioh2011_eur.nds
+# Set DD_DESIGNATOR_MIN_OTHER_HAND to 6.
+ninja mod pac
+python tools/check_designator_activation.py build/eur/mod --minimum 6
+python tools/check_designator.py build/eur/mod build/eur/pac/yugioh2011_eur.nds --blocked
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --designator-rom build/eur/pac/yugioh2011_eur.nds --first-spell designator-blocked
+```
+
+With this edit the condition grows from 30 to 64 bytes and moves
+from 0x021F7624 to 0x0226C210. The ARM duel checks two attempts
+against five opposing cards, then a Jurrac Velo summon with the spell
+still in hand. The screen check requires Velo on the field and an
+empty Graveyard. Restore the minimum to one and undo the Narumi setup.
+
 #### Keep the hand on a miss
 
 Set `DD_DESIGNATOR_KEEP_ON_MISS` to 1 in

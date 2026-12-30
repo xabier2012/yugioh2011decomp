@@ -54,7 +54,7 @@ changing the other five effects. The [hand-to-deck command](shift.md#return-a-ca
 also links from C. Helping Robo For Combat can return the chosen
 card on top while Good Goblin Housekeeping still puts it last.
 The [D.D. Designator example](shift.md#teach-the-ai-to-play-dd-designator) adds a main rule and changes a declaration independently.
-The [resolver](shift.md#keep-the-hand-on-a-miss) also lets either duelist skip the penalty. The activation predicate remains in its original object.
+The [resolver](shift.md#keep-the-hand-on-a-miss) also lets either duelist skip the penalty. The [activation check](shift.md#require-a-larger-hand-for-dd-designator) has a separate threshold. It also runs when the effect resolves.
 [Archfiend's Oath](shift.md#choose-a-name-for-archfiends-oath) has
 separate controls for the deck threshold and the name declared.
 The [resolver](shift.md#change-how-archfiends-oath-resolves) and

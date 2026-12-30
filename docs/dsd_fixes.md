@@ -3187,6 +3187,24 @@ Add outgoing calls at 0x021F06A0 to 0x02206304 and 0x021F06AE to
 lookup calls `CardTable_Find` at 0x02206328 with 189 four-byte rows,
 placing the table end at 0x02270798. Check with `ninja sha1 shift-ov003`.
 
+### D.D. Designator activation in overlay 3
+
+Use `tools/dsd_fix.py merge-function ov003` for each exclusive range
+below and `tools/rename_symbol.py --map` for the names. Preview each
+operation with `-n`.
+
+| Start | End | Name |
+| --- | --- | --- |
+| 0x021F4E24 | 0x021F4E58 | Duel_CheckBothHands |
+| 0x021F7624 | 0x021F7642 | Duel_CheckDesignatorActivation |
+
+The first function loads the hand count through 0x021F4E54. Express
+0x0229ACA0 as `gDuelState + 0xC`, as at 0x021F0164. The second needs
+Thumb call relocations at 0x021F762C to Duel_CanBanish (0x021BABE8)
+and at 0x021F7638 to Duel_CheckBothHands. Its single incoming pointer
+at 0x022813A0 already has a relocation. The two bytes at 0x021F7642
+are alignment padding. Reserve 32 bytes when moving the resized object.
+
 ### D.D. Designator resolution in overlay 3
 
 The word at 0x02281398 points to the Thumb resolver. After previewing

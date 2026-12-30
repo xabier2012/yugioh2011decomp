@@ -12,6 +12,7 @@ from check_oath import SELECT
 from check_oath_duel import PLAYER_HAND, SEED, spell_files
 from check_salida import check_target_calls
 from check_shift import EFFECT_TABLES
+from unicorn import UC_HOOK_CODE
 
 DESIGNATOR = 0x16D3
 LOCUSTS = 0x152B
@@ -22,7 +23,7 @@ NAMES = {
 }
 
 
-def check_link(root, path, guess, keep):
+def check_link(root, path, guess, keep, blocked):
     hit = guess in (LOCUSTS, SABER_BEETLE)
     penalty = not hit and not keep
     rom = (root / "yugioh2011_eur.nds").read_bytes()
@@ -50,6 +51,23 @@ def check_link(root, path, guess, keep):
     player, rival = m.players, m.players + STRIDE
     expect("opening hand", hand(player), sorted(PLAYER_HAND))
     expect("Narumi's hand", hand(rival), sorted((8097, 8098, DESIGNATOR, 8239, 8398, 6818)))
+    if blocked:
+        checks = []
+        gate = m.addr["Duel_CheckDesignatorActivation"]
+
+        def observe(cpu, address, size, data):
+            checks.append(m.word(player + 12))
+
+        m.cpu.hook_add(UC_HOOK_CODE, observe, begin=gate, end=gate)
+        # The summon announcement precedes removal from the hand by one update.
+        events = m.advance(177)
+        expect("checked both attempts", checks, [5, 5])
+        expect("no activation", ("callback", DESIGNATOR, 1240) in m.trace, False)
+        expect("alternative action", [args for _, args in events if args[0] in (34, 72)], [(72, 1, 8097, 1)])
+        expect("Designator still in hand", hand(rival), sorted((8098, DESIGNATOR, 8239, 8398, 6818)))
+        expect("player's hand", hand(player), sorted(PLAYER_HAND))
+        print(f"{root} Designator blocked with five opposing cards, Jurrac Velo summoned")
+        return
     events = m.advance(114)
     expect("additional rule used", ("callback", DESIGNATOR, 1240) in m.trace, True)
     expect("placement", (108, (34, 16399, DESIGNATOR, 7)) in events, True)
@@ -88,8 +106,9 @@ def main():
     mode.add_argument("--hit", dest="guess", action="store_const", const=LOCUSTS, help="expect 0x152B")
     mode.add_argument("--copies", dest="guess", action="store_const", const=SABER_BEETLE, help="expect 0x19C9")
     mode.add_argument("--keep-miss", action="store_true", help="expect DD_DESIGNATOR_KEEP_ON_MISS on a miss")
+    mode.add_argument("--blocked", action="store_true", help="expect Jurrac Velo with the six-card minimum")
     args = parser.parse_args()
-    check_link(args.link, args.rom, args.guess or 0x1F77, args.keep_miss)
+    check_link(args.link, args.rom, args.guess or 0x1F77, args.keep_miss, args.blocked)
 
 
 if __name__ == "__main__":

@@ -972,6 +972,13 @@ a control. For the [temporary spell trigger](shift.md#watch-helping-robo-return-
 use `tools/check_melonds_shop.py` with `--robo-return bottom` or
 `--robo-return top`. Keep the trigger out of the ARM checks.
 
+To check the [D.D. Designator hand threshold](shift.md#require-a-larger-hand-for-dd-designator),
+run `tools/check_designator_activation.py` on the affected links. Use
+`--minimum N` for an edit. These calls stage hand counts and source
+instances for both sides. The shop replay adds `--blocked` in ARM
+and `--first-spell designator-blocked` in melonDS for the six-card
+example. Both checks require a summon as positive evidence.
+
 For [D.D. Designator](shift.md#teach-the-ai-to-play-dd-designator), run
 `tools/check_designator.py` against the mod link and its PAC ROM.
 The default expects Narumi to lose a card. Use `--keep-miss` when

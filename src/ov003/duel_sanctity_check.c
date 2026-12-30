@@ -9,7 +9,6 @@
 // Set to zero to allow an empty field. Any other cards must still be removable.
 #define SANCTITY_REQUIRE_FIELD 1
 
-extern BOOL Duel_CanBanish(s32 side);
 extern BOOL Duel_CheckFieldBanish(s32 side, s32 slot, s32 mode);
 
 BOOL Duel_CheckSanctityActivation(const DuelEffectSource *source, const void *context)

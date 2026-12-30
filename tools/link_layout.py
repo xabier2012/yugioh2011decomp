@@ -96,6 +96,7 @@ MOVABLE_TEXT = {
     "duel_choice_queue.o": ("OV003", 0x10C),
     "duel_choice_effect.o": ("OV003", 0x94),
     "duel_sanctity_check.o": ("OV003", 0xB4),
+    "duel_designator_check.o": ("OV003", 0x20),
     "duel_draw_count.o": ("OV003", 0x2B4),
     "duel_draw_check.o": ("OV003", 0x1C),
     "duel_draw_discard.o": ("OV003", 0x170),

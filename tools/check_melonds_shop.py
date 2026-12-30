@@ -381,15 +381,23 @@ def fusion_on_field(crc, turn, dragon):
 
 
 OATH_CHECKS = ("oath-miss", "oath-hit")
-DESIGNATOR_CHECKS = ("designator-miss", "designator-hit", "designator-keep")
+DESIGNATOR_CHECKS = ("designator-miss", "designator-hit", "designator-keep", "designator-blocked")
 
 
-def designator_step(phase, crc, hit, keep=False):
+def designator_step(phase, crc, hit, keep=False, blocked=False):
     """Distinguish the two hands and the banished pile after the spell leaves the field."""
     if phase == "Designator opening":
         if (crc((25, 215, 44, 246)) == 0xFEC341C5 and crc((82, 173, 172, 184)) == 0x625382AC
                 and crc((68, 362, 187, 383)) == 0x03BEE418):
-            return "Designator declaration"
+            return "Designator alternative" if blocked else "Designator declaration"
+    elif phase == "Designator alternative":
+        title = crc((0, 0, 180, 18))
+        if title == 0x53F19309:
+            raise SystemExit("D.D. Designator was activated below its hand threshold")
+        # Narumi summons Jurrac Velo instead. Check all five possible monster zones.
+        if (title == 0xD18DB34F and crc((23, 252, 44, 277)) == 0x18662384
+                and any(crc((x, 262, x + 10, 272)) == 0x4B5DCABA for x in range(50, 183, 33))):
+            return "Designator done"
     elif phase == "Designator declaration":
         # A miss can name different cards. Check the message border and the exact fixed guess on a hit.
         if (crc((0, 0, 180, 18)) == 0x53F19309 and crc((18, 282, 20, 309)) == 0x94D5C3F4
@@ -742,7 +750,8 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                 check_hand_arrows(crc, marker_column)
                 return True
         elif phase.startswith("Designator "):
-            phase = designator_step(phase, crc, first_spell == "designator-hit", first_spell == "designator-keep")
+            phase = designator_step(phase, crc, first_spell == "designator-hit", first_spell == "designator-keep",
+                                    first_spell == "designator-blocked")
             if phase == "Designator done":
                 return True
         elif phase.startswith("Oath "):
@@ -1242,6 +1251,7 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
                 "designator-hit": ", player loses Swarm of Locusts",
                 "designator-miss": ", Narumi loses a card",
                 "designator-keep": ", both hands retain five cards",
+                "designator-blocked": ", Jurrac Velo summoned with empty Graveyard",
             }[first_spell]
         elif first_spell in OATH_CHECKS:
             destination = "hand" if first_spell == "oath-hit" else "graveyard"
@@ -1383,7 +1393,7 @@ def main():
               charity_draw=args.charity_draw, charity_text=bool(args.charity_rom), charity_keep=args.charity_keep or 1)
         return
     if bool(args.designator_rom) != (args.first_spell in DESIGNATOR_CHECKS):
-        parser.error("use --designator-rom with --first-spell designator-miss, designator-hit or designator-keep")
+        parser.error("use --designator-rom with --first-spell " + ", ".join(DESIGNATOR_CHECKS))
     if bool(args.oath_rom) != (args.first_spell in OATH_CHECKS):
         parser.error("use --oath-rom with --first-spell oath-miss or oath-hit")
     typhoon_test = args.set_only or args.return_target or args.banish_target

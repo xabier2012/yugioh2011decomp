@@ -9,17 +9,20 @@
 #include "save.h"
 
 extern void StoryCaption_CommandError(StoryCaption *box, const char *message);
-extern s32 StoryCaption_ReadFourDigits(StoryCaption *box);
-extern void StoryCaption_PreparePlayerName(void);
 extern const char *StoryCaption_LookupInsertion(StoryCaption *box);
 
 extern const char gCaptionCommandError[];
 extern char gCaptionLookupText[];
-extern char gCaptionNameText[];
 extern u8 data_ov031_021b8b8d[];
 
 // Set to 15 to use the ordinary text color for color command 05.
 #define CAPTION_COLOR_05 5
+
+// Replace only the player name inside messages. Speaker labels still use the profile.
+#define CAPTION_USE_ALIAS 0
+#if CAPTION_USE_ALIAS
+static u8 sCaptionPlayerAlias[] = "@E" "ACE" "@O";
+#endif
 
 enum {
     INSERT_NAME = 0,
@@ -65,8 +68,12 @@ void StoryCaption_ReadCommand(StoryCaption *box)
         case 'a': {
             s32 id = StoryCaption_ReadFourDigits(box);
             if (id == 1) {
+#if CAPTION_USE_ALIAS
+                box->insertCursor = sCaptionPlayerAlias;
+#else
                 StoryCaption_PreparePlayerName();
                 box->insertCursor = (u8 *)gCaptionNameText;
+#endif
                 box->mode = CAPTION_INSERTION;
             } else {
                 box->nameId = id;

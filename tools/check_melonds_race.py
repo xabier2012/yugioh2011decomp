@@ -48,12 +48,17 @@ MAP = (74, 213, 251, 320)
 ROADS = {1: (0x7D531A39, 172), 2: (0x2B0DBCEE, 199)}
 
 
-def start(link, *, home_value=None, language=1, armor=False, boost=False, jet=False, unarmored=False):
+def start(link, *, home_value=None, language=1, armor=False, boost=False, jet=False, unarmored=False, player_name=None):
     with ExitStack() as hooks:
         cart = StorySave(Replay(link), hooks)
         cart.store(cart.addr["gSaveLockId"], LOCK)
         cart.store(cart.profile + 0x2438, language << 8)
         cart.call("Save_ResetDirectory")
+        if player_name is not None:
+            if not (1 <= len(player_name) <= 20 and player_name.isalpha() and player_name.isascii()):
+                raise ValueError("use 1 to 20 ASCII letters for the Latin test name")
+            identity = b"\x01" + player_name + b"\0"
+            cart.cpu.mem_write(cart.profile + 0x0C, identity)
         parts = runner_parts(6) if armor else b"\x01"
         if unarmored:
             parts = runner_parts(0)
@@ -77,6 +82,8 @@ def start(link, *, home_value=None, language=1, armor=False, boost=False, jet=Fa
         cart.check_commit(0, 0, before)
         expect("signature", cart.call("Save_WriteSignature"), 0)
         cart.load_copy(1, 0, False, language=language)
+        if player_name is not None:
+            expect("loaded name", bytes(cart.cpu.mem_read(cart.profile + 0x0C, len(identity))), identity)
         if armor or boost or jet or unarmored:
             expect("loaded equipment", bytes(cart.cpu.mem_read(cart.profile + 0x2E, 38)), parts)
         if home_value is None:
@@ -700,7 +707,7 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
           followup=None, answer=None,
           compare_patch=False, samples=None, caption=None, impact_damage=None, object_cooldown=None, start_life=70, own=None,
           slow=None, launch=False, boost=False, jet=False, loaner_side=None, hands_free=None,
-          slow_road=False, prompt_frames=None, start_lines=None, caption_wait=None):
+          slow_road=False, prompt_frames=None, start_lines=None, caption_wait=None, player_name=None):
     with tempfile.TemporaryDirectory(prefix="byyp-race-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -711,7 +718,7 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
         )
         save_data = start(link, home_value=home_value, language=FIRMWARE.index(language),
                           armor=own is not None and loaner_side is None, boost=boost, jet=jet,
-                          unarmored=loaner_side is not None)
+                          unarmored=loaner_side is not None, player_name=player_name)
         (root / "test.sav").write_bytes(save_data)
         if home_value is not None:
             reply = 149 if home_value == VALUE and followup is None else 52

@@ -189,7 +189,7 @@ def printing_delays(interval, elapsed, speed):
 
 def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), system=None, card=None,
                  number=None, continuation=None, capture=None, interval=None, expected_updates=None,
-                 insert_cap=0, expected_branch=None, origin=(8, 136), b_advances=True, wait_cap=0):
+                 insert_cap=0, expected_branch=None, origin=(8, 136), b_advances=True, wait_cap=0, alias=None):
     """Execute states 14 and 1, skipping the unrelated world update and frame tail."""
     story, cpu = branch.story, branch.cpu
     addr, word = story.addr, story.word
@@ -210,7 +210,7 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
     # The outer case already saves the heap, overlay BSS and game state.
     saved = [(site, bytes(cpu.mem_read(site, count))) for site, count in (
         (addr["gFontSheets"], 0x60), (font - 8, 0x28),
-        (keys, 2), (profile, 4), (flag, 4), (identity, 5), (actor + 0x5B, 1),
+        (keys, 2), (profile, 4), (flag, 4), (identity, 22), (actor + 0x5B, 1),
         (scratch + 8, 3), (addr["data_ov031_021868b0"] + 0x10, 8),
         (0x04001000, 4), (0x04001050, 4), (SUB_BG, PAGE_BYTES + 4),
     )]
@@ -315,7 +315,12 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
             name_lang, name = player
             check("test profile name length", len(name), 3)
             cpu.mem_write(identity, bytes([LANGUAGES.index(name_lang)]) + name + b"\0")
+            if alias is not None:
+                expansion = addr["sCaptionPlayerAlias"]
+                player = ("e", alias)
+                name_lang, name = player
             wrapped = (b"@J" if name_lang == "j" else b"@E") + name + b"@O"
+        saved_identity = bytes(cpu.mem_read(identity, 22))
         hooks.append(cpu.hook_add(UC_HOOK_CODE, dispatch, begin=branch.dispatch, end=branch.dispatch))
         pc = addr["StoryCaption_ReadTag"]
         hooks.append(cpu.hook_add(UC_HOOK_CODE, tag_entry, begin=pc, end=pc))
@@ -459,6 +464,7 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
             check("caption pending frames", word(game + 0x28), 0)
             x, y = left, top + 1
             button = 3 - button
+        check("saved name and language", bytes(cpu.mem_read(identity, 22)), saved_identity)
         if continuation is not None:
             # Resume the original script only as far as the next dispatcher entry.
             # Its arguments can refer to actors outside this isolated scene.

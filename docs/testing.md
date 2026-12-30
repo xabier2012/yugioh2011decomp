@@ -815,6 +815,13 @@ six fewer updates and both surrounding letters retain their spacing.
 Use the Helio trade in `tools/check_exchange_entry.py --melonds`
 for the return to dialogue after the card award.
 
+For a [dialogue alias](formats/rpg_text.md#use-a-player-alias-in-dialogue), run
+`tools/check_story_alias.py` on the original link and add `--alias`
+for the edit. The driver checks name formatting, font changes,
+page boundaries and a second name ID in ARM. Use `--packed` and
+`--melonds` to compare the visible line with the replay and confirm
+the return to the map.
+
 For a [dialogue color change](formats/rpg_text.md#change-one-dialogue-color),
 run `tools/check_story_color.py` on the original link and with
 `--color 15` on the edit. The driver checks the same three glyphs,

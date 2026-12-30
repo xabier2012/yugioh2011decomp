@@ -1243,9 +1243,9 @@ data_ov031_021874a0 kind:data(any) addr:0x021874a0
 gCaptionGlyphBuffer kind:data(any) addr:0x021874bc
 data_ov031_021874c4 kind:data(any) addr:0x021874c4
 gCaptionCommandError kind:data(any) addr:0x021874c8
-data_ov031_021874e8 kind:data(any) addr:0x021874e8
-data_ov031_021874ec kind:data(any) addr:0x021874ec
-data_ov031_021874f0 kind:data(any) addr:0x021874f0
+@663 kind:data(any) addr:0x021874e8 local
+@664 kind:data(any) addr:0x021874ec local
+@665 kind:data(any) addr:0x021874f0 local
 data_ov031_021874f4 kind:data(any) addr:0x021874f4
 data_ov031_02187508 kind:data(any) addr:0x02187508
 data_ov031_02187510 kind:data(any) addr:0x02187510

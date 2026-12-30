@@ -2916,6 +2916,19 @@ overlay 7. Keep the shared declaration of `data_0212606c` in
 the same sub BG tile base. Name the adjacent accessor with
 `python tools/rename_symbol.py func_ov031_02175338 StoryCaption_GetTiles`.
 
+## Overlay 31 player name
+
+The unit at 0x02175B74..0x02175C60 owns the 256-byte buffer at
+0x021C9AAC and three strings at 0x021874E8, 0x021874EC and
+0x021874F0. In the overlay 31 symbol list replace the generated
+data names with `@663`, `@664` and `@665` in that order. Append
+`local` to each line. These are compiler labels for `@J`, `@E` and
+`@O`. Check the object symbols again if the declarations change.
+Each string takes three bytes including the terminator. The compiler
+emits separate data sections aligned to four bytes. Objdiff credits
+the 256 bytes of BSS but omits the 12 bytes of padded strings from
+the matched data count. Check the linked bytes with `ninja sha1`.
+
 ## Overlay 31 caption commands
 
 The unit at 0x02174C90..0x021751FC also owns 16 bytes of read-only

@@ -777,6 +777,56 @@ Both profiles parse all 92 messages with the localized name for CID
 0x2044, `number=10` and `player=("e", b"MAX")`. This checks the
 syntax with sample inputs. The caller determines the actual values.
 
+## Use a player alias in dialogue
+
+Set `CAPTION_USE_ALIAS` to 1 in
+[story_caption_command.c](../../src/ov031/story_caption_command.c)
+to show ACE wherever the field message body contains `\Na0001`.
+The switch applies to every such message in overlay 31. To change
+just one line, [edit its text](#edit-a-message) instead.
+
+The example uses `@E` for Latin letters and `@O` to restore the
+interface font. Replace only `ACE` with short Latin text and check
+the [page boundary](#player-name-in-a-caption). The alias has its
+own buffer. The [formatter](../../src/ov031/story_caption_name.c)
+used for speaker labels still reads the profile. Neither the saved
+name nor the profile language needs to change.
+
+For a reproducible check, copy the exported `hom01_e.jsonl` into
+an empty `../alias-test` directory and replace record 52 with
+
+```json
+{"id": 52, "text": "A\\Na0001Z"}
+```
+
+On Windows use melonDS 1.1 and start with the switch at 0. Keep
+the same temporary message for both runs. Restore any custom
+configure options afterward.
+
+```sh
+ninja sha1 shift-ov031
+python tools/check_story_alias.py build/eur/shift-ov031
+python tools/configure.py eur --rpg-text ../alias-test
+ninja mod pac
+python tools/check_story_alias.py build/eur/mod --packed build/eur/pac/yugioh2011_eur.nds --melonds C:/tools/melonDS.exe
+# Set CAPTION_USE_ALIAS to 1.
+ninja mod pac
+python tools/check_story_alias.py build/eur/mod --alias --packed build/eur/pac/yugioh2011_eur.nds --melonds C:/tools/melonDS.exe
+# Restore CAPTION_USE_ALIAS to 0.
+python tools/configure.py eur
+ninja sha1 mod pac-sha1
+```
+
+The screen test uses a temporary English save with MAX. It checks
+Klaus's line for `AMAXZ` before the edit and `AACEZ` after it, then
+presses A and checks the map. The ARM replay compares glyphs,
+pixels and both cursors for Latin and Japanese profile names.
+It exercises repeated and hidden references and a page break.
+Direct calls check the original formatter for all eight language
+bit patterns and names up to 20 bytes. A synthetic `\Na0002`
+case intercepts the archive lookup to check the other branch and
+its separate buffer. It does not establish a real name for ID 2.
+
 ## Player name in a caption
 
 **Archive evidence.** Decode the 581 index and text pairs with

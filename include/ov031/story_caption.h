@@ -20,6 +20,7 @@ typedef struct {
 } StoryCaptionScratch;
 
 extern StoryCaptionScratch gCaptionScratch;
+extern char gCaptionNameText[256];
 
 typedef struct {
     /* 0x00 */ s32 mode;
@@ -51,6 +52,8 @@ void StoryCaption_DrawGlyph(StoryCaption *box, s32 x, s32 y, char *text, s32 col
 void StoryCaption_DrawSpeaker(StoryCaption *box, s32 x, s32 y, const char *text, s32 color);
 s32 StoryCaption_ReadTwoDigits(StoryCaption *box);
 s32 StoryCaption_ReadThreeDigits(StoryCaption *box);
+s32 StoryCaption_ReadFourDigits(StoryCaption *box);
+void StoryCaption_PreparePlayerName(void);
 void StoryCaption_PrintInsertion(StoryCaption *box);
 void StoryCaption_NewLine(StoryCaption *box);
 void StoryCaption_Close(StoryCaption *box);

@@ -1312,6 +1312,50 @@ queue. The caller also requests a refresh of the selected row. The
 [alias check](#show-a-temporary-download-alias) follows both commands
 through the drawing loop.
 
+#### Save peer name changes on close
+
+Set `PEER_SAVE_RENAMES` to 1 in
+[peer_import.c](../../src/ov006/peer_import.c) to save a new name even
+if the peer keeps the same appearance. The original value is 0.
+This applies to the type 3 peer table. Downloaded decks use a
+[separate import path](#reject-conflicting-peer-imports).
+
+```sh
+python tools/check_peer_records.py build/eur --profiles-only
+ninja mod
+python tools/check_peer_records.py build/eur/mod --profiles-only --save-renames
+```
+
+The [ARM test](../../tools/check_peer_records.py) starts with one
+record in slot 63 and no pending write. It supplies a message to main
+at 0x0201448C. Overlay 6 compacts the table and updates slot 0 in RAM.
+Closing the table writes that slot only if a save was requested.
+
+| Change | Original after reload | With the edit after reload |
+| --- | --- | --- |
+| Name only, short or 20 bytes | Old name in slot 63 | New name in slot 0 |
+| Appearance or either color | Updated slot 0 | Updated slot 0 |
+| Language byte only | Original slot 63 | Original slot 63 |
+| Same name with different padding | Original slot 63 | Original slot 63 |
+
+The [message](../../include/ov006/peer_records.h) holds a 0x30-byte
+profile and its size at +0x100. The language and name at +0x14 and
++0x16 map to +0x10 and +0x11 in the [saved record](../../include/save_lists.h).
+Appearance and colors at +8, +0xC and +0xE map to +0x34, +0x38 and
++0x3A. A change that requests a save also sets connection bit 0x100.
+A later [save](#leave-space-after-saving-peer-records) includes other
+in-memory updates, even if they did not request a save themselves.
+
+Names have room for 20 bytes plus a zero terminator. The edit rejects
+a missing terminator before copying the name into the record. The
+original assumes valid input. A rejected update can still leave main
+with the incoming profile. Check the returned options at +0x2B through
++0x2E to distinguish the saved record from the supplied message.
+
+Restore 0, run `ninja sha1 mod` and repeat the mod check without
+`--save-renames`. The test uses simulated cartridge transfers and a
+supplied connection. It does not establish a wireless session.
+
 #### Leave space after saving peer records
 
 Set `PEER_RECORDS_MARGIN` to 1 in

@@ -838,6 +838,17 @@ python tools/rename_symbol.py func_ov006_02155f74 PeerRecords_Free
 python tools/rename_symbol.py func_ov006_02155f98 PeerRecords_Close
 ```
 
+The Thumb call at 0x02014520 in main passes the 0x104-byte message
+and a signed slot to [the profile update](formats/save.md#save-peer-name-changes-on-close)
+in overlay 6. Both the update and the save call `PeerRecords_Refresh`
+with a null duelist before using the table. The refresh remains in
+the original object. No relocation changes are needed.
+
+```sh
+python tools/rename_symbol.py func_ov006_02155bb8 PeerRecords_ApplyProfile
+python tools/rename_symbol.py func_ov006_021557dc PeerRecords_Refresh --also src/ov006/peer_records.c
+```
+
 ## 18. Player slot fields
 
 The [slot setters](code_progress.md#player-slots) index the same fields

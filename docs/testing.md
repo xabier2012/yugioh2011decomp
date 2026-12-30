@@ -206,6 +206,13 @@ run `python tools/check_download_refresh.py build/eur/mod`. Add
 `--reset-code 10` for the edit. The test also checks an invalid
 signature, queue limits and the uncoded mode 1 writer.
 
+For [peer name changes](formats/save.md#save-peer-name-changes-on-close),
+run `python tools/check_peer_records.py build/eur --profiles-only`.
+Add `--save-renames` for the edited link. The test supplies a received
+message in memory, runs the Thumb caller in main and the ARM update
+in overlay 6, then closes the table and reloads the simulated cartridge.
+It also passes invalid indices and sizes directly to the update.
+
 For [type 3 peer records](formats/save.md#leave-space-after-saving-peer-records),
 run `python tools/check_peer_records.py build/eur` on the original
 link. Supply other affected link directories in the same command.

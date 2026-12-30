@@ -120,13 +120,113 @@ def check_close(root, table, free):
             save.call("PeerRecords_Free", STATE, thumb=False)
 
 
+def check_profile(root, table, renames, change):
+    """Feed main one received profile, follow it into overlay 6, close and reload."""
+    with ExitStack() as hooks:
+        save = cartridge(root, hooks)
+        save.allow_empty_reads = True
+        load_overlay(root, table, save, "ov006")
+        seed(save, [])
+        # Start with a sparse list. Refresh compacts slot 63 before checking the profile.
+        old = bytearray(record(3))
+        old[0x10:0x26] = b"\x01" + b"Original\0".ljust(21, b".")
+        old[0x58:0x5C] = b"ABCD"
+        old[0x62] = 9
+        original = EMPTY[:-SIZE] + old
+        save.cpu.mem_write(BUFFER, original + bytes(SIZE))
+        expect("seed slot 63", save.call("Save_WriteRecords3", BUFFER), 1)
+        generation = save.word(save.addr["gSaveDirectoryGeneration"]) & 0xFFFF
+        free = save.call("Save_CountAvailableBlocks")
+        before = save.backup.copy()
+
+        state = save.call("func_ov006_0215527c", thumb=False)
+        save.cpu.mem_write(state, bytes(8) + b"\xff" * SLOTS)
+        save.call("PeerRecords_Reset", state, thumb=False)
+        buffer = save.word(state + 4)
+        expect("load peer table", save.call("Save_ReadRecords3", buffer), 1)
+        save.store(save.addr["data_020ac1d0"] + 4, 0x80000001)
+        save.store(save.addr["data_020b4c0c"] + 0x18, CONTEXT)
+        save.store(save.addr["data_020b4d30"], 0)
+        save.store(CONTEXT + 0x128, 0xA5)
+        save.store(CONTEXT + 0xF0, CONTEXT + 0x200)
+        save.cpu.mem_write(CONTEXT + 0x200, bytes(SLOTS * 12))
+
+        # The receiver stores 0x30 bytes of profile in a 0x104-byte message.
+        session, status, message, out = (ARGUMENT + offset for offset in (0x100, 0x800, 0x900, 0xB00))
+        save.store(save.addr["data_020b69e4"], session)
+        save.store(session + 0x580, 0x01000001)
+        save.store(session + 0x58C, status)
+        save.store(session + 0x590, message)
+        save.store(session + 0x594, 63)
+        save.store(status, 0x100)
+        profile = bytearray(0x30)
+        profile[0x14] = 2 if change == "language" else 1
+        names = {"short": b"New", "limit": b"01234567890123456789", "unterminated": b"X" * 21}
+        name = names.get(change, b"Original")
+        profile[0x16:0x2B] = name.ljust(21, b"\0")
+        appearance = {"appearance": 8, "face": 12, "third": 14}
+        if change in appearance:
+            profile[appearance[change]] = 1
+        save.cpu.mem_write(message, bytes(profile) + bytes(0xD0) + struct.pack("<I", len(profile)))
+        expect("receive profile", save.call("func_0201448c", 0, out), 1)
+        no_writes(save, before)
+        expect("slot 63 maps to 0", save.cpu.mem_read(state + 8 + 63, 1)[0], 0)
+        updated = old.copy()
+        if change != "unterminated":
+            updated[0x10] = profile[0x14]
+            updated[0x11:0x12 + len(name)] = name + b"\0"
+            updated[0x34:0x3C] = profile[8:16]
+            # Main copies these saved options only when the overlay returns a record.
+            profile[0x2B:] = old[0x58:0x5C] + old[0x62:0x63]
+        expect("receiver output", save.cpu.mem_read(out, len(profile)), profile)
+        expect("compacted table", save.cpu.mem_read(buffer, len(EMPTY)) == updated + EMPTY[SIZE:], True)
+        pending = change in appearance or (renames and change in ("short", "limit"))
+        expect(f"{change} pending", save.word(state), int(pending))
+        expect("connection bit", save.word(CONTEXT + 0x128), 0x1A5 if pending else 0xA5)
+        save.call("PeerRecords_Close", state, thumb=False)
+        if not pending:
+            no_writes(save, before)
+        expect("closed", save.word(state + 4), 0)
+        expect("connection restored", save.word(CONTEXT + 0x128), 0xA5)
+        reload_records(root, save.backup, updated + EMPTY[SIZE:] if pending else original,
+                       free, generation + int(pending))
+
+
+def check_invalid_profile(root, table):
+    """Reject invalid indices and lengths without a connection or implicit compaction."""
+    with ExitStack() as hooks:
+        save = cartridge(root, hooks)
+        load_overlay(root, table, save, "ov006")
+        save.store(save.addr["data_020b4c0c"] + 0x18, 0)
+        save.store(save.addr["data_020b4d30"], 0)
+        save.cpu.mem_write(BUFFER, record(1))
+        save.cpu.mem_write(CONTEXT, bytes(0x104))
+        for index, mapped, size in ((-1, 0, 48), (64, 0, 48), (0, -1, 48), (0, 64, 48),
+                                    (0, 0, 47), (0, 0, 49)):
+            save.cpu.mem_write(STATE, struct.pack("<IIb", 0, BUFFER, mapped))
+            save.store(CONTEXT + 0x100, size)
+            expect("invalid profile", save.call("PeerRecords_ApplyProfile", STATE, index, CONTEXT, thumb=False), 0)
+            expect("no pending change", save.word(STATE), 0)
+            expect("record unchanged", save.cpu.mem_read(BUFFER, SIZE), record(1))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--margin", type=int, choices=(0, 1), default=0)
+    parser.add_argument("--save-renames", action="store_true", help="expect name changes to request a save")
+    parser.add_argument("--profiles-only", action="store_true", help="skip the capacity and allocation checks")
     args = parser.parse_args()
     for link in args.links:
         overlays_by_name = overlays((link / "yugioh2011_eur.nds").read_bytes())
+        check_invalid_profile(link, overlays_by_name)
+        for case in ("short", "limit", "same", "language", "appearance", "face", "third"):
+            check_profile(link, overlays_by_name, args.save_renames, case)
+        if args.save_renames:
+            check_profile(link, overlays_by_name, True, "unterminated")
+        print(f"{link} OK: peer profiles, save renames {args.save_renames}, slot remap, close and reload")
+        if args.profiles_only:
+            continue
         for available, new_count in ((1, 1), (2, 1), (3, 1), (3, 2), (4, 2), (5, 2)):
             check_save(link, overlays_by_name, args.margin, available, new_count)
         check_save(link, overlays_by_name, args.margin, 3, 1, connected=False)

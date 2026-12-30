@@ -7,7 +7,7 @@
 
 src/ov006/peer_import.c:
     complete
-    .text       start:0x02155cf4 end:0x02155e6c
+    .text       start:0x02155bb8 end:0x02155e6c
 
 src/ov006/peer_records.c:
     complete

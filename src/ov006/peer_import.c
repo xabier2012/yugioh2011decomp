@@ -1,14 +1,69 @@
-// Save a remote duelist and deck, keeping the previous result counters.
+// Update a peer profile or save a remote duelist and deck.
 #pragma optimize_for_size off
 
 #include "ov006/peer_import.h"
 
 #include "functions.h"
 #include "mi.h"
+#include "os.h"
+#include "ov006/peer_records.h"
 #include "save_download.h"
+#include "string.h"
 #include "variables.h"
 
 extern s32 Peer_CopyIdentitySource(void *context, u8 *dest);
+
+// The original updates the name in memory but only appearance changes request a save.
+#define PEER_SAVE_RENAMES 0
+
+SaveRecord3 *PeerRecords_ApplyProfile(PeerRecords *state, s32 slot, PeerProfileMessage *message)
+{
+    if (!state->records) {
+        return NULL;
+    }
+    PeerRecords_Refresh(state, NULL);
+    if (slot >= SAVE_RECORD3_COUNT || slot < 0) {
+        return NULL;
+    }
+    slot = state->slots[slot];
+    if (slot >= SAVE_RECORD3_COUNT || slot < 0) {
+        return NULL;
+    }
+    if (message->size == sizeof(PeerProfile)) {
+        PeerProfile *profile = &message->profile;
+
+#if PEER_SAVE_RENAMES
+        // Do not copy a name that runs into the following options.
+        u32 length = 0;
+        while (length < sizeof(profile->name) && profile->name[length]) {
+            length++;
+        }
+        if (length == sizeof(profile->name)) {
+            return NULL;
+        }
+#endif
+        if (profile->appearance != state->records[slot].appearance ||
+            profile->facePartColor != state->records[slot].facePartColor ||
+            profile->thirdPartColor != state->records[slot].thirdPartColor ||
+            (PEER_SAVE_RENAMES && strncmp(profile->name, state->records[slot].name, sizeof(profile->name)))) {
+            if (func_0200cf4c()) {
+                PeerRecordContext *context = func_0200cf4c();
+                u32 mask = OS_DisableInterrupts();
+
+                context->flags |= 0x100;
+                OS_RestoreInterrupts(mask);
+            }
+            state->pending = TRUE;
+        }
+        state->records[slot].nameLanguage = profile->nameLanguage;
+        state->records[slot].appearance = profile->appearance;
+        state->records[slot].facePartColor = profile->facePartColor;
+        state->records[slot].thirdPartColor = profile->thirdPartColor;
+        strcpy(state->records[slot].name, profile->name);
+        return &state->records[slot];
+    }
+    return NULL;
+}
 
 // Only a new identity needs this much space. The writer still charges three
 // blocks for a new record, even when a known identity sends a new code.

@@ -3,19 +3,11 @@
 
 #include "ov006/peer_records.h"
 
-#include "duelist.h"
 #include "functions.h"
 #include "heap.h"
 #include "mi.h"
 #include "os.h"
 #include "save.h"
-
-typedef struct {
-    /* 0x000 */ u8 unk_000[0x128];
-    /* 0x128 */ u32 flags;
-} PeerRecordContext;
-
-extern void func_ov006_021557dc(PeerRecords *state, Duelist *duelist);
 
 // Extra available blocks required only when the number of active records grows.
 #define PEER_RECORDS_MARGIN 0
@@ -37,7 +29,7 @@ BOOL PeerRecords_Save(PeerRecords *state)
         return FALSE;
     }
     active = 0;
-    func_ov006_021557dc(state, NULL);
+    PeerRecords_Refresh(state, NULL);
     i = 0;
     do {
         if (state->records[i].active) {

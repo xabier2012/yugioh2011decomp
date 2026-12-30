@@ -9,7 +9,14 @@
 typedef struct {
     /* 0x00 */ u8 unk_00[0xC];
     /* 0x0C */ u32 generation;
-    /* 0x10 */ u8 unk_10[0x5C - 0x10];
+    /* 0x10 */ u8 nameLanguage;
+    /* 0x11 */ char name[21];
+    /* 0x26 */ u8 unk_26[0x34 - 0x26];
+    /* 0x34 */ u32 appearance;
+    /* 0x38 */ u16 facePartColor;
+    /* 0x3A */ u16 thirdPartColor;
+    /* 0x3C */ u8 unk_3C[0x58 - 0x3C];
+    /* 0x58 */ u8 options[4];
     /* 0x5C */ u8 active;
     /* 0x5D */ u8 unk_5D[0x80 - 0x5D];
 } SaveRecord3; // size 0x80

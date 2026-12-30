@@ -342,7 +342,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    in saved decks. [Set the minimum space for a new identity](formats/save.md#require-more-space-for-a-new-peer)
    and check the separate profile commit with and without a connection
    context. [Keep a spare block when adding type 3 records](formats/save.md#leave-space-after-saving-peer-records).
-   Trace which peer profile changes mark the table for saving on close.
+   [Save a peer rename on close](formats/save.md#save-peer-name-changes-on-close).
+   Trace how main selects received profiles and overlays saved options.
    Identify the trailer and test long messages.
    The local profile sends zero. The receiver accepts a
    supplied nonzero code. Check live traffic. [Follow the result request](formats/save.md#skip-capped-results-in-the-main-menu)

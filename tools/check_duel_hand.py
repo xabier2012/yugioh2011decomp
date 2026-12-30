@@ -20,7 +20,8 @@ MASKS = (0xD5A53F81, 0xB67A557F, 0x80000001, 3)
 
 
 class HandChecks:
-    def __init__(self, machine):
+    def __init__(self, machine, marker_column=3):
+        self.marker_x = (8 * marker_column, 240 - 8 * marker_column)
         self.m = machine
         self.cpu = machine.cpu
         self.hud = machine.addr["data_ov003_022972d4"]
@@ -54,6 +55,10 @@ class HandChecks:
     def masks(self):
         return struct.unpack("<4I", self.cpu.mem_read(self.hand + 0x134, 16))
 
+    def marker_base(self, row, arrow):
+        # BG0 stores two bytes per eight pixels, one tile row below the screen origin.
+        return BG + 64 + (1 - row) * 0x580 + self.marker_x[arrow] // 4
+
     def markers(self, count):
         m, side = self.m, self.side
         enabled = int(count > 7)
@@ -66,12 +71,12 @@ class HandChecks:
         check("marker flag", m.read32(m.field + 0x970 + 4 * side), enabled)
         writes = []
         for row in range(2):
-            start = BG + 0x46 + (1 - side) * 0x580 + row * 64
-            for pos in (start, start + 0x30):
-                writes.extend(range(pos, pos + 4))
             tile = 0x9191 + row * 2
-            tiles = (tile, tile + 1, tile + 0x401, tile + 0x400) if enabled else (0x706F,) * 4
-            expect("BG0 hand arrows", struct.unpack("<2H44x2H", self.cpu.mem_read(start, 52)), tiles)
+            for arrow, pair in enumerate(((tile, tile + 1), (tile + 0x401, tile + 0x400))):
+                pos = self.marker_base(side, arrow) + row * 64
+                writes.extend(range(pos, pos + 4))
+                expect("BG0 hand arrows", struct.unpack("<2H", self.cpu.mem_read(pos, 4)),
+                       pair if enabled else (0x706F, 0x706F))
         m.verify([], [], writes)
 
     def edits(self, cards):
@@ -351,9 +356,8 @@ class CursorChecks(HandChecks):
         m.store(self.query + 0x4C, kind_before)
         m.store(m.selection, selection)
 
-    @staticmethod
-    def tiles(row, arrow, *, pressed=False, enabled=True):
-        base = BG + 0x46 + (1 - row) * 0x580 + arrow * 0x30
+    def tiles(self, row, arrow, *, pressed=False, enabled=True):
+        base = self.marker_base(row, arrow)
         for line in (0, 1):
             first = 0x9191 + 4 * pressed + 2 * line
             pair = (first + 0x401, first + 0x400) if arrow else (first, first + 1)
@@ -365,7 +369,7 @@ class CursorChecks(HandChecks):
         for enabled in (0, 1):
             m.arm("DuelField_SetHandMarkers", m.field, row, enabled)
             m.verify([], [copy for a in (0, 1) for copy in self.tiles(row, a, enabled=enabled)])
-            for arrow, x in enumerate((24, 216)):
+            for arrow, x in enumerate(self.marker_x):
                 for dx, dy in ((-1, 8), (17, 8), (8, -1), (8, 17), (0, 0), (16, 16)):
                     hit = enabled and 0 <= dx <= 16 and 0 <= dy <= 16
                     check("arrow bounds", m.arm("DuelField_TouchHandMarker", m.field, self.side,
@@ -539,7 +543,7 @@ class CursorChecks(HandChecks):
     def movement(self, sample):
         m, row = self.m, self.side ^ self.viewer
         arrow = 1 - row
-        x, y = (32, 224)[arrow], (184, 8)[row]
+        x, y = self.marker_x[arrow] + 8, (184, 8)[row]
         keys = m.addr["gDuelSetup"] + 0x58
         m.store(m.selection, 0xDEAD0000 | self.location(6))
         m.store(m.selection + 4, 0xBEEF0000 | self.location(6))

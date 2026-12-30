@@ -10,6 +10,39 @@ import pytest
 from check_fusion_reply import TRUNADE
 
 
+@pytest.mark.parametrize("column", [2, 3])
+def test_hand_arrow_positions(column):
+    left = column * 8
+    right = 240 - left
+    fields = {
+        (left, 368, left + 16, 384): 0xDD39664B,
+        (right, 368, right + 16, 384): 0x61C7A7ED,
+        (68, 193, 188, 208): 0xF9138231,
+    }
+    shop.check_hand_arrows(fields.get, column)
+    with pytest.raises(SystemExit, match="left hand arrow"):
+        shop.check_hand_arrows(fields.get, 5 - column)
+    fields[right, 368, right + 16, 384] = 0xDD39664B
+    with pytest.raises(SystemExit, match="right hand arrow"):
+        shop.check_hand_arrows(fields.get, column)
+
+
+def test_hand_arrow_deck(tmp_path, monkeypatch):
+    save = Mock(return_value=b"save")
+    check = Mock()
+    monkeypatch.setattr(shop, "start", save)
+    monkeypatch.setattr(shop, "check", check)
+    monkeypatch.setattr("sys.argv", ["check", "emu", str(tmp_path), "--marker-column", "2"])
+    shop.main()
+    save.assert_called_once_with(tmp_path, struct.pack("<3I40H100x", 40, 0, 0, *([0x12CC] * 40)))
+    assert check.call_args.kwargs == {"marker_column": 2}
+    assert check.call_args.args[2:4] == (tmp_path / "yugioh2011_eur.nds", b"save")
+    monkeypatch.setattr("sys.argv", ["check", "emu", str(tmp_path), "--marker-column", "2", "--salida"])
+    with pytest.raises(SystemExit):
+        shop.main()
+    save.assert_called_once()
+
+
 @pytest.mark.parametrize(("spell", "salida", "top"), [
     ("fossil", False, None), ("jurassic", False, None), ("reinforcement", True, None),
     ("fusion", True, None), ("fusion", True, "queen"), ("fusion", True, "king"),

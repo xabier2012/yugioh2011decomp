@@ -1907,17 +1907,21 @@ speed preserves the branch around the update to later words. The
 [hand replay](shift.md#hand-edits-and-input) checks both sides of the
 word boundary and the callers that move a card between zones.
 
-[duel_hand_markers.c](../src/ov003/duel_hand_markers.c) links three
-ARM functions at 0x021711E0–0x0217139C and a [coordinate
+[duel_hand_markers.c](../src/ov003/duel_hand_markers.c) links four
+ARM functions at 0x0217111C–0x0217139C and a [coordinate
 table](dsd_fixes.md#overlay-3-hand-marker-positions) at 0x02291C90.
-The 444 code bytes, seven relocations and 32 data bytes match.
+The 640 code bytes, eight relocations and 32 data bytes match.
 `DuelField_TouchHandMarker` converts the player number to a screen
 row. `DuelField_SetHandMarkers` takes the row directly. The
 [partial field layout](../include/ov003/duel_field.h) locates the
 two marker flags at +0x970 and the repeat timer at +0x978.
 `DuelField_UpdateHandMarkers` decrements a positive timer and restores
-the arrows when contact ends. Its single-arrow drawing helper at
-0x0217111C still links from the original object.
+the arrows when contact ends. Both paths call `DuelField_DrawHandMarker`
+at 0x0217111C. It skips disabled rows and checks the outer tile before
+writing the pressed or idle image. Keeping the two-row loop in an
+inline helper with separate tile increments reproduces all 49 words.
+The [inset](shift.md#move-the-hand-arrows) controls both the redraw
+and the hit boxes.
 
 ## Main and Extra Deck counts
 

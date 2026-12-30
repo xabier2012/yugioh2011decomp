@@ -1,5 +1,4 @@
-// Horizontal hand scrolling. The single-arrow tile update at 0x0217111C
-// still comes from the original object.
+// Horizontal hand scrolling. Both BG0 and touch coordinates use the same inset.
 #include "ov003/duel_field.h"
 
 #include "gx.h"
@@ -7,10 +6,12 @@
 
 #define MAP_WIDTH      32
 #define MARKER_COLUMN  3
+#define RIGHT_COLUMN   (MAP_WIDTH - 2 - MARKER_COLUMN)
 #define ROW_GAP        22
-#define MARKER_GAP     24
+#define MARKER_GAP     (RIGHT_COLUMN - MARKER_COLUMN)
 #define MARKER_SIZE    16
 #define MARKER_TILE    0x191
+#define PRESSED_TILE   0x195
 #define MARKER_PALETTE 0x9000
 #define FLIP_X         0x400
 #define BLANK_TILE     0x706F
@@ -21,9 +22,40 @@ extern struct {
 } data_ov003_02299114;
 
 HandMarkerPos gDuelHandMarkerPos[2][2] = {
-    { { 24, 176 }, { 216, 176 } },
-    { { 24, 0 }, { 216, 0 } }
+    { { MARKER_COLUMN * 8, ROW_GAP * 8 }, { RIGHT_COLUMN * 8, ROW_GAP * 8 } },
+    { { MARKER_COLUMN * 8, 0 }, { RIGHT_COLUMN * 8, 0 } }
 };
+
+// The right arrow writes each pair of tiles in reverse order.
+static inline void WriteHandMarker(u16 *map, s32 arrow, u16 tile)
+{
+    s32 i;
+
+    for (i = 0; i < 2; i++) {
+        map[arrow] = tile | (arrow << 10);
+        tile++;
+        *(map + 1 - arrow) = tile | (arrow << 10);
+        tile++;
+        map += MAP_WIDTH;
+    }
+}
+
+void DuelField_DrawHandMarker(DuelField *field, s32 row, s32 arrow, BOOL pressed)
+{
+    u16 *map;
+    u16 tile;
+
+    if (!field->handMarkers[row]) {
+        return;
+    }
+    map = G2_GetBG0ScrPtr() + MAP_WIDTH;
+    map += (row == 0 ? 1 : 0) * (ROW_GAP * MAP_WIDTH) + MARKER_COLUMN + arrow * MARKER_GAP;
+    tile = (pressed ? PRESSED_TILE : MARKER_TILE) | MARKER_PALETTE | (arrow << 10);
+    if (map[arrow] == tile) {
+        return;
+    }
+    WriteHandMarker(map, arrow, tile);
+}
 
 // The upper hand belongs to the player opposite the viewer. The hit box
 // includes both ends even though the tile image is only 16 pixels wide.

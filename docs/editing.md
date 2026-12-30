@@ -6,6 +6,7 @@ The [roadmap](roadmap.md) tracks wider coverage and remaining work.
 
 | Change | Entry point and evidence | What still needs proof |
 | --- | --- | --- |
+| Move the hand scroll arrows | [Change the inset](shift.md#move-the-hand-arrows) in [duel_hand_markers.c](../src/ov003/duel_hand_markers.c). The same value positions the hit boxes and both tile states. | Only insets of two and three tiles have been tested. Card slots and the mode 10 input region have separate coordinates. |
 | Adjust a duel activation condition | Change `LAST_TURN_LP_LIMIT` in [duel_last_turn.c](../src/ov003/duel_last_turn.c). The [1,500 LP example](shift.md#change-the-last-turn-lp-limit) tests both turn owners and follows the trap from the hand into battle. | Reproduce the duel from live inputs in the emulator. The replay uses a prepared save. Injecting an effect request can bypass eligibility. |
 | Exclude a card from Helio's rewards | Set [TRADE_EXTRA_EXCLUDED_INDEX](formats/rpg_ws.md#exclude-an-extra-trade-reward) to 1222 to skip Adhesion Trap Hole without removing any token exclusions. | The ARM test checks the retry. Live input changes the random draw. |
 | Show DEF before ATK in card selection | Set [CARD_INFO_DEF_FIRST](arm9_main.md#show-def-before-atk-in-card-selection) to 1. | The upper panel in Helio's trade menu switches the labels and values. The lower list and duel stats are separate. Check other menus individually. |

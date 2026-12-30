@@ -403,10 +403,19 @@ def oath_step(phase, crc, hit):
     return phase
 
 
+def check_hand_arrows(crc, column):
+    left = column * 8
+    right = 240 - left
+    expect("left hand arrow", crc((left, 368, left + 16, 384)), 0xDD39664B)
+    expect("right hand arrow", crc((right, 368, right + 16, 384)), 0x61C7A7ED)
+    expect("opposing hand", crc((68, 193, 188, 208)), 0xF9138231)
+
+
 def play(root, count, value, first_spell=None, fossil_target=None, ravine_target=None, *, salida=False,
          after_win=None, memory_stars=1, prize_row=None, collect=False, clear_pairs=None, save_next=False,
          fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume=None,
-         hint_display=None, banish_target=False, summon_turn=None, deal_order=None, take_double=False, triple=False):
+         hint_display=None, banish_target=False, summon_turn=None, deal_order=None, take_double=False, triple=False,
+         marker_column=None):
     duel_row = 1 if salida else 2
     invitation = 0xC101821A if salida else 0xAC0C5A72
     spells = SALIDA_SPELLS if salida else SPELLS
@@ -489,6 +498,37 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                     phase = "Oath opening"
                 if ravine_target:
                     phase = "Ravine deal"
+                if marker_column is not None:
+                    phase = "player draw"
+        elif phase == "player draw":
+            if crc((82, 173, 172, 184)) == 0xDCA782E8 and crc((0, 0, 180, 18)) == 0xFE851551:
+                time.sleep(2)
+                tap_screen(user, hwnd, 223, 148)
+                phase = "Graceful Charity in hand"
+        elif phase == "Graceful Charity in hand":
+            if crc((82, 173, 172, 184)) == 0x625382AC and crc((0, 0, 180, 18)) == 0x3CD9A50B:
+                time.sleep(1.6)
+                tap_screen(user, hwnd, 185, 178)
+                phase = "activate Graceful Charity"
+        elif phase == "activate Graceful Charity":
+            if crc((165, 319, 187, 342)) == 0xC80EE197:
+                time.sleep(0.7)
+                tap_screen(user, hwnd, 176, 139)
+                phase = "eight cards"
+        elif phase in ("eight cards", "scroll hand"):
+            if crc((23, 274, 182, 290)) != 0x8B60932D:
+                return
+            # The cyan cursor pulses in red only. Check the center of each top edge.
+            selected = [x for x in range(56, 201, 24) if screen.getpixel((x, 356))[1:] == (251, 243)]
+            if phase == "eight cards" and selected == [128]:
+                check_hand_arrows(crc, marker_column)
+                time.sleep(0.6)
+                # Four pixels inside the outer edge, beyond the old hit box at column two.
+                tap_screen(user, hwnd, 252 - 8 * marker_column, 184)
+                phase = "scroll hand"
+            elif phase == "scroll hand" and len(selected) == 1 and selected != [128]:
+                check_hand_arrows(crc, marker_column)
+                return True
         elif phase.startswith("Oath "):
             phase = oath_step(phase, crc, first_spell == "oath-hit")
             if phase == "Oath done":
@@ -896,7 +936,7 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
           salida=False, after_win=None, memory_stars=1, prize_row=None, board=None, multiplier=1, clear_pairs=None, save_next=False,
           fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume_next=None,
           hint_display=None, banish_target=False, summon_turn=None, deal_order=None, save_resumed=False, hint_count=3,
-          double_factor=None, triple=False):
+          double_factor=None, triple=False, marker_column=None):
     with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -913,7 +953,11 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
              clear_pairs=clear_pairs, save_next=save_next, fusion_top=fusion_top, prefer_dragon=prefer_dragon,
              reply=reply, set_only=set_only, return_target=return_target, summon_turn=summon_turn, deal_order=deal_order,
              resume=struct.unpack_from("<9H", board, 8) if hint_display else None, hint_display=hint_display,
-             banish_target=banish_target, take_double=double_factor is not None, triple=triple)
+             banish_target=banish_target, take_double=double_factor is not None, triple=triple,
+             marker_column=marker_column)
+        if marker_column is not None:
+            print(f"{link} melonDS OK: Graceful Charity, hand arrows at inset {marker_column}, cursor moved")
+            return
         if hint_display:
             print(f"{link} melonDS OK: Salida Noula, {hint_display} display, {hint_count} hinted tile(s) hidden again")
             return
@@ -986,6 +1030,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("emulator", type=Path)
     parser.add_argument("link", type=Path)
+    parser.add_argument("--marker-column", type=int, choices=(2, 3),
+                        help="check the hand arrows with the player going first against Narumi")
     parser.add_argument("--after-win", choices=("memory", "shop", "reply"), help="win against Salida with a five-card test deck")
     parser.add_argument("--multiplier", type=int, choices=range(1, 10), help="expected base reward with --collect")
     parser.add_argument("--deal-order", choices=("forward", "reverse"), help="check the first corner during --collect")
@@ -1023,6 +1069,15 @@ def main():
     typhoon.add_argument("--banish-target", action="store_true", help="expect Typhoon to banish the selected spell")
     typhoon.add_argument("--return-target", action="store_true", help="expect Typhoon to return its target to hand")
     args = parser.parse_args()
+    if args.marker_column is not None:
+        if any(v for k, v in vars(args).items() if k not in ("emulator", "link", "marker_column")):
+            parser.error("--marker-column requires a standalone player-first link")
+        # A non-regulation deck makes the hand independent of the shuffle.
+        deck = struct.pack("<3I40H100x", 40, 0, 0, *([0x12CC] * 40))
+        save = start(args.link, deck)
+        check(args.emulator, args.link, args.link / "yugioh2011_eur.nds", save, 9, 1330,
+              marker_column=args.marker_column)
+        return
     if bool(args.oath_rom) != (args.first_spell in OATH_CHECKS):
         parser.error("use --oath-rom with --first-spell oath-miss or oath-hit")
     typhoon_test = args.set_only or args.return_target or args.banish_target

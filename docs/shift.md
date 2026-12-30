@@ -3504,6 +3504,45 @@ and reveal counter checks. Eight more per build changed the first X
 coordinate, row conversion, hit width, timer decrement, timer reload,
 two mask refresh calls and the D-pad gate. Each failed independently.
 
+#### Move the hand arrows
+
+Change `MARKER_COLUMN` from 3 to 2 in
+[duel_hand_markers.c](../src/ov003/duel_hand_markers.c). The left
+arrow moves from X=24 to 16 and the right from X=216 to 224.
+Each image is two tiles wide. The initial drawing, clearing, press,
+release and [touch table](code_progress.md#overlay-3-hand-records)
+all use the same inset. The seven card slots stay in place.
+
+```sh
+ninja mod
+python tools/check_card_preview.py --marker-column 2 build/eur/mod
+```
+
+This runs the [hand checks](#hand-edits-and-input) on the linked ARM
+code. Both rows must accept the new corners, reject points one pixel
+outside and leave BG0 alone on repeated presses. The same command
+with column 2 on the original ROM fails on the BG0 tile positions.
+
+For a live check, temporarily replace
+`gDuelSetup.firstTurn = Bytes_ReadLE16(record + 0x12);` with
+`gDuelSetup.firstTurn = 0;` in
+[story_duel.c](../src/main/story_duel.c) so the player goes first.
+Keep the inset edit and run the following on Windows.
+
+```sh
+ninja mod
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --marker-column 2
+```
+
+The test creates an isolated English save with a non-regulation deck
+of 40 copies of Graceful Charity. Draw the sixth card against Narumi
+and activate the spell. With eight cards and two discards pending,
+the test checks both arrow images and the opposing hand. A tap at
+(236, 184), past the original right edge of 232, must move the cursor
+away from the center. The test stops before discarding. Use column 3
+and the player-first change alone for the original positions and a
+tap at (228, 184). Restore both source values and run `ninja sha1 mod`.
+
 #### Hand selection and playback
 
 ```sh

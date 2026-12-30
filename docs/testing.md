@@ -903,6 +903,13 @@ If the [duel generator](../src/ov003/duel_random.c) changes, also run
 and `python tools/check_traps.py build/eur build/eur/shift-ov003`
 to check the shuffle and both coin faces.
 
+For [hand arrow placement](shift.md#move-the-hand-arrows), run
+`python tools/check_card_preview.py --marker-column 3 build/eur build/eur/shift-ov003`.
+Use `--marker-column 2 build/eur/mod` for the outward edit. This runs
+hand transfers and cursor input with both viewers, skipping the unrelated
+summon, payment and animation tests. Check the first press, held input
+and release as well as the seven-to-eight card threshold.
+
 For [Dreadmaster's duplicate picks](shift.md#skip-duplicate-picks-for-dreadmaster),
 run `python tools/check_salida.py build/eur/mod --copies stock` or
 `--copies distinct` to match the build. Check the original list, ranks,

@@ -444,12 +444,17 @@ def check_summon_clock(root, bin2, files, pictures):
                 record = hand.cannon(viewer, 3, 2, 1, 0, slot, playback=record, probe=probe)
 
 
-def check_card_preview(root, bin2, files, pictures):
-    check_summon_clock(root, bin2, files, pictures)
-    HandChecks(Preview(root, bin2, files, pictures)).run(CARDS, 0xF3C)
+def check_hand_markers(root, bin2, files, pictures, column):
+    HandChecks(Preview(root, bin2, files, pictures), column).run(CARDS, 0xF3C)
     hand_cards = [card for card in CARDS if card[0] != 0xF3C] * 2
     for viewer in (0, 1):
-        CursorChecks(Preview(root, bin2, files, pictures)).run(hand_cards[:10], viewer)
+        CursorChecks(Preview(root, bin2, files, pictures), column).run(hand_cards[:10], viewer)
+
+
+def check_card_preview(root, bin2, files, pictures):
+    check_summon_clock(root, bin2, files, pictures)
+    check_hand_markers(root, bin2, files, pictures, 3)
+    for viewer in (0, 1):
         HandSelection(Preview(root, bin2, files, pictures)).costs(viewer)
         # Keep the language fixed across successive prompts in one summon.
         cases = (
@@ -484,7 +489,10 @@ def check_card_preview(root, bin2, files, pictures):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+", help="base build first, then other BYYP links")
-    parser.add_argument("--all-cards", action="store_true", help="also load every mapped CID in a single-card hand")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--marker-column", type=int, choices=(2, 3),
+                      help="only check hand edits and cursor input with arrows inset by this many tiles")
+    mode.add_argument("--all-cards", action="store_true", help="also load every mapped CID in a single-card hand")
     args = parser.parse_args()
     archives = pac.nitrofs_files((args.links[0] / "yugioh2011_eur.nds").read_bytes())
     bin2 = dict(pac.parse_pac(archives["Data_arc_pac/bin2.pac"]))
@@ -497,6 +505,10 @@ if __name__ == "__main__":
     files.update(duel_fonts(archives))
     pictures = dict(pac.parse_pac(archives["Data_arc_pac/card.pac"]))
     for root in args.links:
+        if args.marker_column is not None:
+            check_hand_markers(root, bin2, files, pictures, args.marker_column)
+            print(f"{root} hand arrows OK: inset {args.marker_column}, both rows and viewers, touch and D-pad")
+            continue
         check_card_preview(root, bin2, files, pictures)
         print(f"{root} hand previews OK: transfers, markers, both cursors, release, playback, hand costs, Machina Cannon prompts, position, field notices, cursor, touch and button placement, summon waits, combined field and effect OAM, timer queries and BG0 controls, touch and SELECT toggles, 8 live countdowns, ATK, Fengsheng Mirror, 8 frames, queue wrap, replacement, rejection and 24 palette transfers")
         if args.all_cards:

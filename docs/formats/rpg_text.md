@@ -510,6 +510,58 @@ The temporary home save shows **AC** with the original setting and
 pixels with the ARM replay, presses A and checks the return to the
 map. Other menu readers may interpret these tags differently.
 
+### Move the dialogue body
+
+In [story_caption_position.c](../../src/ov031/story_caption_position.c),
+set `CAPTION_LEFT` to 6 and `CAPTION_TOP` to 138 to move the text two
+pixels left and two down. This applies to body text and insertions,
+including the player name. The [speaker](../../src/ov031/story_caption_draw.c)
+stays at its own coordinates.
+
+| Position in pixels | Original | Edited |
+| --- | --- | --- |
+| First character | (8, 137) | (6, 139) |
+| Its shadow | (9, 138) | (7, 140) |
+| Start of the third row | (8, 169) | (6, 171) |
+| Speaker | (8, 117) | (8, 117) |
+
+The origin is measured before the drawing call adds one pixel to Y.
+The position helper adds six pixels per column and sixteen per row.
+The reader wraps **after** it draws. A double-width glyph can start
+in column 39. Allow twelve pixels and a one-pixel shadow there. The
+page is 256 pixels wide and the dialogue clear starts at Y = 136.
+Keep the third row and shadow within the cleared area. These examples
+do not establish safe margins for all possible font edits.
+
+```sh
+ninja sha1
+python tools/check_story_tags.py build/eur --origin 8 136
+# Set CAPTION_LEFT to 6 and CAPTION_TOP to 138.
+ninja mod
+python tools/check_story_tags.py build/eur/mod --origin 6 138
+# Restore 8 and 136.
+ninja sha1 mod
+python tools/check_story_tags.py build/eur/mod --origin 8 136
+```
+
+The ARM check compares both draws and the full tile page, including
+a three-row message and a Japanese glyph starting in column 39.
+It calls the speaker renderer separately with the field coordinates
+and checks that it restores the font mode. The individual glyph
+renderer at 0x02174414 still uses the original object. In Latin mode
+it replaces bytes B7, BC and BD with 95, 8C and 9C in the message
+buffer before drawing.
+
+For a visual check, reuse the short [Klaus line](#choose-a-caption-branch)
+with the profile choice at its default. Rebuild with `ninja pac` for
+each origin. Append `--packed build/eur/pac/yugioh2011_eur.nds --melonds /path/to/melonDS.exe`
+to each `build/eur/mod` check. The Windows driver compares text and
+shadow pixels, samples the rightmost 48 pixels of the dialogue area
+for the animated prompt, then checks the return to the map. Compare
+the printed frame checksums as sets because the animation may start
+at different phases. Restore the original configure options and run
+`ninja sha1 mod pac-sha1` after the test.
+
 ### Timed pauses and system strings
 
 **Verified in overlay 31.** Seven profile messages use the following

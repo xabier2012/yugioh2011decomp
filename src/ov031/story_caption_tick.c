@@ -73,7 +73,7 @@ void StoryCaption_PlayTick(StoryCaption *box, BOOL unused)
     Story_PlayCue(0x104);
 }
 
-u8 *StoryCaption_GetTiles(void)
+u8 *StoryCaption_GetTiles(StoryCaption *box)
 {
     return (u8 *)0x06200000;
 }

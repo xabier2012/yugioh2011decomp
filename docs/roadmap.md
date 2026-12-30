@@ -198,7 +198,8 @@ and check the Spanish text and both ways to decline in melonDS.
 for the matching save. Both paths return to the map in melonDS.
 [Preview all seven translations](formats/rpg_text.md#preview-a-translation-before-rebuilding)
 from CSV and check the English or Spanish result in melonDS.
-[Choose either dialogue alternative](formats/rpg_text.md#choose-a-caption-branch)
+[Move the dialogue body and shadow](formats/rpg_text.md#move-the-dialogue-body) while keeping
+the speaker name in place. [Choose either dialogue alternative](formats/rpg_text.md#choose-a-caption-branch)
 without changing the player's appearance.
 [Speed up story dialogue](formats/rpg_ws.md#speed-up-story-dialogue)
 and compare the updates to confirmation on the same line. You can also

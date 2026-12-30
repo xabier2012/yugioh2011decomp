@@ -2888,6 +2888,25 @@ The original literals use those symbols directly at 0x0215AF84 and
 0x0215AF80. All seven pointer relocations in the selection function
 retain the original symbols and addends.
 
+## Overlay 31 caption drawing
+
+Keep the separate literal for the wide Latin flag at 0x020B2474.
+It aliases `gTextState[TEXT_WIDE_LATIN]`. Both the character and
+speaker paths set it for the text draw and restore it after resume.
+At 0x021874BC the pointer at +4 selects the writable glyph buffer at
++8. Keep its original relocation.
+
+Apply these names with `tools/rename_symbol.py --map` and include
+`--also tools/check_story_text.py` for the two data references.
+
+```text
+func_ov031_0217451c StoryCaption_DrawSpeaker
+func_ov031_02175ae0 StoryCaption_ReadTwoDigits
+func_ov031_02175b18 StoryCaption_ReadThreeDigits
+data_ov031_021874bc gCaptionGlyphBuffer
+data_020b2474 gTextWideLatin
+```
+
 ## Overlay 31 caption tags
 
 The language load at 0x02175324 uses the same profile subregion as

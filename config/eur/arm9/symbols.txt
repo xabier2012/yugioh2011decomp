@@ -7243,7 +7243,7 @@ data_020b22f0 kind:bss addr:0x020b22f0
 data_020b22f8 kind:bss addr:0x020b22f8
 gTextState kind:bss addr:0x020b2468
 gTextSingleByte kind:bss addr:0x020b2470
-data_020b2474 kind:bss addr:0x020b2474
+gTextWideLatin kind:bss addr:0x020b2474
 sFontWideTags kind:bss addr:0x020b2494
 sFontLatinCodes kind:bss addr:0x020b24b4
 sFontLatinTags kind:bss addr:0x020b24d4

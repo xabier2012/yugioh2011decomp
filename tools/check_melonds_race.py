@@ -370,9 +370,10 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
          answer=None,
          language="EN", west=103, confirm_caption=None, compare_patch=False, samples=None, caption=None,
          impact_damage=None, object_cooldown=None, start_life=70, own=None, slow=None, launch=False, boost=False, jet=False,
-         loaner_side=None, hands_free=None, slow_road=False):
+         loaner_side=None, hands_free=None, slow_road=False, prompt_frames=None):
     outline, start_x = ROADS[course]
     phase, last = "Continue", 0
+    prompt_start = None
     timed_run = launch or (compare_patch and samples is not None)
     left = right = 0
     distance = 0
@@ -398,7 +399,7 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
     replies = REPLIES[language]
 
     def inspect(user, hwnd, image):
-        nonlocal phase, last, left, right, distance
+        nonlocal phase, last, left, right, distance, prompt_start
         screen = image.crop((0, image.height - HEIGHT * 2, WIDTH, image.height)).convert("RGB")
 
         def crc(rect):
@@ -541,6 +542,15 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
                     return None
                 expect("Klaus after Continue", line, replies[reply])
             if caption is None or caption_matches(screen, caption):
+                if prompt_frames is not None:
+                    # Sample the separate animation only after the text has settled.
+                    if prompt_start is None:
+                        prompt_start = time.monotonic()
+                    duration = time.monotonic() - prompt_start
+                    if duration >= 0.6:
+                        prompt_frames.add(crc((208, 136, 256, 192)))
+                    if duration < 3:
+                        return None
                 if not confirm_caption:
                     return True
                 if confirm_caption == "button":
@@ -657,7 +667,7 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
           followup=None, answer=None,
           compare_patch=False, samples=None, caption=None, impact_damage=None, object_cooldown=None, start_life=70, own=None,
           slow=None, launch=False, boost=False, jet=False, loaner_side=None, hands_free=None,
-          slow_road=False):
+          slow_road=False, prompt_frames=None):
     with tempfile.TemporaryDirectory(prefix="byyp-race-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -675,7 +685,8 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
             if answer is not None:
                 reply = HOME.first if caption is not None else 120 if answer == 0 else HOME.original
             play(root, course, moved, seconds, finish, resume=True, reply=reply, nearby=True, answer=answer,
-                 language=language, confirm_caption=confirm_caption, caption=caption, followup=followup)
+                 language=language, confirm_caption=confirm_caption, caption=caption, followup=followup,
+                 prompt_frames=prompt_frames)
             result = f", then {followup}" if followup is not None else ""
             if answer is not None:
                 result += f" after choice {answer}"

@@ -83,6 +83,8 @@ def draw_caption_glyph(page, bitmap, x, y, color):
                 if not ink:
                     continue
                 px = x + lane * 8 + bit + delta
+                if not (0 <= px < 256 and 0 <= py < 192):
+                    raise SystemExit(f"caption pixel outside the page at {px}, {py}")
                 tile = py // 8 * 32 + px // 8
                 offset = tile * 32 + py % 8 * 4 + px % 8 // 2
                 shift = (px & 1) * 4
@@ -187,7 +189,7 @@ def printing_delays(interval, elapsed, speed):
 
 def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), system=None, card=None,
                  number=None, continuation=None, capture=None, interval=None, expected_updates=None,
-                 insert_cap=0, expected_branch=None):
+                 insert_cap=0, expected_branch=None, origin=(8, 136)):
     """Execute states 14 and 1, skipping the unrelated world update and frame tail."""
     story, cpu = branch.story, branch.cpu
     addr, word = story.addr, story.word
@@ -199,8 +201,8 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
     identity = addr["gSaveProfile"] + 0x0C
     frame = addr["func_ov031_0216bd60"]
     keys = addr["data_ov028_0215b928"]
-    font = addr["data_020b2474"]
-    scratch = addr["data_ov031_021874bc"]
+    font = addr["gTextWideLatin"]
+    scratch = addr["gCaptionGlyphBuffer"]
     game = addr["gGameState"]
     profile = addr["gSaveProfile"] + 4
     flag = addr["gSaveProfile"] + 0x54
@@ -330,7 +332,8 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
         page = bytearray(PAGE_BYTES) + b"\xA5" * 4
         cpu.mem_write(SUB_BG, bytes(page))
         check("caption language", word(box + 0xFC), {"j": 0, "k": 6}.get(lang, 1))
-        x, y = 8, 137
+        left, top = origin
+        x, y = left, top + 1
         page_number = 0
         pixels = []
         check("caption initially visible", word(box + 0x100), 1)
@@ -418,7 +421,7 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
                 draw_caption_glyph(page, bitmap, x, y, color)
             check_page(cpu, page, lang, pos)
             draws.clear()
-            x, y = 8 + 6 * column, 137 + 16 * line
+            x, y = left + 6 * column, top + 1 + 16 * line
             if not waiting:
                 continue
 
@@ -453,7 +456,7 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
             check("caption elapsed time", word(profile), elapsed + 3 * page_number)
             check("caption frame delta", word(game + 0x2C), 2)
             check("caption pending frames", word(game + 0x28), 0)
-            x, y = 8, 137
+            x, y = left, top + 1
             button = 3 - button
         if continuation is not None:
             # Resume the original script only as far as the next dispatcher entry.

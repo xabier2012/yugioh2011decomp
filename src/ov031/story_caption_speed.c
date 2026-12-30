@@ -18,8 +18,6 @@ enum {
 };
 
 extern BOOL StoryCaption_ConvertKoreanGlyph(u8 *first, u8 *second);
-extern void StoryCaption_GetPosition(StoryCaption *box, s32 *x, s32 *y);
-extern void StoryCaption_DrawGlyph(StoryCaption *box, s32 x, s32 y, const u8 *text, s32 color, BOOL wide);
 
 // The ordinary reader writes the second glyph through the same BSS base.
 // The name initializer clears 31 bytes. The last three bytes may be padding.
@@ -82,7 +80,7 @@ void StoryCaption_PrintInsertion(StoryCaption *box)
             if (box->interval > 0) {
                 StoryCaption_PlayTick(box, TRUE);
             }
-            StoryCaption_DrawGlyph(box, x, y, box->insertCursor - 1, box->color, FALSE);
+            StoryCaption_DrawGlyph(box, x, y, (char *)box->insertCursor - 1, box->color, FALSE);
             AdvanceColumn(box, 1);
         } else {
             gCaptionScratch.insertion[0] = first;
@@ -92,7 +90,7 @@ void StoryCaption_PrintInsertion(StoryCaption *box)
             if (box->interval > 0) {
                 StoryCaption_PlayTick(box, TRUE);
             }
-            StoryCaption_DrawGlyph(box, x, y, gCaptionScratch.insertion, box->color, TRUE);
+            StoryCaption_DrawGlyph(box, x, y, (char *)gCaptionScratch.insertion, box->color, TRUE);
             AdvanceColumn(box, 2);
         }
     } else {
@@ -101,7 +99,7 @@ void StoryCaption_PrintInsertion(StoryCaption *box)
         if (box->interval > 0) {
             StoryCaption_PlayTick(box, TRUE);
         }
-        StoryCaption_DrawGlyph(box, x, y, box->insertCursor - 2, box->color, TRUE);
+        StoryCaption_DrawGlyph(box, x, y, (char *)box->insertCursor - 2, box->color, TRUE);
         AdvanceColumn(box, 2);
     }
     box->elapsed = 0;

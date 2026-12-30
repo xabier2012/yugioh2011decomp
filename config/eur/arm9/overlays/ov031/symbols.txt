@@ -661,7 +661,7 @@ func_ov031_021742b0 kind:function(arm,size=0x28) addr:0x021742b0
 func_ov031_021742d8 kind:function(arm,size=0x130) addr:0x021742d8
 func_ov031_02174408 kind:function(arm,size=0xc) addr:0x02174408
 StoryCaption_DrawGlyph kind:function(arm,size=0x108) addr:0x02174414
-func_ov031_0217451c kind:function(arm,size=0x7c) addr:0x0217451c
+StoryCaption_DrawSpeaker kind:function(arm,size=0x7c) addr:0x0217451c
 func_ov031_02174598 kind:function(arm,size=0x4c) addr:0x02174598
 func_ov031_021745e4 kind:function(arm,size=0x154) addr:0x021745e4
 StoryCaption_PrintInsertion kind:function(arm,size=0x230) addr:0x02174738
@@ -681,8 +681,8 @@ StoryCaption_GetTiles kind:function(arm,size=0x8) addr:0x02175338
 StoryCaption_ConvertKoreanGlyph kind:function(arm,size=0x45c) addr:0x02175340
 func_ov031_0217579c kind:function(arm,size=0x31c) addr:0x0217579c
 StoryCaption_GetPosition kind:function(arm,size=0x28) addr:0x02175ab8
-func_ov031_02175ae0 kind:function(arm,size=0x38) addr:0x02175ae0
-func_ov031_02175b18 kind:function(arm,size=0x5c) addr:0x02175b18
+StoryCaption_ReadTwoDigits kind:function(arm,size=0x38) addr:0x02175ae0
+StoryCaption_ReadThreeDigits kind:function(arm,size=0x5c) addr:0x02175b18
 func_ov031_02175b74 kind:function(arm,size=0x78) addr:0x02175b74
 func_ov031_02175bec kind:function(arm,size=0x74) addr:0x02175bec
 func_ov031_02175c60 kind:function(arm,size=0x1c8) addr:0x02175c60
@@ -1240,7 +1240,7 @@ data_ov031_0218744c kind:data(any) addr:0x0218744c
 data_ov031_02187468 kind:data(any) addr:0x02187468
 data_ov031_02187484 kind:data(any) addr:0x02187484
 data_ov031_021874a0 kind:data(any) addr:0x021874a0
-data_ov031_021874bc kind:data(any) addr:0x021874bc
+gCaptionGlyphBuffer kind:data(any) addr:0x021874bc
 data_ov031_021874c4 kind:data(any) addr:0x021874c4
 data_ov031_021874c8 kind:data(any) addr:0x021874c8
 data_ov031_021874e8 kind:data(any) addr:0x021874e8

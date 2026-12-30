@@ -763,6 +763,13 @@ add `--patch-factor 4096` to the edited link's `--clear-center` check.
 Use `--speed-link build/eur/mod` with the base link in melonDS. The
 driver compares the two runs with identical NitroFS contents.
 
+For [dialogue margins](formats/rpg_text.md#move-the-dialogue-body), use
+`tools/check_story_tags.py --origin 8 136` on the original link and
+`--origin 6 138` on the edited one. The extra checks cover all three
+rows, a double-width glyph at column 39, a timed pause, Latin byte
+substitutions and the speaker position. Use the same short packed line
+on both builds to compare the prompt area separately in melonDS.
+
 For [caption alternatives](formats/rpg_text.md#choose-a-caption-branch), use
 `tools/check_story_tags.py` on the affected links. The default checks
 both profile values. Use `--branch M` or `--branch F` for a fixed choice.

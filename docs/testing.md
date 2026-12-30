@@ -815,6 +815,12 @@ six fewer updates and both surrounding letters retain their spacing.
 Use the Helio trade in `tools/check_exchange_entry.py --melonds`
 for the return to dialogue after the card award.
 
+For [explicit dialogue pauses](formats/rpg_ws.md#shorten-pauses-inside-dialogue),
+run `tools/check_story_wait.py` on the original link and with `--cap 30`
+on the edit. The ARM samples check each wait counter, the cursor,
+page pixels and return to the script. Supply the matching `--packed`
+ROM and `--melonds` executable to time the two visible glyphs at home.
+
 For [story dialogue speed](formats/rpg_ws.md#speed-up-story-dialogue),
 run `tools/check_story_sound.py` with `--interval 3` on the original
 and `--interval 1` on the faster link. The ARM check counts updates

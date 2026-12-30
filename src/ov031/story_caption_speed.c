@@ -11,33 +11,10 @@
 // Zero preserves script timing. A positive cap also applies to explicit speed commands.
 #define CAPTION_MAX_INTERVAL 0
 
-enum {
-    CAPTION_WAITING = 2,
-    CAPTION_PRINTING = 3,
-    CAPTION_CLOSED = 6
-};
-
-extern BOOL StoryCaption_ConvertKoreanGlyph(u8 *first, u8 *second);
-
-// The ordinary reader writes the second glyph through the same BSS base.
-// The name initializer clears 31 bytes. The last three bytes may be padding.
-struct {
-    u8 insertion[3];
-    u8 body[3];
-    u8 name[31];
-    u8 unk_25[3];
-} gCaptionScratch;
+StoryCaptionScratch gCaptionScratch;
 
 // Zero keeps the inherited delay. An insertion waits one update longer than ordinary text.
 #define CAPTION_INSERT_MAX_INTERVAL 0
-
-static inline void AdvanceColumn(StoryCaption *box, s32 width)
-{
-    box->column += width;
-    if (box->column >= 40) {
-        StoryCaption_NewLine(box);
-    }
-}
 
 void StoryCaption_PrintInsertion(StoryCaption *box)
 {
@@ -81,7 +58,7 @@ void StoryCaption_PrintInsertion(StoryCaption *box)
                 StoryCaption_PlayTick(box, TRUE);
             }
             StoryCaption_DrawGlyph(box, x, y, (char *)box->insertCursor - 1, box->color, FALSE);
-            AdvanceColumn(box, 1);
+            StoryCaption_AdvanceColumn(box, 1);
         } else {
             gCaptionScratch.insertion[0] = first;
             gCaptionScratch.insertion[1] = second;
@@ -91,7 +68,7 @@ void StoryCaption_PrintInsertion(StoryCaption *box)
                 StoryCaption_PlayTick(box, TRUE);
             }
             StoryCaption_DrawGlyph(box, x, y, (char *)gCaptionScratch.insertion, box->color, TRUE);
-            AdvanceColumn(box, 2);
+            StoryCaption_AdvanceColumn(box, 2);
         }
     } else {
         second = *box->insertCursor++;
@@ -100,7 +77,7 @@ void StoryCaption_PrintInsertion(StoryCaption *box)
             StoryCaption_PlayTick(box, TRUE);
         }
         StoryCaption_DrawGlyph(box, x, y, (char *)box->insertCursor - 2, box->color, TRUE);
-        AdvanceColumn(box, 2);
+        StoryCaption_AdvanceColumn(box, 2);
     }
     box->elapsed = 0;
 }

@@ -3,6 +3,24 @@
 
 #include "text_page.h"
 
+enum {
+    CAPTION_WAITING = 2,
+    CAPTION_PRINTING = 3,
+    CAPTION_INSERTION = 5,
+    CAPTION_CLOSED = 6
+};
+
+// The ordinary reader writes the second glyph through the same BSS base.
+// The name initializer clears 31 bytes. The last three bytes may be padding.
+typedef struct {
+    /* 0x00 */ u8 insertion[3];
+    /* 0x03 */ u8 body[3];
+    /* 0x06 */ u8 name[31];
+    /* 0x25 */ u8 unk_25[3];
+} StoryCaptionScratch;
+
+extern StoryCaptionScratch gCaptionScratch;
+
 typedef struct {
     /* 0x00 */ s32 mode;
     /* 0x04 */ u8 unk_04[0x10];
@@ -32,6 +50,8 @@ void StoryCaption_PrintInsertion(StoryCaption *box);
 void StoryCaption_NewLine(StoryCaption *box);
 void StoryCaption_Close(StoryCaption *box);
 void StoryCaption_CheckSkip(StoryCaption *box);
+BOOL StoryCaption_ConvertKoreanGlyph(u8 *first, u8 *second);
+void StoryCaption_Update(StoryCaption *box);
 void StoryCaption_Confirm(StoryCaption *box);
 void StoryCaption_ClearPanel(void);
 void StoryCaption_ClearPage(void);
@@ -41,5 +61,13 @@ u8 StoryCaption_ReadTag(StoryCaption *box, BOOL insertion);
 u8 *StoryCaption_GetTiles(StoryCaption *box);
 void StoryCaption_PlayTick(StoryCaption *box, BOOL unused);
 void Story_PlayCue(s32 cue);
+
+static inline void StoryCaption_AdvanceColumn(StoryCaption *box, s32 width)
+{
+    box->column += width;
+    if (box->column >= 40) {
+        StoryCaption_NewLine(box);
+    }
+}
 
 #endif // OV031_STORY_CAPTION_H

@@ -19,11 +19,6 @@
 #define CAPTION_TOUCH_ENABLED TRUE
 #define CAPTION_REQUIRE_HOLD  FALSE
 
-enum {
-    CAPTION_PRINTING = 3,
-    CAPTION_CLOSED = 6
-};
-
 static inline BOOL CaptionTouchReady(void)
 {
     if (!CAPTION_TOUCH_ENABLED) {

@@ -2181,6 +2181,68 @@ a press flag with invalid coordinates to check the caption's own
 validity guard and the independent A/B paths. Calibration and physical
 stylus hardware are outside this replay.
 
+#### Shorten pauses inside dialogue
+
+Set `CAPTION_MAX_WAIT` to 30 in
+[story_caption_update.c](../../src/ov031/story_caption_update.c) to
+limit each explicit `\waNNN` delay to 30 updates. Zero preserves the
+original rule. A wait of 29 still takes 29 updates. Two consecutive
+waits of 1 and 60 take 31 updates with the cap. The
+[letter interval](#speed-up-story-dialogue), insertion timing and
+page confirmation use separate controls.
+
+In overlay 31, `StoryCaption_Update` calls `StoryCaption_ReadCommand`
+and then updates the box recursively. A positive wait counts that
+first update. The cursor stays after the six command bytes until the
+countdown finishes. A zero wait continues immediately. The
+[original waits](rpg_text.md#timed-pauses-and-system-strings) include 30 and 60
+updates. This setting does not affect a script wait outside a message.
+
+For a visible test, [export the messages](rpg_text.md#edit-a-message)
+and copy just `hom01_e.jsonl` into a fresh `../wait-test` directory.
+Replace line ID 52 with this JSON record.
+
+```json
+{"id": 52, "text": "A\\wa300B"}
+```
+
+On Windows use melonDS 1.1 and the same message in both builds.
+The check uses an isolated English save beside Klaus. Build both
+ROMs because the test compares overlay 31 in the mod and PAC images.
+Keep the
+original build options for the final configure step.
+
+```sh
+ninja sha1 shift-ov031
+python tools/check_story_wait.py build/eur/shift-ov031
+python tools/configure.py eur --rpg-text ../wait-test
+ninja mod pac
+python tools/check_story_wait.py build/eur/mod --packed build/eur/pac/yugioh2011_eur.nds --melonds C:/tools/melonDS.exe
+# Set CAPTION_MAX_WAIT to 30.
+ninja mod pac
+python tools/check_story_wait.py build/eur/mod --cap 30 --packed build/eur/pac/yugioh2011_eur.nds --melonds C:/tools/melonDS.exe
+python tools/check_story_sound.py build/eur/mod --interval 3
+# Restore CAPTION_MAX_WAIT to 0.
+python tools/configure.py eur
+ninja sha1 mod pac-sha1
+```
+
+The cap grows the update from 796 to 812 bytes on the mod link.
+The position helper moves from 0x02175AB8 to 0x02175AC8.
+
+The ARM replay supplies zero letter delay and checks the countdown
+on every update. It covers zero, one, both sides of the limit, a pair
+of waits, a line break and an inserted name. Both builds end on the
+same **AB** pixels and resume the script. The separate interval check
+uses the unmodified English line in the mod link.
+
+The screen check measures the time between **A** and **AB**, then
+presses the A button and checks the map. With frame limiting enabled
+the original pause should last about five seconds and the shorter
+one about half a second. Screen polling and host speed affect this
+measurement. The driver requires at least four seconds for the
+original and 0.2 to under three seconds for the edit.
+
 #### Speed up story dialogue
 
 In [story_caption_speed.c](../../src/ov031/story_caption_speed.c),

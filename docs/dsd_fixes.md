@@ -2916,6 +2916,20 @@ overlay 7. Keep the shared declaration of `data_0212606c` in
 the same sub BG tile base. Name the adjacent accessor with
 `python tools/rename_symbol.py func_ov031_02175338 StoryCaption_GetTiles`.
 
+## Overlay 31 caption update
+
+Preview this map with `python tools/rename_symbol.py -n --map names.txt`
+and apply it without `-n`. The update spans 0x0217579C to 0x02175AB8.
+Its 20 calls include the recursive call at 0x021758E4. Existing
+relocations cover the calls and three literals, including
+`gCaptionScratch + 3` for the body glyph. The command reader remains
+a separate object from the ROM.
+
+```text
+func_ov031_02174c90 StoryCaption_ReadCommand
+func_ov031_0217579c StoryCaption_Update
+```
+
 ## Overlay 31 caption scratch space
 
 At 0x02175984 the body reader stores three bytes at offsets 3–5

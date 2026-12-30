@@ -189,7 +189,7 @@ def printing_delays(interval, elapsed, speed):
 
 def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), system=None, card=None,
                  number=None, continuation=None, capture=None, interval=None, expected_updates=None,
-                 insert_cap=0, expected_branch=None, origin=(8, 136), b_advances=True):
+                 insert_cap=0, expected_branch=None, origin=(8, 136), b_advances=True, wait_cap=0):
     """Execute states 14 and 1, skipping the unrelated world update and frame tail."""
     story, cpu = branch.story, branch.cpu
     addr, word = story.addr, story.word
@@ -343,7 +343,7 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
         speed = caption_speed(text)
         selected = profile_bit if expected_branch is None else expected_branch
         steps = caption_updates(lang, text, profile=selected, controls=controls, player=player,
-                                system=system, card=card, number=number)
+                                system=system, card=card, number=number, wait_cap=wait_cap)
         for pos, column, line, color, glyph, insert_pos, remaining in steps:
             waiting = line == 3 or pos > len(text)
             inserting = insert_pos is not None and glyph is not None

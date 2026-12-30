@@ -152,7 +152,8 @@ def caption_speed(text: bytes) -> int | None:
     return None
 
 
-def caption_updates(lang, text, *, profile=0, controls=None, player=None, system=None, card=None, number=None):
+def caption_updates(lang, text, *, profile=0, controls=None, player=None, system=None, card=None, number=None,
+                    wait_cap=0):
     """Include remaining wait ticks after each update, or None outside a wait."""
     pos = 5 if caption_speed(text) is not None else 0
     column = line = 0
@@ -202,6 +203,8 @@ def caption_updates(lang, text, *, profile=0, controls=None, player=None, system
             command = data[pos:pos + 2]
             if command == b"wa" and data[pos + 2:pos + 5].isdigit():
                 ticks = int(data[pos + 2:pos + 5])
+                if wait_cap:
+                    ticks = min(ticks, wait_cap)
                 pos += 5
                 # The recursive update already consumes the first tick.
                 for remaining in reversed(range(ticks)):

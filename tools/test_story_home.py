@@ -49,6 +49,25 @@ def home_frames(monkeypatch):
     return frames, area, line
 
 
+@pytest.mark.parametrize("cap,duration,ok", [(0, 5, True), (30, 0.5, True), (0, 0.5, False), (30, 5, False)])
+def test_caption_wait(monkeypatch, cap, duration, ok):
+    frames, area, _ = home_frames(monkeypatch)
+    frames.insert(4, {area: 0})
+    monkeypatch.setattr(driver, "caption_matches", Mock(side_effect=[True, True]))
+    driver.time.monotonic.side_effect = [0, 0, 0, 1, 1 + duration, 10]
+
+    def play():
+        driver.play(None, 1, False, None, None, resume=True, nearby=True, reply=52, confirm_caption="button",
+                    caption=object(), caption_wait=(object(), cap))
+
+    if ok:
+        play()
+        assert driver.press.call_args.args[2] == "A"
+    else:
+        with pytest.raises(SystemExit, match="unexpected pause"):
+            play()
+
+
 def test_caption_b(monkeypatch):
     frames, area, line = home_frames(monkeypatch)
 

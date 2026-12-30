@@ -225,7 +225,8 @@ from CSV and check the English or Spanish result in melonDS.
 the speaker name in place. [Choose either dialogue alternative](formats/rpg_text.md#choose-a-caption-branch)
 without changing the player's appearance.
 [Speed up story dialogue](formats/rpg_ws.md#speed-up-story-dialogue)
-and compare the updates to confirmation on the same line. You can also
+and compare the updates to confirmation on the same line. The caption update now links from C.
+[Cap each scripted pause](formats/rpg_ws.md#shorten-pauses-inside-dialogue) or
 [shorten the delay inside inserted names](formats/rpg_ws.md#speed-up-inserted-names)
 while keeping the surrounding text at its scripted speed. To change
 just one new translation, [set the interval in its CSV cell](formats/rpg_text.md#set-the-speed-of-one-translation).

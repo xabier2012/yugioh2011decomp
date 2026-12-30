@@ -172,7 +172,7 @@ def check_skip(cpu, addr, box, call, interval):
     cpu.mem_write(box, struct.pack("<I", 3))
     cpu.mem_write(box + 0x24, struct.pack("<5I", 3, 3, 0, 2, 0))
     for remaining in (1, 0):
-        call("func_ov031_0217579c", box, [])
+        call("StoryCaption_Update", box, [])
         expect("pending wait", struct.unpack("<5I", cpu.mem_read(box + 0x24, 20)),
                (3, interval, 0, remaining, 0))
     for line in (0, 1, 2):
@@ -297,7 +297,7 @@ def check(root, header, cue, *, buttons_only, hold, interval=None, b_advances=Tr
                 cpu.mem_write(SUB_BG, dirty)
                 active = accept and mode == 14
                 events = expected_cue(cue, enabled) + wait if active else []
-                call("func_ov031_0217579c", box, events)
+                call("StoryCaption_Update", box, events)
                 expect("field mode", struct.unpack("<I", cpu.mem_read(state + 0xC8, 4))[0],
                        1 if active and not more else mode)
                 expect("caption mode", struct.unpack("<I", cpu.mem_read(box, 4))[0],

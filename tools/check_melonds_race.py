@@ -385,10 +385,11 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
          answer=None,
          language="EN", west=103, confirm_caption=None, compare_patch=False, samples=None, caption=None,
          impact_damage=None, object_cooldown=None, start_life=70, own=None, slow=None, launch=False, boost=False, jet=False,
-         loaner_side=None, hands_free=None, slow_road=False, prompt_frames=None, start_lines=None):
+         loaner_side=None, hands_free=None, slow_road=False, prompt_frames=None, start_lines=None, caption_wait=None):
     outline, start_x = ROADS[course]
     phase, last = "Continue", 0
     prompt_start = None
+    wait_start = None
     timed_run = launch or (compare_patch and samples is not None)
     left = right = 0
     distance = 0
@@ -414,7 +415,7 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
     replies = REPLIES[language]
 
     def inspect(user, hwnd, image):
-        nonlocal phase, last, left, right, distance, prompt_start
+        nonlocal phase, last, left, right, distance, prompt_start, wait_start
         screen = image.crop((0, image.height - HEIGHT * 2, WIDTH, image.height)).convert("RGB")
 
         def crc(rect):
@@ -556,7 +557,19 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
                 if line not in replies.values():
                     return None
                 expect("Klaus after Continue", line, replies[reply])
+            if caption_wait is not None and wait_start is None:
+                if caption_matches(screen, caption_wait[0]):
+                    wait_start = time.monotonic()
+                elif caption_matches(screen, caption):
+                    raise SystemExit("missed the first glyph before the pause")
+                return None
             if caption is None or caption_matches(screen, caption):
+                if caption_wait is not None:
+                    pause = time.monotonic() - wait_start
+                    print(f"Klaus first to second glyph: {pause:.2f} s", flush=True)
+                    # Allow for screen polling and slower hosts. ARM checks the exact count.
+                    if not (0.2 <= pause < 3 if caption_wait[1] else pause >= 4):
+                        raise SystemExit("unexpected pause between glyphs")
                 if prompt_frames is not None:
                     # Sample the separate animation only after the text has settled.
                     if prompt_start is None:
@@ -685,7 +698,7 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
           followup=None, answer=None,
           compare_patch=False, samples=None, caption=None, impact_damage=None, object_cooldown=None, start_life=70, own=None,
           slow=None, launch=False, boost=False, jet=False, loaner_side=None, hands_free=None,
-          slow_road=False, prompt_frames=None, start_lines=None):
+          slow_road=False, prompt_frames=None, start_lines=None, caption_wait=None):
     with tempfile.TemporaryDirectory(prefix="byyp-race-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -704,7 +717,7 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
                 reply = HOME.first if caption is not None else 120 if answer == 0 else HOME.original
             play(root, course, moved, seconds, finish, resume=True, reply=reply, nearby=True, answer=answer,
                  language=language, confirm_caption=confirm_caption, caption=caption, followup=followup,
-                 prompt_frames=prompt_frames)
+                 prompt_frames=prompt_frames, caption_wait=caption_wait)
             result = f", then {followup}" if followup is not None else ""
             if answer is not None:
                 result += f" after choice {answer}"

@@ -126,6 +126,14 @@ def test_caption_wait_counts_the_dispatch_update(ticks):
     assert frames[-2:] == [(8, 2, 0, 15, b"Z", None, None), (9, 2, 0, 15, None, None, None)]
 
 
+def test_caption_wait_cap_applies_to_each_command():
+    frames = list(rpg.caption_updates("e", b"A\\wa000\\wa001\\wa300B\\wa002C", wait_cap=3))
+    assert [(f[0], f[-1]) for f in frames if f[-1] is not None] == [
+        (13, 0), (19, 2), (19, 1), (19, 0), (26, 1), (26, 0),
+    ]
+    assert [f[4] for f in frames if f[4]] == [b"A", b"B", b"C"]
+
+
 def test_caption_waits_across_branches_and_pages():
     text = b"@M\\wa002@F\\wa001@OZ\\wa002"
     for bit, expected in ((0, [1, 0, 1, 0]), (1, [0, 1, 0])):

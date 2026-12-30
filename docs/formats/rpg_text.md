@@ -495,10 +495,10 @@ and check with the same data and the forced branch.
 
 ```sh
 python tools/configure.py eur --rpg-text ../caption-test
-ninja pac
+ninja mod pac
 python tools/check_story_tags.py build/eur/mod --packed build/eur/pac/yugioh2011_eur.nds --melonds /path/to/melonDS.exe
 # Set CAPTION_PROFILE_BRANCH to 1.
-ninja pac
+ninja mod pac
 python tools/check_story_tags.py build/eur/mod --branch F --packed build/eur/pac/yugioh2011_eur.nds --melonds /path/to/melonDS.exe
 # Restore (-1) and the original configure options.
 python tools/configure.py eur
@@ -553,7 +553,7 @@ it replaces bytes B7, BC and BD with 95, 8C and 9C in the message
 buffer before drawing.
 
 For a visual check, reuse the short [Klaus line](#choose-a-caption-branch)
-with the profile choice at its default. Rebuild with `ninja pac` for
+with the profile choice at its default. Rebuild with `ninja mod pac` for
 each origin. Append `--packed build/eur/pac/yugioh2011_eur.nds --melonds /path/to/melonDS.exe`
 to each `build/eur/mod` check. The Windows driver compares text and
 shadow pixels, samples the rightmost 48 pixels of the dialogue area
@@ -574,7 +574,7 @@ backslash.
 | `\wa030` | `man10` 31 | French 35, Italian 29, Spanish 40 |
 | `\It00` | `std04` 61, `tow04` 61 | French 30 in both |
 
-**Wait.** Start 0x0217579C in mode 3 with +0x14 pointing at the
+**Wait.** The [caption update](rpg_ws.md#shorten-pauses-inside-dialogue) can cap these waits from C. With the original settings, start 0x0217579C in mode 3 with +0x14 pointing at the
 backslash, +0x100 set to 1 and zero delay. The handler at 0x02174EBC
 uses 0x02175B18 to read three digits into +0x30. The recursive
 update consumes the first tick. For `\wa030`, the first return

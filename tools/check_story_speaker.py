@@ -1,16 +1,23 @@
 """Replay both Klaus home calls and check the same IDs in another map."""
 
 import argparse
+import struct
 import zlib
 from pathlib import Path
 
+import lz
+import nscr
 import pac
 from check_display_cells import expect
-from check_rpg_paths import StoryReplay
+from check_rpg_paths import STACK, StoryReplay
 from check_story_dialogue import check_dialogue, message
 from check_story_lines import caption_image
 from check_story_text import PAGE_BYTES, SUB_BG
 from message_text import LANGUAGES
+from unicorn import UC_HOOK_CODE
+from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R3
+
+MAP = 0x0620E000
 
 # Script call, original name, message.
 CASES = {
@@ -21,6 +28,67 @@ CASES = {
 
 
 class SpeakerReplay(StoryReplay):
+    def prepare_frame(self):
+        screen = lz.decompress(self.archives.members["RPG2D"]["mess_w.lznscr"])
+        self.columns = [tuple(struct.unpack_from("<H", screen, nscr.START + 64 * y + 2 * x)[0]
+                              for y in range(3)) for x in range(5)]
+        self.cpu.mem_write(self.state + 0x7BC, b"".join(struct.pack("<3H", *c) for c in self.columns))
+        self.cpu.mem_write(MAP + 13 * 64, b"\xA5" * (5 * 64))
+
+    def check_frame(self, label, lang):
+        size = len(label)
+        width = size if lang in ("j", "k") or not size else (6 * size + 11) // 8
+        offset = self.inset if width and width + self.inset <= 21 else 0
+        pieces = ([1] + [3] * (offset - 1)) if offset else []
+        pieces += [0] + [2] * width + [4] if width else [1]
+        pieces += [3] * max(0, 21 - width - offset)
+        expected = bytearray(b"\xA5" * (5 * 64))
+        for x, piece in enumerate(pieces):
+            for y, tile in enumerate(self.columns[piece]):
+                struct.pack_into("<H", expected, (y + 1) * 64 + x * 2, tile)
+        expect(f"{lang} frame and neighboring cells for {label!r}",
+               self.cpu.mem_read(MAP + 13 * 64, len(expected)) == expected, True)
+        return offset * 8
+
+    def direct(self):
+        """Call the string initializer with staged buffers and the profile font loader intercepted."""
+        cpu = self.cpu
+        box = self.state + 0x3DC
+        speaker = STACK + 0x100
+        body = STACK + 0x200
+        loads = []
+
+        def loader(uc, pc, size, data):
+            loads.append(uc.reg_read(UC_ARM_REG_R0))
+            uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+        pc = self.addr["Font_LoadPairs"]
+        hook = cpu.hook_add(UC_HOOK_CODE, loader, begin=pc, end=pc)
+        try:
+            for lang, name in (("e", b""), ("e", b"Klaus"), ("e", b"A" * 24), ("e", b"A" * 26),
+                               ("j", b"A" * 30), ("k", b"A" * 20), ("e", b"\\Na0001")):
+                self.prepare_frame()
+                self.call("TextPage_Init", box + 0xA4, 32, 24, thumb=True)
+                cpu.mem_write(self.addr["gSaveProfile"] + 0x2438, struct.pack("<I", LANGUAGES.index(lang) << 8))
+                cpu.mem_write(self.addr["gSaveProfile"] + 12, b"\xF9MAX\0")
+                cpu.mem_write(speaker, name + b"\0")
+                cpu.mem_write(body, b"Body\0")
+                cpu.mem_write(STACK, bytes(4))
+                cpu.reg_write(UC_ARM_REG_R3, 73)
+                loads.clear()
+                self.call("StoryCaption_OpenStrings", box, speaker, body, limit=2000000)
+                player = name == b"\\Na0001"
+                label = b"@EMAX@O" if player else name
+                address = self.addr["gCaptionNameText"] if player else speaker
+                expect("speaker pointer", self.word(box + 4), address)
+                expect("speaker string", bytes(cpu.mem_read(address, len(label) + 1)), label + b"\0")
+                expect("font switches", loads, [128, 128] if player else [])
+                expect("body, fourth argument and cursor", (self.word(box + 8), self.word(box + 16),
+                                                          self.word(box + 20)), (body, 73, body))
+                self.check_frame(label, lang)
+        finally:
+            cpu.hook_del(hook)
+
     def check_entries(self, stem, script, rows):
         b = self.branches
         b.bind(script)
@@ -34,11 +102,13 @@ class SpeakerReplay(StoryReplay):
                     argument = name if name < 0x8000 else name | 0xFFFF0000
                     self.call("TextPage_Init", self.state + 0x3DC + 0xA4, 32, 24, thumb=True)
                     self.cpu.mem_write(SUB_BG, bytes(PAGE_BYTES))
+                    self.prepare_frame()
                     b.expect(call, 0x882, argument, line, 0xFFFFFFFF, 0, 1, start=call - 11)
                     before = bytes(self.cpu.mem_read(profile, 22))
                     check_dialogue(b, LANGUAGES.index(lang), caption=(group, name, line), title_id=title)
                     expect("profile name and language", self.cpu.mem_read(profile, 22) == before, True)
                     label = message(self.archives, lang, title)[0]
+                    offset = self.check_frame(label, lang)
                     if name & 0x8000:
                         expect("empty speaker", label, b"")
                     elif title == 204:
@@ -47,20 +117,41 @@ class SpeakerReplay(StoryReplay):
                         expect("ordinary speaker", label, b"Klaus")
                     if call == 0x3BE5 and lang == "e":
                         self.page = caption_image(self.cpu.mem_read(SUB_BG + 14 * 1024, 7 * 1024))
+                        self.offset = offset
+                        expect("left edge of ink", self.page.getbbox()[0], 9 + offset)
                         expect("speaker ink", self.page.histogram()[15], 39 if self.hidden else 81)
 
 
-def check_screen(emulator, link, rom, page):
+def frame_matches(screen, offset, width):
+    """Match the gold outline. The translucent frame blends with the scene below it."""
+    pixels = screen.load()
+
+    def gold(x, y):
+        red, green, blue = pixels[x + offset, y + 112]
+        return red >= 235 and green >= 220 and blue < 100
+
+    edge = (width + 1) * 8
+    for y in range(5):
+        left = range(4, 8) if not y else (4 - y,)
+        right = range(4) if not y else (min(3 + y, 5),)
+        for x in range(8):
+            if gold(x, y) != (x in left) or gold(x + edge, y) != (x in right):
+                return False
+    return True
+
+
+def check_screen(emulator, link, rom, page, offset, hidden):
     from check_melonds_race import REPLIES, check
 
     def matches(screen):
         if zlib.crc32(screen.crop((6, 136, 188, 183)).tobytes()) != REPLIES["EN"][52]:
             return False
-        # Compare the speaker with the linked renderer while leaving the frame out.
+        if not frame_matches(screen, offset, 3 if hidden else 5):
+            return False
         colors = {(251, 251, 251): 15, (0, 0, 0): 8}
         pixels, indices = screen.load(), page.load()
         return all(colors.get(pixels[x, y], 0) == indices[x, y - 112]
-                   for y in range(117, 130) for x in range(8, 39))
+                   for y in range(117, 130) for x in range(8 + offset, 39 + offset))
 
     check(emulator, link, rom, 1, home_value=0, confirm_caption="button", caption=matches)
 
@@ -68,6 +159,7 @@ def check_screen(emulator, link, rom, page):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
+    parser.add_argument("--inset", type=int, default=0, choices=range(22), help="speaker offset in columns")
     parser.add_argument("--hidden", action="store_true", help="expect CAPTION_HIDE_KLAUS_52 enabled")
     parser.add_argument("--melonds", type=Path, help="check the English label, original body and return to the map")
     args = parser.parse_args()
@@ -77,10 +169,12 @@ def main():
         for stem in CASES:
             replay = SpeakerReplay(link, files)
             replay.hidden = args.hidden
+            replay.inset = args.inset
             replay.story_requests(stem, False)
             if args.melonds and stem == "hom01":
-                check_screen(args.melonds, link, rom, replay.page)
-        print(f"{link} speaker OK: hidden={args.hidden}, five calls in English and Spanish, profile unchanged")
+                check_screen(args.melonds, link, rom, replay.page, replay.offset, args.hidden)
+        replay.direct()
+        print(f"{link} speaker OK: inset={args.inset}, hidden={args.hidden}, five calls in English and Spanish, profile unchanged")
 
 
 if __name__ == "__main__":

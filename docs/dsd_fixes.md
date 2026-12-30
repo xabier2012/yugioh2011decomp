@@ -2916,6 +2916,21 @@ overlay 7. Keep the shared declaration of `data_0212606c` in
 the same sub BG tile base. Name the adjacent accessor with
 `python tools/rename_symbol.py func_ov031_02175338 StoryCaption_GetTiles`.
 
+## Overlay 31 speaker columns and direct strings
+
+Both units already have their relocations. Keep the 76-byte column
+writer separate from the original frame routine at 0x021745E4.
+The direct string initializer ends at 0x02175FF8 and takes a fifth
+argument on the stack that it does not read. The prefix stays in the
+original data object. Preview the map with
+`tools/rename_symbol.py -n --map names.txt` and apply it without `-n`.
+
+```text
+func_ov031_02174598 StoryCaption_DrawFrameColumn
+func_ov031_02175e28 StoryCaption_OpenStrings
+data_ov031_02187544 gCaptionNamePrefix
+```
+
 ## Overlay 31 message initialization
 
 The ARM unit at 0x02175FF8..0x0217623C has two incoming calls at
@@ -2955,7 +2970,7 @@ data_ov031_021c9dac sCaptionEntry
 The unit at 0x02175C60..0x02175E28 owns the 256-byte entry at
 0x021C9DAC and 80 bytes of aligned strings at 0x021874F4..0x02187544.
 Replace the five generated data names at 0x021874F4, 0x02187508,
-0x02187510, 0x02187520 and 0x02187534 with `@773` through `@777`
+0x02187510, 0x02187520 and 0x02187534 with `@781` through `@785`
 in order and append `local` to each. Compile this unit with
 `-str reuse` so both paths refer to the same `system` string.
 Objdiff credits the entry but omits the padded strings from its
@@ -2967,7 +2982,7 @@ The shared header also renumbers the labels in the next two units.
 The unit at 0x02175B74..0x02175C60 owns the 256-byte buffer at
 0x021C9AAC and three strings at 0x021874E8, 0x021874EC and
 0x021874F0. In the overlay 31 symbol list replace the generated
-data names with `@669`, `@670` and `@671` in that order. Append
+data names with `@677`, `@678` and `@679` in that order. Append
 `local` to each line. These are compiler labels for `@J`, `@E` and
 `@O`. Check the object symbols again if the declarations change.
 Each string takes three bytes including the terminator. The compiler
@@ -2980,7 +2995,7 @@ the matched data count. Check the linked bytes with `ninja sha1`.
 The unit at 0x02174C90..0x021751FC also owns 16 bytes of read-only
 data at 0x02181008. The compiler copies four decimal divisors to the
 stack. Keep the existing load at 0x021751F4. In the overlay 31 symbol
-list replace `data_ov031_02181008` with `@705` and append `local`.
+list replace `data_ov031_02181008` with `@713` and append `local`.
 This anonymous initializer is outside the C identifier syntax of
 `rename_symbol.py`. Check the local name in the link map and run
 `ninja check` after any change to the unit or its headers.

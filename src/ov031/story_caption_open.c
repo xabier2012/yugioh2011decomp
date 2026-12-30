@@ -2,25 +2,12 @@
 #pragma optimize_for_size off
 
 #include <mi.h>
-#include <string.h>
-
-#include "font.h"
-#include "ov031/story_caption.h"
-#include "registers.h"
-#include "variables.h"
+#include "ov031/story_speaker.h"
 
 // Use the localized unknown speaker for Klaus's home message 52.
 #define CAPTION_HIDE_KLAUS_52 0
 
-extern const char gCaptionEmptyText[];
 extern char gCaptionBodyText[256];
-
-static inline void ShowObjects(void)
-{
-    u32 layers = (REG_DB_DISPCNT & 0x1F00) >> 8;
-
-    REG_DB_DISPCNT = (REG_DB_DISPCNT & ~0x1F00) | ((layers | 0x10) << 8);
-}
 
 void StoryCaption_OpenMessage(StoryCaption *box)
 {
@@ -72,31 +59,5 @@ void StoryCaption_OpenMessage(StoryCaption *box)
     box->unk_4C = 0;
     box->skipLocked = FALSE;
     box->unk_80 = -1;
-    box->language = data_0212606c.options.language;
-    box->visible = TRUE;
-    if (box->language != TEXT_JAPANESE && box->language != TEXT_KOREAN) {
-        box->language = 1;
-    }
-    Font_SetLanguage(box->language);
-    StoryCaption_ClearRows(box, 0);
-    StoryCaption_ClearPanel(box);
-    StoryCaption_ClearPage(box);
-    StoryCaption_DrawSpeakerFrame(strlen(box->speaker));
-    box->mode = CAPTION_PRINTING;
-    if (player == TRUE) {
-        Font_Reset();
-        Font_SetLanguage(0);
-        Font_LoadPairs(0x80);
-    }
-    StoryCaption_DrawSpeaker(box, 8, 116, box->speaker, 15);
-    // The original checks for an empty label but enables sprites in both branches.
-    if (strcmp(box->speaker, gCaptionEmptyText)) {
-        ShowObjects();
-    } else {
-        ShowObjects();
-    }
-    if (player == TRUE) {
-        Font_SetLanguage(box->language);
-        Font_LoadPairs(0x80);
-    }
+    StartPrinting(box, player);
 }

@@ -63,6 +63,8 @@ typedef struct {
     /* 0x124 */ char group[];
 } StoryCaption; // Known prefix of the field message box.
 
+void StoryCaption_OpenStrings(StoryCaption *box, const char *name, u8 *body, s32 arg, s32 unused);
+void StoryCaption_DrawFrameColumn(s32 piece, s32 x, s32 y);
 void StoryCaption_OpenMessage(StoryCaption *box);
 void StoryCaption_DrawSpeakerFrame(s32 length);
 void StoryCaption_GetPosition(StoryCaption *box, s32 *x, s32 *y);

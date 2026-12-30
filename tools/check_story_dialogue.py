@@ -151,7 +151,11 @@ def check_dialogue(branch, language, *, alternate=None, caption=None, return_pc=
     cpu.mem_write(body, b"\xA5" * rpg_text.BUFFER_SIZE)
     story.reads = []
 
-    with dialogue_reads(story, lang, requests, sp - 0x148):
+    # The message initializer saves more registers when it also moves the frame.
+    push = story.word(story.addr["StoryCaption_OpenMessage"])
+    check("message initializer push", push >> 16, 0xE92D)
+    frame_size = ((push & 0xFFFF).bit_count() * 4 + 7) & ~7
+    with dialogue_reads(story, lang, requests, sp - 0x130 - frame_size):
         branch.finish()
     if added:
         check("appended line initial interval", story.word(state + 0x3DC + 0x28), 3)

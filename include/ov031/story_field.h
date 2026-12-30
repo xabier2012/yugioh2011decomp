@@ -17,6 +17,8 @@ typedef struct {
     /* 0x590 */ u8 unk_590[0x108];
     /* 0x698 */ s32 choiceCount;
     /* 0x69C */ s32 choiceCursor;
+    /* 0x6A0 */ u8 unk_6A0[0x7BC - 0x6A0];
+    /* 0x7BC */ u16 speakerColumns[5][3];
 } StoryFieldState;
 
 extern StoryFieldState data_ov031_021bcb24;

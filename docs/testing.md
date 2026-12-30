@@ -815,6 +815,13 @@ six fewer updates and both surrounding letters retain their spacing.
 Use the Helio trade in `tools/check_exchange_entry.py --melonds`
 for the return to dialogue after the card award.
 
+For [frame placement](formats/rpg_text.md#move-the-speaker-frame),
+use `tools/check_story_speaker.py --inset N` with the matching build.
+The ARM checks use the five original frame pieces and compare all
+three rows and their neighbors. Direct string cases supply buffers
+and intercept profile font loads. The English screen check uses
+the original body, frame corner, label pixels and return to the map.
+
 For a [speaker override](formats/rpg_text.md#hide-one-speaker-label),
 run `tools/check_story_speaker.py` on the affected links. Add
 `--hidden` for the unknown label. This checks five script calls per

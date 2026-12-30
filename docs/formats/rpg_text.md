@@ -779,6 +779,47 @@ Both profiles parse all 92 messages with the localized name for CID
 0x2044, `number=10` and `player=("e", b"MAX")`. This checks the
 syntax with sample inputs. The caller determines the actual values.
 
+## Move the speaker frame
+
+Set `CAPTION_SPEAKER_INSET` in
+[story_speaker.h](../../include/ov031/story_speaker.h) to the number
+of eight-pixel columns to add at the left. Zero keeps the original
+layout. With two columns, Klaus's text begins at x = 24 instead of 8.
+The message body and portrait keep their positions.
+
+The [script message path](../../src/ov031/story_caption_open.c) and
+the [direct string path](../../src/ov031/story_caption_strings.c)
+share the layout and font switch. Commands 0x880 and 0x881 pass
+strings to the latter. An initial `\Na` followed by four digits
+selects a name, with 0001 reserved for the profile. A literal name
+is used directly. Test this path with staged strings in ARM.
+
+The existing frame routine at 0x021745E4 still draws first.
+The [column writer](../../src/ov031/story_caption_column.c) copies
+three cells per column from the five pieces cached at field state
++0x7BC. They come from the top left of `RPG2D.pac/mess_w.lznscr`.
+The edit keeps the body corner at column zero and redraws the raised
+label on rows 14 through 16. Empty labels keep the original layout.
+
+For Japanese and Korean, count one inner column per encoded byte.
+For other languages, a nonempty label uses `(6 * bytes + 11) >> 3`
+columns. If the width plus inset exceeds 21, the original position
+is retained. For example, an inset of two fits 19 inner columns
+but leaves a 20-column name in place.
+
+```sh
+ninja sha1 shift-ov031
+python tools/check_story_speaker.py build/eur build/eur/shift-ov031
+# Set CAPTION_SPEAKER_INSET to 2 and keep CAPTION_HIDE_KLAUS_52 off.
+ninja mod
+python tools/check_story_speaker.py build/eur/mod --inset 2 --melonds C:/tools/melonDS.exe
+```
+
+With this edit the direct initializer grows from 464 to 648 bytes.
+The message initializer moves to 0x021760B0 and grows from 580 to
+760 bytes. The melonDS check uses an isolated English home save.
+Restore the inset to zero and run `ninja sha1 mod`.
+
 ## Hide one speaker label
 
 Set `CAPTION_HIDE_KLAUS_52` to 1 in

@@ -87,7 +87,7 @@ def dialogue_reads(story, lang, parts, buffer):
     """Check localized reads even when intervening font loads use the same PAC hooks."""
     requests = deque(parts)
     reads = []
-    temp = story.addr["data_ov031_021c9dac"]
+    temp = story.addr["sCaptionEntry"]
 
     def part(uc, pc, size, user):
         if not requests or story.pending_lookup:

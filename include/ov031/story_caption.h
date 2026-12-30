@@ -10,6 +10,14 @@ enum {
     CAPTION_CLOSED = 6
 };
 
+enum {
+    INSERT_NAME = 0,
+    INSERT_LOCAL = 1,
+    INSERT_SYSTEM_BODY = 2,
+    INSERT_SYSTEM = 3,
+    INSERT_CARD = 4
+};
+
 // The ordinary reader writes the second glyph through the same BSS base.
 // The name initializer clears 31 bytes. The last three bytes may be padding.
 typedef struct {
@@ -45,6 +53,7 @@ typedef struct {
     /* 0x10C */ s32 insertValue;
     /* 0x110 */ u32 recordKeys[4];
     /* 0x120 */ s32 insertKind;
+    /* 0x124 */ char group[];
 } StoryCaption; // Known prefix of the field message box.
 
 void StoryCaption_GetPosition(StoryCaption *box, s32 *x, s32 *y);
@@ -60,6 +69,7 @@ void StoryCaption_Close(StoryCaption *box);
 void StoryCaption_CheckSkip(StoryCaption *box);
 BOOL StoryCaption_ConvertKoreanGlyph(u8 *first, u8 *second);
 void StoryCaption_ReadCommand(StoryCaption *box);
+const char *StoryCaption_LookupInsertion(StoryCaption *box);
 void StoryCaption_Update(StoryCaption *box);
 void StoryCaption_Confirm(StoryCaption *box);
 void StoryCaption_ClearPanel(void);

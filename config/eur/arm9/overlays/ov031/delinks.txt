@@ -56,6 +56,12 @@ src/ov031/story_caption_name.c:
     .data       start:0x021874e8 end:0x021874f4
     .bss        start:0x021c9aac end:0x021c9bac
 
+src/ov031/story_caption_lookup.c:
+    complete
+    .text       start:0x02175c60 end:0x02175e28
+    .data       start:0x021874f4 end:0x02187544
+    .bss        start:0x021c9dac end:0x021c9eac
+
 src/ov031/story_choice_input.c:
     complete
     .text       start:0x02176900 end:0x02176914

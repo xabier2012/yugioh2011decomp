@@ -815,6 +815,12 @@ six fewer updates and both surrounding letters retain their spacing.
 Use the Helio trade in `tools/check_exchange_entry.py --melonds`
 for the return to dialogue after the card award.
 
+For a [localized card reference](formats/rpg_text.md#cite-a-specific-card-in-dialogue), run
+`tools/check_story_card.py` with the original switch and add
+`--solidarity` for CID 0x2098. The Spanish and English ARM checks
+cover the selector, the temporary card tables and a system string.
+Use `--packed` with `--melonds` for the English home scene.
+
 For a [dialogue alias](formats/rpg_text.md#use-a-player-alias-in-dialogue), run
 `tools/check_story_alias.py` on the original link and add `--alias`
 for the edit. The driver checks name formatting, font changes,

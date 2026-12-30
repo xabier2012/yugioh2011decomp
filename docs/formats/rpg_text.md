@@ -119,7 +119,8 @@ equals the text file length. Each block contains one NUL-terminated
 string padded with zeroes to a multiple of four bytes. An empty string
 occupies four bytes. Neither member is compressed.
 
-In BYYP overlay 31, the routine at `0x02175C60` constructs paths using
+In BYYP overlay 31, [StoryCaption_LookupInsertion](../../src/ov031/story_caption_lookup.c)
+at `0x02175C60` constructs paths using
 `%s_Idx_#.bin` and `%s_Txt_#.bin`. It selects the current group or
 `system`. At `0x02175D30`, [File_ReadPart](../arm9_main.md) reads
 eight bytes from the index at `id * 4`. At `0x02175D94` it reads
@@ -776,6 +777,58 @@ the linked code writes `:000`. The model rejects this value.
 Both profiles parse all 92 messages with the localized name for CID
 0x2044, `number=10` and `player=("e", b"MAX")`. This checks the
 syntax with sample inputs. The caller determines the actual values.
+
+## Cite a specific card in dialogue
+
+To mention a card by its localized name, set `CAPTION_CARD_01` to
+its CID in [story_caption_command.c](../../src/ov031/story_caption_command.c)
+and put `\Nd01` in the message. For example, 0x2098 selects
+Solidarity in English and Solidaridad in Spanish. Leave room for
+the longest translation on the page. Use a valid CID from the
+[card tables](cards.md#edit-card-names-and-descriptions).
+
+The default value 0 keeps the original behavior for every suffix.
+With the example enabled, only slot 01 temporarily replaces the
+selector while the reader copies the name. The original selector
+is restored, including the game's conversion of −1 to 10. Existing
+`\Nd00` rewards still show the card chosen by the script. This
+setting applies to the field reader across all languages. It does
+not edit the card itself or grant a copy.
+
+Copy the exported `hom01_e.jsonl` to an empty `../card-test`
+directory. Replace record 52 with this line.
+
+```json
+{"id": 52, "text": "A\\Nd01Z"}
+```
+
+Start with the unmodified reader. Use the same message in both
+builds. These commands assume Windows and melonDS 1.1. Restore
+any custom configure options at the end.
+
+```sh
+ninja sha1 shift-ov031
+python tools/check_story_card.py build/eur/shift-ov031
+python tools/configure.py eur --rpg-text ../card-test
+ninja mod pac
+python tools/check_story_card.py build/eur/mod --packed build/eur/pac/yugioh2011_eur.nds --melonds C:/tools/melonDS.exe
+# Set CAPTION_CARD_01 to 0x2098.
+ninja mod pac
+python tools/check_story_card.py build/eur/mod --solidarity --packed build/eur/pac/yugioh2011_eur.nds --melonds C:/tools/melonDS.exe
+# Restore CAPTION_CARD_01 to 0.
+python tools/configure.py eur
+ninja sha1 mod pac-sha1
+```
+
+Klaus has no card reward selected here. The original reader shows
+`AZ` because the default value 10 falls below the first CID and
+name index zero is empty. The edited reader shows `ASolidarityZ`.
+The screen check compares the text and shadow with the ARM replay,
+then confirms the return to the map. In ARM the same test uses
+English and Spanish tables, checks all ten releases and compares
+slots 00, 01 and 99 with Naturia Barkion selected. It also checks
+a system string using `\It00`. See [system message 505](#card-names-in-system-message-505)
+for the script path that supplies a real reward.
 
 ## Use a player alias in dialogue
 

@@ -9,7 +9,6 @@
 #include "save.h"
 
 extern void StoryCaption_CommandError(StoryCaption *box, const char *message);
-extern const char *StoryCaption_LookupInsertion(StoryCaption *box);
 
 extern const char gCaptionCommandError[];
 extern char gCaptionLookupText[];
@@ -24,11 +23,8 @@ extern u8 data_ov031_021b8b8d[];
 static u8 sCaptionPlayerAlias[] = "@E" "ACE" "@O";
 #endif
 
-enum {
-    INSERT_NAME = 0,
-    INSERT_SYSTEM = 3,
-    INSERT_CARD = 4
-};
+// A nonzero CID lets dialogue cite this card with Nd01 without changing the reward.
+#define CAPTION_CARD_01 0
 
 void StoryCaption_ReadCommand(StoryCaption *box)
 {
@@ -84,16 +80,26 @@ void StoryCaption_ReadCommand(StoryCaption *box)
             }
             break;
         }
-        case 'd':
-            StoryCaption_ReadTwoDigits(box);
+        case 'd': {
+            s32 slot = StoryCaption_ReadTwoDigits(box);
             if (box->insertValue == -1) {
                 box->insertValue = 10;
             }
             box->insertKind = INSERT_CARD;
+#if CAPTION_CARD_01
+            s32 selected = box->insertValue;
+            if (slot == 1) {
+                box->insertValue = CAPTION_CARD_01;
+            }
+#endif
             strcpy(gCaptionLookupText, StoryCaption_LookupInsertion(box));
+#if CAPTION_CARD_01
+            box->insertValue = selected;
+#endif
             box->insertCursor = (u8 *)gCaptionLookupText;
             box->mode = CAPTION_INSERTION;
             break;
+        }
         case 'g':
             StoryCaption_ReadTwoDigits(box);
             box->insertCursor = data_ov031_021b8b8d;

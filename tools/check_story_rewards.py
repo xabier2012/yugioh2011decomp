@@ -335,14 +335,18 @@ def card_tables(story, lang, cid, index, *, grant=False, display=None):
     cpu, addr = story.cpu, story.addr
     members = story.archives.members
     bin2 = members["bin2"]
-    raw_id, = struct.unpack_from("<H", bin2["card_intid.bin"], (cid - CID_FIRST) * 2)
+    # The field reader defaults an unset selector to 10. Card_GetInternalId returns zero for it.
+    if cid == 10 and not grant and display is None:
+        raw_id = 0
+    else:
+        raw_id, = struct.unpack_from("<H", bin2["card_intid.bin"], (cid - CID_FIRST) * 2)
     check("reward card index", raw_id & INDEX_MASK, index)
     first, _, end = struct.unpack_from("<III", bin2[f"card_indx_{lang}.bin"], index * 8)
     name = bin2[f"card_name_{lang}.bin"][first:end].rstrip(b"\0")
-    if not name or end > len(bin2[f"card_name_{lang}.bin"]):
+    if (not name) != (cid == 10) or end > len(bin2[f"card_name_{lang}.bin"]):
         raise SystemExit(f"invalid reward name for {cid:#x} in {lang}")
 
-    table = addr["data_ov031_021c992c" if grant else "data_ov031_021c9a68"]
+    table = addr["data_ov031_021c992c" if grant else "gCaptionCards"]
     consumer = "Card_AddCopies" if grant else "Card_GetName"
     if display:
         table, consumer = addr["data_ov031_021c98a4"], "Card_GetFrame"

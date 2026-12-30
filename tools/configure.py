@@ -1218,8 +1218,8 @@ def write_builds(n: ninja_syntax.Writer, project: Project, files: dict[str, byte
         obj = (project.build / source).with_suffix(".o")
         source_objects.append(obj.as_posix())
         lang = "-lang=c++" if source.suffix == ".cpp" else "-lang=c"
-        # Repeated paths in the startup table point to the same string objects.
-        if source.as_posix() == "src/ov002/startup.c":
+        # The startup table shares paths. Both caption paths share the "system" stem.
+        if source.as_posix() in ("src/ov002/startup.c", "src/ov031/story_caption_lookup.c"):
             lang += " -str reuse"
         # Keep the four public tables together so the halfword arrays retain 2-byte alignment.
         # The panel needs its animation slots and sprite state in one BSS section.

@@ -1312,6 +1312,60 @@ queue. The caller also requests a refresh of the selected row. The
 [alias check](#show-a-temporary-download-alias) follows both commands
 through the drawing loop.
 
+#### Require more space for a new peer
+
+Set `PEER_IMPORT_MIN_BLOCKS` to 4 in
+[peer_import.c](../../src/ov006/peer_import.c) to require an extra
+available block before importing an unfamiliar identity. The original
+minimum is 3. Leave the two code guards off for this example.
+
+```sh
+python tools/check_peer_import.py build/eur --space-only
+ninja mod
+python tools/check_peer_import.py build/eur/mod --space-only --min-blocks 4
+```
+
+A new download takes three 128-byte blocks with either setting.
+`Save_CountAvailableBlocks` subtracts the outstanding space reserved
+for lists from the physical free count and clamps the result at zero.
+A fresh directory has 190 available blocks. The threshold applies to
+the identity lookup in overlay 6. The [writer in main](../../src/main/save.c)
+chooses the destination separately and still requires three available
+blocks for a new record. Replacing a record has zero net block cost.
+
+| Incoming peer | Available | Minimum 3 | Minimum 4 |
+| --- | ---: | --- | --- |
+| New identity, code zero | 2 | Reject | Reject |
+| New identity, code zero | 3 | Create, 0 left | Reject, 3 left |
+| New identity, code zero | 4 | Create, 1 left | Create, 1 left |
+| Known identity, same code | 0 | Update | Update |
+| Known identity, new nonzero code | 3 | Create | Create |
+| New identity, another peer's code | 3 | Replace by code | Reject |
+
+To prevent a known identity creating another record under a new code,
+see [code matching](#reject-conflicting-peer-imports). To prevent
+a code collision replacing another identity, see
+[owner protection](#protect-the-owner-of-a-peer-code).
+
+The [ARM replay](../../tools/check_peer_import.py) fills the simulated
+cartridge through `Save_WriteList5` and checks capacity and complete
+records after a fresh load. A rejected import must issue no cartridge
+writes. With six available blocks the four-slot loop below saves peers
+0, 1 and 3 in order, leaving two records and zero available blocks.
+With the minimum at four it saves only peer 0 and leaves three blocks.
+The calls at 0x0215DE60 and 0x021640D4 ignore the return value.
+The check runs the second loop with supplied profiles, simulated radio
+and the prompt skipped. It does not verify a live wireless session.
+
+The separate `Duelist_CommitPeerProfile` step copies 64 bytes from
+connection context +0xB0 to profile +0x84 when the context exists.
+It commits the profile even without a context, clears the pending save
+flag and returns the inverse of `Save_HasIoError`. The test supplies the
+SDK console type and reloads the identity bytes after both commits.
+
+Restore 3, run `ninja sha1 mod` and repeat the edited link check
+without `--min-blocks 4`.
+
 #### Reject conflicting peer imports
 
 [Overlay 6](../../src/ov006/peer_import.c) looks up the first matching

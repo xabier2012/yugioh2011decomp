@@ -23,5 +23,6 @@ struct PeerExchange {
 
 BOOL Duelist_PrepareLocalPeer(PeerExchange *exchange);
 s32 Duelist_ImportPeer(s32 unused, const Duelist *duelist, const NamedDeck *deck, s32 unused3, s32 unused4);
+BOOL Duelist_CommitPeerProfile(void);
 
 #endif // OV006_PEER_IMPORT_H

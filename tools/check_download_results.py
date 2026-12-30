@@ -149,7 +149,7 @@ def resolve(save, outcome, overlay, second_id):
     expect("closing dialog", save.word(dialog), 2)
 
 
-def reload_records(root, image, records, generation, *, profile_deck=None):
+def reload_records(root, image, records, generation, *, profile_deck=None, available=None):
     with ExitStack() as hooks:
         reader = cartridge(root, hooks)
         reader.backup[:] = image
@@ -161,6 +161,8 @@ def reload_records(root, image, records, generation, *, profile_deck=None):
         actual_generation = reader.word(reader.addr["gSaveDirectoryGeneration"]) & 0xFFFF
         expect("loaded generation", actual_generation, generation)
         expect("no repair writes", all(kind == "read" for kind, _, _ in reader.transfers), True)
+        if available is not None:
+            expect("loaded capacity", reader.call("Save_CountAvailableBlocks"), available)
         expect("loaded count", reader.call("Save_CountDownloadEntries"), len(records))
         for expected in records:
             slot = expected[0]

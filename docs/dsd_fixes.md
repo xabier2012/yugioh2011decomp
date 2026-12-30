@@ -815,6 +815,16 @@ python tools/dsd_fix.py fold-symbol main data_0212414c gSaveProfile
 In `shift` the profile moves by 128 bytes. Both literals then point to
 0x021241CC. The remaining profile subregions still need separate review.
 
+The [peer profile commit](formats/save.md#require-more-space-for-a-new-peer)
+in overlay 6 passes the identity buffer at profile +0x84 to the Thumb
+copy routine in main. The load at 0x02155E64 already targets the
+profile base. Both names use the existing relocations.
+
+```sh
+python tools/rename_symbol.py func_ov006_02155e20 Duelist_CommitPeerProfile --also tools/check_peer_import.py
+python tools/rename_symbol.py func_0200d558 Peer_CopyIdentitySource
+```
+
 ## 18. Player slot fields
 
 The [slot setters](code_progress.md#player-slots) index the same fields

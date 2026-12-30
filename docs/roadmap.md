@@ -339,7 +339,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    [Reject conflicting peer imports](formats/save.md#reject-conflicting-peer-imports)
    or [protect a code owner](formats/save.md#protect-the-owner-of-a-peer-code)
    in overlay 6. [Clear unused main cards](formats/save.md#clear-unused-cards-on-peer-import)
-   in saved decks. Identify the trailer and test long messages.
+   in saved decks. [Set the minimum space for a new identity](formats/save.md#require-more-space-for-a-new-peer)
+   and check the separate profile commit with and without a connection
+   context. Trace the space check for type 3 records. Identify the
+   trailer and test long messages.
    The local profile sends zero. The receiver accepts a
    supplied nonzero code. Check live traffic. [Follow the result request](formats/save.md#skip-capped-results-in-the-main-menu)
    into overlay 18 and skip a capped write. Reproduce the full duel and

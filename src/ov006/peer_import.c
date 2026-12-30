@@ -6,6 +6,17 @@
 #include "functions.h"
 #include "mi.h"
 #include "save_download.h"
+#include "variables.h"
+
+extern s32 Peer_CopyIdentitySource(void *context, u8 *dest);
+
+// Only a new identity needs this much space. The writer still charges three
+// blocks for a new record, even when a known identity sends a new code.
+#define PEER_IMPORT_MIN_BLOCKS 3
+
+#if PEER_IMPORT_MIN_BLOCKS < 3 || PEER_IMPORT_MIN_BLOCKS > SAVE_BLOCK_COUNT
+#error PEER_IMPORT_MIN_BLOCKS must cover a download and fit on the cartridge
+#endif
 
 // Reject a different code on the first identity match before copying its counters.
 #define PEER_IMPORT_REQUIRE_SAME_CODE 0
@@ -55,11 +66,24 @@ s32 Duelist_ImportPeer(s32 unused, const Duelist *duelist, const NamedDeck *deck
     record.duelist.resultCounts[1] = losses;
     record.duelist.resultCounts[2] = draws;
     // The original checks free space twice for an identity it has not seen.
-    if (isNew && (Save_CountAvailableBlocks() < 3 || Save_CountAvailableBlocks() <= 0)) {
+    if (isNew && (Save_CountAvailableBlocks() < PEER_IMPORT_MIN_BLOCKS || Save_CountAvailableBlocks() <= 0)) {
         return -1;
     }
     if (Save_WriteDownload(&record, 0, 3, FALSE)) {
         return 0;
     }
     return -1;
+}
+
+BOOL Duelist_CommitPeerProfile(void)
+{
+    if (func_0200cf4c() != NULL) {
+        Peer_CopyIdentitySource(func_0200cf4c(), SAVE_PROFILE->identitySource);
+    }
+    Save_CommitProfile();
+    gGameState.pendingSave = FALSE;
+    if (Save_HasIoError()) {
+        return FALSE;
+    }
+    return TRUE;
 }

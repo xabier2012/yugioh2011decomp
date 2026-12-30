@@ -236,13 +236,98 @@ def receive_peers(save, peers, clear):
     return decoded, (first, second)
 
 
-def check_loop(root, table, strict, separate, protect, clear):
+def check_profile(root, table):
+    """Commit a supplied identity source, then commit again with no exchange context."""
+    with ExitStack() as hooks:
+        save = cartridge(root, hooks)
+        load_overlay(root, table, save, "ov006")
+        seed(save, [])
+        context = save.addr["data_020b4c0c"] + 0x18
+        pending = save.addr["gGameState"] + 0x34
+        # Supply the SDK console cache so Save_HasIoError reads the cartridge status.
+        save.store(save.addr["data_020ac1d0"] + 4, 0x80000001)
+        source = bytes(range(64))
+        for active in (True, False):
+            save.store(context, ARGUMENT if active else 0)
+            save.cpu.mem_write(ARGUMENT + 0xB0, source if active else bytes(64))
+            if not active:
+                source = source[::-1]
+                save.cpu.mem_write(save.profile + 0x84, source)
+            save.store(pending, 1)
+            expect("profile commit", save.call("Duelist_CommitPeerProfile", thumb=False), 1)
+            expect("save request cleared", save.word(pending), 0)
+            expect("identity source", save.cpu.mem_read(save.profile + 0x84, 64), source)
+            with ExitStack() as fresh:
+                reader = cartridge(root, fresh)
+                reader.backup[:] = save.backup
+                expect("reload peer profile", reader.call("Save_Load"), 1)
+                expect("loaded identity source", reader.cpu.mem_read(reader.profile + 0x84, 64), source)
+                expect("no profile repair", all(kind == "read" for kind, _, _ in reader.transfers), True)
+
+
+def fill_to(save, available):
+    """Use the linked replay writer so list reservations and both directory copies stay valid."""
+    initial = save.call("Save_CountAvailableBlocks")
+    # Keep every filler within the 40-block buffer and leave space for the CRC.
+    for index, blocks in enumerate([29] * 6 + [initial - available - 174]):
+        size = blocks * 128 - 8
+        save.cpu.mem_write(ARGUMENT, struct.pack("<I", size) + bytes(size + 4))
+        expect("fill replay", save.call("Save_WriteList5", index, ARGUMENT, size, 3), 1)
+    expect("available before import", save.call("Save_CountAvailableBlocks"), available)
+    return save.word(save.addr["gSaveDirectoryGeneration"]) & 0xFFFF
+
+
+def check_capacity(root, table, minimum, strict, protect):
+    """Distinguish the importer's identity check from the writer's destination check."""
+    counts = (8, 9, 10)
+    previous = record(0, 10, 123, counts)
+    # Available blocks, identity, code, expected destination or rejection.
+    cases = [(free, 456, 0, 1 if free >= minimum else None) for free in (2, 3, 4)]
+    cases += [
+        (0, 123, 10, 0),  # Same identity and code, even when nothing is available to append.
+        (2, 123, 20, None),  # New code needs a new record in main.
+        (3, 123, 20, None if strict else 1),
+        (3, 456, 10, None if protect or minimum > 3 else 0),
+    ]
+    for free, identity, code, slot in cases:
+        with ExitStack() as hooks:
+            save = cartridge(root, hooks)
+            load_overlay(root, table, save, "ov006")
+            seed(save, [previous])
+            generation = fill_to(save, free)
+            before = save.backup.copy()
+            incoming = bytearray(record(1, code, identity, (98, 99, 254)))
+            incoming[DATA + DUELIST:TAG] = named_deck(1, False)
+            save.cpu.mem_write(ARGUMENT, bytes(incoming[DATA:TAG]))
+            label = f"{free} blocks, identity {identity}, code {code}"
+            result = save.call(IMPORT, 0, ARGUMENT, ARGUMENT + DUELIST, 0, thumb=False)
+            expect(label, result, 0xFFFFFFFF if slot is None else 0)
+            records = [previous]
+            if slot is None:
+                expect("no cartridge writes", all(kind == "read" for kind, _, _ in save.transfers), True)
+                expect("unchanged cartridge", save.backup == before, True)
+            else:
+                generation += 1
+                saved_counts = counts if identity == 123 else (0, 0, 0)
+                if slot == 0:
+                    records[0] = imported(0, incoming, saved_counts, previous[TAG])
+                else:
+                    records.append(imported(1, incoming, saved_counts))
+                    free -= 3
+            expect("capacity after import", save.call("Save_CountAvailableBlocks"), free)
+            reload_records(root, save.backup, records, generation, available=free)
+    print(f"{root} OK: new peer minimum {minimum}, three-block cost, code collisions and reload")
+
+
+def check_loop(root, table, strict, separate, protect, clear, *, minimum=None):
     reject = strict or protect
     with ExitStack() as hooks:
         save = cartridge(root, hooks)
         cpu, addr = save.cpu, save.addr
         load_overlay(root, table, save, "ov006")
         seed(save, [])
+        # With six blocks the first new peer leaves exactly three for the next one.
+        generation = fill_to(save, 6) if minimum is not None else 1
         loop = addr["func_ov006_02164020"]
         for pc in (addr["func_ov006_0215dba8"] + 0x2B8, loop + 0xB4):
             expect("peer call", destination("arm_call", pc, save.word(pc)), addr[IMPORT])
@@ -287,13 +372,14 @@ def check_loop(root, table, strict, separate, protect, clear):
             cpu.reg_write(UC_ARM_REG_SP, STACK)
             save.replay.run(loop + 0x2C, loop + 0xC4, limit=8000000)
         save.check_io("peer loop")
+        slots = (0,) if minimum == 4 else (0, 1) if reject else (0, 1, 3)
         expected = []
         for i in (0, 1, 3):
             expected.append((IMPORT, (duelists + i * DUELIST, decks + i * DECK)))
-            if i != 3 or not reject:
+            if i in slots:
                 expected.append(("Save_WriteDownload", (0, 3, 0)))
         expect("loop calls", calls, expected)
-        for slot, data in zip((0, 1) if reject else (0, 1, 3), written, strict=True):
+        for slot, data in zip(slots, written, strict=True):
             deck = peers[slot][DATA + DUELIST:TAG]
             expect(f"saved deck {slot} size", len(data), len(deck))
             for offset, (got, want) in enumerate(zip(data, deck)):
@@ -302,10 +388,16 @@ def check_loop(root, table, strict, separate, protect, clear):
         for site, data in zip(deck_tables(save), received):
             expect("received decks unchanged", cpu.mem_read(site, len(data)), data)
         size = 0x12C + 28 * strict + 68 * protect + (36 - 4 * protect) * clear
-        expect("import size", addr["func_ov006_02155e20"] - addr[IMPORT], size)
-        records = [imported(0, peers[0 if reject else 3]), imported(1, peers[1])]
-        generation = 3 if reject else 4
-        reload_records(root, save.backup, records, generation)
+        expect("import size", addr["Duelist_CommitPeerProfile"] - addr[IMPORT], size)
+        records = [imported(0, peers[3 if 3 in slots else 0])]
+        if 1 in slots:
+            records.append(imported(1, peers[1]))
+        generation += len(slots)
+        remaining = 6 - 3 * len(records) if minimum is not None else None
+        reload_records(root, save.backup, records, generation, available=remaining)
+        if minimum is not None:
+            print(f"{root} limited loop: wrote peers {slots}, {remaining} blocks left")
+            return
 
         # The result dialog reads ID 1, but the writer searches again.
         load_overlay(root, table, save, "ov007")
@@ -381,6 +473,8 @@ def check_pair(root, table, strict, old, new):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
+    parser.add_argument("--min-blocks", type=int, choices=(3, 4), default=3, help="minimum for a new identity")
+    parser.add_argument("--space-only", action="store_true", help="check the profile, capacity and six-block loop only")
     parser.add_argument("--clear-unused", action="store_true", help="expect zeroed unused main cards on import")
     parser.add_argument("--protect-owner", action="store_true", help="reject a code owned by another identity")
     parser.add_argument("--same-code", action="store_true", help="expect rejection of mismatched peer codes")
@@ -388,6 +482,12 @@ if __name__ == "__main__":
     args = parser.parse_args()
     for link in args.links:
         table = overlays((link / "yugioh2011_eur.nds").read_bytes())
+        check_profile(link, table)
+        check_capacity(link, table, args.min_blocks, args.same_code, args.protect_owner)
+        check_loop(link, table, args.same_code, args.separate_coded, args.protect_owner, args.clear_unused,
+                   minimum=args.min_blocks)
+        if args.space_only:
+            continue
         check_local(link, table)
         check_owner(link, table, args.protect_owner, 10)
         check_owner(link, table, args.protect_owner, 10, duplicate=True)

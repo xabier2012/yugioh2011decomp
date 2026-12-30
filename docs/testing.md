@@ -206,6 +206,13 @@ run `python tools/check_download_refresh.py build/eur/mod`. Add
 `--reset-code 10` for the edit. The test also checks an invalid
 signature, queue limits and the uncoded mode 1 writer.
 
+For [peer capacity](formats/save.md#require-more-space-for-a-new-peer),
+run `tools/check_peer_import.py` with `--space-only` on the original
+link. Add `--min-blocks 4` on the edited link. This runs the profile
+commit, direct capacity cases and the six-block loop. It supplies
+the SDK console type and peer messages and reloads the simulated
+cartridge on a fresh CPU.
+
 For [peer imports](formats/save.md#reject-conflicting-peer-imports), run
 `python tools/check_peer_import.py build/eur/mod`. Use `--same-code`
 for a mismatch on identity lookup and `--protect-owner` for a

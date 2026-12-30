@@ -1036,8 +1036,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     uses slot 5 and a duration table. [Turbo Jet](formats/race.md#change-turbo-jet-duration)
     extends road and pad boosts. The [slot 6 table](formats/race.md#change-quick-chip-i)
     links from C. The Quick Chip test covers the phase 3 counter
-    and the load penalty on two frames. Trace the Rapid Chip flags
-    and the effects of road bit 1 on contact. [Road effects](formats/race.md#boost-the-opening-road)
+    and the load penalty on two frames. [Slow roads](formats/race.md#slow-the-opening-road)
+    and type 4 patches share a penalty and [contact costs](formats/race.md#change-contact-costs).
+    Separate the patch handler from the road rule. Trace the Rapid Chip flags.
+    [Road effects](formats/race.md#boost-the-opening-road)
     now link from C. Trace the route choices on courses 3 and 4.
     Trace the slowdown after Over Boost, course multipliers and other steering penalties.
     Verify type 1 in game and trace the remaining object handlers.

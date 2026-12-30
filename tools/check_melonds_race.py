@@ -237,13 +237,17 @@ def check_boost_travel(original, edited):
     print(f"Minimap travel at 3 s: {ranges}, clock {digits[0]:#x}")
 
 
-def check_travel(original, edited, *, jet=False):
+def check_travel(original, edited, *, jet=False, slow_road=False):
     # Use the game timer. Sampling frequency depends on the host.
     start = [travel_at(run, 0x854AFAED, 0x7E6047CF) for run in (original, edited)]
     end = [travel_at(run, 0xEFBAC4E4, 0x6C96FF7D) for run in (original, edited)]
-    if max(low for low, _ in start) > min(high for _, high in start):
+    if slow_road:
+        # The slow road starts at the grid. A late obstacle alone must not pass this check.
+        if not 0 < start[1][0] <= start[1][1] < start[0][0]:
+            raise SystemExit(f"no clear slowdown at two seconds: {start}")
+    elif max(low for low, _ in start) > min(high for _, high in start):
         raise SystemExit(f"riders already differ at two seconds: {start}")
-    slower, faster = (1, 0) if jet else (0, 1)
+    slower, faster = (1, 0) if jet or slow_road else (0, 1)
     if end[slower][1] >= end[faster][0]:
         raise SystemExit(f"no clear lead at eight seconds: {end}")
     print(f"Original and edited minimap travel at 2 s: {start}, at 8 s: {end}")
@@ -344,7 +348,7 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
          answer=None,
          language="EN", west=103, confirm_caption=None, compare_patch=False, samples=None, caption=None,
          impact_damage=None, object_cooldown=None, start_life=70, own=None, slow=None, launch=False, boost=False, jet=False,
-         loaner_side=None, hands_free=None):
+         loaner_side=None, hands_free=None, slow_road=False):
     outline, start_x = ROADS[course]
     phase, last = "Continue", 0
     left = right = 0
@@ -557,7 +561,7 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
             if launch:
                 clock = elapsed(screen, whole=True)
                 samples.append((clock, travel))
-                if jet:
+                if jet or slow_road:
                     if clock == 0x6C96FF7D:
                         expect("life at eight seconds", gauge_width(pixels), 14)
                         return travel
@@ -627,7 +631,8 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
           saved_value=None, reply_rom=None, home_value=None, language="EN", west=103, confirm_caption=None,
           followup=None, answer=None,
           compare_patch=False, samples=None, caption=None, impact_damage=None, object_cooldown=None, start_life=70, own=None,
-          slow=None, launch=False, boost=False, jet=False, loaner_side=None, hands_free=None):
+          slow=None, launch=False, boost=False, jet=False, loaner_side=None, hands_free=None,
+          slow_road=False):
     with tempfile.TemporaryDirectory(prefix="byyp-race-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -658,7 +663,8 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
         travel, left, right = play(root, course, moved, seconds, finish, save=save, west=west,
                                    compare_patch=compare_patch, samples=samples, impact_damage=impact_damage,
                                    object_cooldown=object_cooldown, start_life=start_life, own=own, slow=slow,
-                                   launch=launch, boost=boost, jet=jet, loaner_side=loaner_side, hands_free=hands_free)
+                                   launch=launch, boost=boost, jet=jet, loaner_side=loaner_side, hands_free=hands_free,
+                                   slow_road=slow_road)
         if save:
             profile_side = 0 if loaner_side is not None else 6 if own is not None else None
             verify_save(link, (root / "test.sav").read_bytes(), saved_value, profile_side=profile_side)
@@ -701,6 +707,7 @@ def main():
                        help="compare Turbo Jet I on a row 10 speed pad with the profile equipment script")
     edits.add_argument("--boost-roms", nargs=2, type=Path, metavar=("STOCK", "EDITED"),
                        help="compare Booster I with the profile equipment script in both ROMs")
+    edits.add_argument("--slow-road-link", type=Path, help="compare a slow road with the original opening straight")
     edits.add_argument("--surface-link", type=Path, help="compare a boost on the first road with the original start")
     edits.add_argument("--acceleration-link", type=Path, help="compare launch acceleration with the same course and NitroFS")
     edits.add_argument("--capacity-link", type=Path, help="compare Beta Frame I load capacities 60 and 100")
@@ -752,6 +759,14 @@ def main():
         check(args.emulator, args.link, base, 1, own=False, loaner_side=args.loaner_side, **win)
         return
     files = pac.nitrofs_files(base.read_bytes())
+    if args.slow_road_link:
+        edited = args.slow_road_link / base.name
+        expect("unchanged NitroFS", pac.nitrofs_files(edited.read_bytes()) == files, True)
+        runs = ([], [])
+        for link, samples in zip((args.link, args.slow_road_link), runs, strict=True):
+            check(args.emulator, link, link / base.name, 1, samples=samples, launch=True, slow_road=True)
+        check_travel(*runs, slow_road=True)
+        return
     if args.jet_roms:
         runs = ([], [])
         moved = move_to_row10(files, jet=True)

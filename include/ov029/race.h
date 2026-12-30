@@ -137,7 +137,10 @@ typedef struct {
     /* 0x75C */ u8 unk_75C[4];
     /* 0x760 */ u32 crashReported : 1;
     /* 0x764 */ u32 events;
-    /* 0x768 */ u8 unk_768[0x78C - 0x768];
+    /* 0x768 */ u32 unk_768;
+    /* 0x76C */ u32 previousContacts;
+    /* 0x770 */ u32 currentContacts;
+    /* 0x774 */ u32 contactUpdates[6];
 } RaceDriver;
 
 typedef struct {
@@ -168,6 +171,9 @@ typedef struct {
     /* 0x0C */ fx32 lateLimit;
 } RaceSpeedFactors;
 
+extern const s32 gRaceContactEntryCosts[6];
+extern const s32 gRaceContactRepeatCosts[6];
+extern const u32 gRaceContactIntervals[6];
 extern RaceSpeedFactors gRaceSpeedFactors[5];
 extern RaceState gRaceState;
 extern s32 gRaceBoostDurations[4];

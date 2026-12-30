@@ -642,6 +642,13 @@ For the [opening road](formats/race.md#boost-the-opening-road), compare
 These check all course records before running the loader, including the
 terminators and the ordering of the driver routes. Use `--surface-link`
 in `check_melonds_race.py` to compare travel at two seconds.
+For [a slow road](formats/race.md#slow-the-opening-road) use
+`--surface slow` and `--slow-road-link`. The latter requires a clear lead
+for the original at both two and eight seconds.
+Use `--surface gentle` for the combined road and protection edit.
+The ARM test removes objects, checks the speed threshold without drag
+and enters the contact loops with prepared registers. It also checks
+the five other slots using individual contact bits.
 
 For [Turbo Jet](formats/race.md#change-turbo-jet-duration), use
 `tools/check_race_steering.py --jet stock` or `--jet disabled` with

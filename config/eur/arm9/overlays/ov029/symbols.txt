@@ -197,8 +197,8 @@ Race_DispatchObjectContacts kind:function(arm,size=0x42c) addr:0x021772dc
 data_ov029_02177708 kind:data(any) addr:0x02177708
 data_ov029_02177714 kind:data(any) addr:0x02177714
 data_ov029_02177720 kind:data(any) addr:0x02177720
-data_ov029_0217772c kind:data(any) addr:0x0217772c
-data_ov029_02177744 kind:data(any) addr:0x02177744
+gRaceContactRepeatCosts kind:data(any) addr:0x0217772c
+gRaceContactIntervals kind:data(any) addr:0x02177744
 data_ov029_0217775c kind:data(any) addr:0x0217775c
 data_ov029_0217777c kind:data(any) addr:0x0217777c
 data_ov029_0217779c kind:data(any) addr:0x0217779c
@@ -210,7 +210,7 @@ data_ov029_02177840 kind:data(any) addr:0x02177840
 data_ov029_02177844 kind:data(any) addr:0x02177844
 data_ov029_02177848 kind:data(any) addr:0x02177848
 data_ov029_021778d8 kind:data(any) addr:0x021778d8
-data_ov029_021778f0 kind:data(any) addr:0x021778f0
+gRaceContactEntryCosts kind:data(any) addr:0x021778f0
 data_ov029_02177908 kind:data(any) addr:0x02177908
 data_ov029_0217790c kind:data(any) addr:0x0217790c
 data_ov029_02177920 kind:data(any) addr:0x02177920

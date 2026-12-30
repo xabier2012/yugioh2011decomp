@@ -211,7 +211,7 @@ def check_driver_routes(cpu, addresses, course, word):
 
     rows = ROAD_ROUTES.get(course, [])
     if course == 1:
-        rows = [(None, 0, None, ())]  # The boost edit must not add a driver route.
+        rows = [(None, 0, None, ())]  # Neither surface edit should add a driver route.
     for target, trigger, argument, path in rows:
         cpu.mem_write(driver, bytes(0x800))
         cpu.mem_write(driver + 4, struct.pack("<I", road(trigger)))
@@ -245,10 +245,12 @@ def check_road_effects(word, table, entries, surface):
         boosts = [row[0] for row in rows]
         if course == 1 and surface == "opening":
             boosts.append(0)
-        flags = {3: [12, 16], 4: [8]}.get(course, [])
+        slow_roads = {3: [12, 16], 4: [8]}.get(course, [])
+        if course == 1 and surface == "slow":
+            slow_roads.append(0)
         expected = [0] * 90
         expected[:len(boosts) + 1] = [*boosts, 0xFFFFFFFF]
-        expected[10:11 + len(flags)] = [*flags, 0xFFFFFFFF]
+        expected[10:11 + len(slow_roads)] = [*slow_roads, 0xFFFFFFFF]
         for i, (_, trigger, argument, path) in enumerate(rows):
             expected[20 + i] = road(trigger)
             expected[30 + i] = road(argument)
@@ -322,7 +324,7 @@ def check_archive(root, archive, *, verify_points=False, first_course=None, loca
     if surface:
         check_road_effects(word, addresses["gRaceRoadEffects"], entries, surface)
         effects = {
-            1: {0: 1} if surface == "opening" else {},
+            1: {"opening": {0: 1}, "slow": {0: 2}}.get(surface, {}),
             3: {1: 1, 2: 4, 8: 1, 9: 4, 12: 2, 15: 1, 16: 6},
             4: {7: 1, 8: 6},
         }

@@ -109,7 +109,7 @@ s32 Race_ApplyDamage(RaceDriver *driver, s32 damage)
     return damage;
 }
 
-// Q12 multiplier for contact bit 0 alone on the first driver. 4096 keeps full speed.
+// Slow roads and type 4 patches share contact bit 0. For driver 0 alone, 4096 keeps full speed.
 #define RACE_PATCH_FACTOR 3686
 
 void Race_ScaleSpeed(RaceDriver *driver, s32 factor, BOOL checkCooldown)

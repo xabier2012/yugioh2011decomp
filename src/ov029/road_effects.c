@@ -3,7 +3,7 @@
 // Each index list ends in -1. The loader stops at NULL for the bit 2 pointers.
 typedef struct {
     /* 0x00 */ s32 boostRoads[10];
-    /* 0x28 */ s32 flag1Roads[10];
+    /* 0x28 */ s32 slowRoads[10];
     /* 0x50 */ RaceRoad *flag2Roads[10];
     /* 0x78 */ RaceRoad *unk_78[10];
     /* 0xA0 */ RaceRoad *unk_A0[10][5];

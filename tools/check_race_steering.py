@@ -700,6 +700,124 @@ def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, 
             store(frame + 0x3C, capacity)
         print(f"Beta Frame I: capacity {capacity}, load penalties and breakpoints OK")
 
+    def check_slow_road():
+        prepare(4, 0)
+        road = word(driver + 4)
+        original = word(road + 0x60)
+        store(context + 0x7424, 0)  # No objects, including the type 4 patch.
+        store(driver + 0x200, 0)  # No drag.
+        store(driver + 0x70C, 1)  # Obstacle cooldown does not prevent this penalty.
+
+        def read(offset):
+            return word(driver + offset)
+
+        def write(offset, value):
+            store(driver + offset, value)
+
+        def dispatch():
+            for offset in (0x764, 0x768, 0x770):
+                write(offset, 0)
+            call("Race_DispatchObjectContacts", context, 0)
+            return tuple(read(i) for i in (0x770, 0x74C, 0x764, 0x768))
+
+        # Run the entry and repeat loops with the same registers as the driver update.
+        def entry():
+            start = addr["func_ov029_02170f2c"]
+            cpu.reg_write(UC_ARM_REG_R4, 0)
+            cpu.reg_write(UC_ARM_REG_R5, 1)
+            cpu.reg_write(UC_ARM_REG_R7, driver)
+            cpu.reg_write(UC_ARM_REG_R8, 0)
+            cpu.emu_start(start + 0x6F4, start + 0x788, count=500)
+            expect("end of contact entry", cpu.reg_read(UC_ARM_REG_PC), start + 0x788)
+
+        def repeat():
+            start = addr["Race_UpdateDriverEffects"]
+            cpu.reg_write(UC_ARM_REG_R4, 1)
+            cpu.reg_write(UC_ARM_REG_R5, 0)
+            cpu.reg_write(UC_ARM_REG_R6, driver)
+            cpu.emu_start(start + 0xB58, start + 0xBCC, count=500)
+            expect("end of contact repeat", cpu.reg_read(UC_ARM_REG_PC), start + 0xBCC)
+
+        hit = (1, 1, 0x100, 0x100)
+        clear = (0, 0, 0, 0)
+        for speed in (0x1FFF, 0x2000, 0x2001, 0x5000):
+            write(0x1C0, speed)
+            expect("loaded road contact", dispatch(), hit if original == 2 else clear)
+            tick(0)
+            expected = (speed * 3686 + 2048) >> 12 if original == 2 and speed > 0x2000 else speed
+            expect("road speed", (read(0x1C0), read(0x1C4)), (expected, speed))
+            expect("life on road", read(0x540), 70)
+
+        # Compare route, slow and boost bits independently of the course list.
+        for flags, contact in ((0, clear), (4, clear), (2, hit), (6, hit), (3, (1, 1, 0x2102, 0x100))):
+            store(road + 0x60, flags)
+            write(0x1C0, 0x5000)
+            write(0x758, 0)
+            expect(f"road flags {flags}", dispatch(), contact)
+            expect("road boost timer", read(0x758), 180 if flags == 3 else 0)
+
+        store(road + 0x60, 2)
+        write(0x758, 0)
+        for timer, kind in ((1, 1), (1, 2), (1, 3), (0, 2), (0, 3)):
+            protected = timer and kind in (2, 3)
+            write(0x534, timer)
+            write(0x538, kind)
+            write(0x1C0, 0x5000)
+            expect("protected road", dispatch(), (1, 0, 0, 0) if protected else hit)
+            tick(0)
+            expect("protected speed", read(0x1C0), 0x5000 if protected else 0x47FE)
+
+        gentle = surface == "gentle"
+        first, cost, interval = (1, 1, 60) if gentle else (2, 2, 30)
+        write(0x534, 6)
+        write(0x538, 2)
+        write(0x76C, 0)
+        expect("protected entry", dispatch(), (1, 0, 0, 0))
+        entry()
+        expect("entry cost", (read(0x534), read(0x76C)), (6 - first, 1))
+        dispatch()
+        entry()
+        expect("no second entry cost", read(0x534), 6 - first)
+        for _ in range(interval - 1):
+            repeat()
+        expect("before repeat", (read(0x534), read(0x774)), (6 - first, interval - 1))
+        repeat()
+        expect("repeat cost", (read(0x534), read(0x774)), (6 - first - cost, 0))
+        write(0x534, 1)
+        write(0x56C, 2)
+        write(0x774, interval - 1)
+        repeat()
+        expect("expiry during contact", (read(0x534), read(0x56C)), (0, 0))
+        expect("unprotected on same road", dispatch(), hit)
+        store(road + 0x60, 0)
+        expect("leave slow road", dispatch(), clear)
+        entry()
+        expect("contact cleared", read(0x76C), 0)
+        store(road + 0x60, 2)
+        write(0x534, 1)
+        write(0x56C, 2)
+        dispatch()
+        entry()
+        expect("protection expires", (read(0x534), read(0x56C)), (0, 0))
+        expect("next contact", dispatch(), hit)
+        store(road + 0x60, original)
+
+        # The remaining five slots use the same loops with independent counters.
+        for index, (initial, recurring, period) in enumerate(
+            ((3, 3, 30), (3, 3, 30), (10, 0, 30), (30, 0, 30), (4, 4, 9)), 1
+        ):
+            write(0x534, 100)
+            write(0x770, 1 << index)
+            entry()
+            counter = 0x774 + 4 * index
+            expect("other entry", (read(0x534), read(counter)), (100 - initial, 0))
+            write(counter, period - 2)
+            repeat()
+            expect("other interval", read(counter), period - 1)
+            repeat()
+            expect("other cost", (read(0x534), read(counter)), (100 - initial - recurring, 0))
+        print(f"Road contact: entry {first}, repeat {cost} every {interval} updates")
+
     def check_surface():
         # Keep the loader's flags and the linked effect table intact.
         prepare(10, 0)
@@ -721,7 +839,10 @@ def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, 
             expect("life", word(driver + 0x540), 80)
 
     if surface:
-        check_surface()
+        if surface in ("stock", "opening"):
+            check_surface()
+        if surface != "opening":
+            check_slow_road()
         cpu.hook_del(hook)
         return
 
@@ -878,7 +999,8 @@ def main():
                        choices=("stock", "swap", "swap-impact", "fade-crash", "fade-alt", "fade-both"),
                        help="check rider and impact sounds and the crash fade policy")
     edits.add_argument("--pitch-scale", type=int, choices=(5000, 2696), help="check the speed-dependent track pitch")
-    edits.add_argument("--surface", choices=("stock", "opening"), help="expect stock roads or a boost on road 01_00")
+    edits.add_argument("--surface", choices=("stock", "opening", "slow", "gentle"),
+                       help="expect stock roads, a boost, a slow road or a slow road with lower effect costs")
     edits.add_argument("--jet", choices=("stock", "disabled"), help="expect Turbo Jet I contact boost of 360 or 0")
     edits.add_argument("--boost", choices=("stock", "strong"), help="check slot 5 with Booster I at 3x or 6x")
     edits.add_argument("--quick-start", action="store_true", help="expect KPC-200 first acceleration 0.03")
@@ -890,7 +1012,8 @@ def main():
         check = partial(check_steering, slow=args.slow, raised=args.raised_capacity,
                         quick=args.quick_start, boost=args.boost, jet=args.jet, surface=args.surface,
                         pitch_scale=args.pitch_scale, driver_cues=args.driver_cues, controls=args.controls, chip=args.chip)
-        check_archive(root, files[race_road.ARCHIVE], first_course=check, surface=args.surface)
+        check_archive(root, files[race_road.ARCHIVE], first_course=check,
+                      surface="slow" if args.surface == "gentle" else args.surface)
         if args.chip:
             print(f"{root} OK: chip mode {args.chip}, 16 slot 6 IDs, phase counter, road flags and braking")
         elif args.controls:
@@ -900,7 +1023,7 @@ def main():
         elif args.pitch_scale is not None:
             print(f"{root} OK: speed curve, driver cues, track commands and course 5 override")
         elif args.surface:
-            print(f"{root} OK: {args.surface} road effects, route pointers and opening boost")
+            print(f"{root} OK: {args.surface} road effects, route pointers and opening contact")
         elif args.jet:
             print(f"{root} OK: road and type 9 contact boost, speed boundaries and life")
         elif args.boost:

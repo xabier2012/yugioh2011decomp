@@ -94,7 +94,8 @@ def test_hands_free_launch(monkeypatch, tmp_path, mode):
                                   samples=[], launch=True, hands_free=mode)
 
 
-def test_acceleration_links(monkeypatch, tmp_path):
+@pytest.mark.parametrize("option", ["--acceleration-link", "--slow-road-link"])
+def test_acceleration_links(monkeypatch, tmp_path, option):
     edited = tmp_path / "edited"
     edited.mkdir()
     name = "yugioh2011_eur.nds"
@@ -104,7 +105,8 @@ def test_acceleration_links(monkeypatch, tmp_path):
     check = Mock()
     monkeypatch.setattr(driver, "check", check)
     monkeypatch.setattr(driver, "check_launch", Mock())
-    monkeypatch.setattr(sys, "argv", ["check", "melonDS.exe", str(tmp_path), "--acceleration-link", str(edited)])
+    monkeypatch.setattr(driver, "check_travel", Mock())
+    monkeypatch.setattr(sys, "argv", ["check", "melonDS.exe", str(tmp_path), option, str(edited)])
     driver.main()
     assert check.call_count == 2
     for run, link in zip(check.call_args_list, (tmp_path, edited), strict=True):
@@ -112,11 +114,38 @@ def test_acceleration_links(monkeypatch, tmp_path):
         assert run.kwargs["launch"] is True
     first, second = (run.kwargs["samples"] for run in check.call_args_list)
     assert first is not second
-    driver.check_launch.assert_called_once_with(first, second)
+    if option == "--slow-road-link":
+        assert all(run.kwargs["slow_road"] for run in check.call_args_list)
+        driver.check_travel.assert_called_once_with(first, second, slow_road=True)
+        driver.check_launch.assert_not_called()
+    else:
+        driver.check_launch.assert_called_once_with(first, second)
+        driver.check_travel.assert_not_called()
     (edited / name).write_bytes(b"different files")
     with pytest.raises(SystemExit, match="unchanged NitroFS"):
         driver.main()
     assert check.call_count == 2
+
+
+@pytest.mark.parametrize("surface,boost,slow", [
+    ("stock", [-1], [-1]), ("opening", [0, -1], [-1]), ("slow", [-1], [0, -1]),
+])
+def test_opening_road_lists(monkeypatch, surface, boost, slow):
+    monkeypatch.setattr(check_race, "ROAD_ROUTES", {})
+    data = bytearray(8 * 0x168)
+    for course in range(8):
+        first = boost if course == 1 else [-1]
+        second = {1: slow, 3: [12, 16, -1], 4: [8, -1]}.get(course, [-1])
+        for offset, values in ((0, first), (0x28, second)):
+            struct.pack_into(f"<{len(values)}i", data, 0x168 * course + offset, *values)
+
+    def word(address):
+        return struct.unpack_from("<I", data, address)[0]
+
+    check_race.check_road_effects(word, 0, 0x1000, surface)
+    data[0x168 + 0x28 + 4 * (len(slow) - 1)] = 0
+    with pytest.raises(SystemExit, match="course 1 effects"):
+        check_race.check_road_effects(word, 0, 0x1000, surface)
 
 
 def test_compare_rider_at_clock_transitions():
@@ -130,6 +159,12 @@ def test_compare_rider_at_clock_transitions():
             driver.check_launch(original, other)
     driver.check_travel(original, samples(5, 25))
     driver.check_travel(samples(5, 25), original, jet=True)
+    driver.check_travel(original, samples(3, 13), slow_road=True)
+    for other in (samples(5, 13), samples(4, 13), samples(7, 13), samples(0, 13)):
+        with pytest.raises(SystemExit, match="no clear slowdown"):
+            driver.check_travel(original, other, slow_road=True)
+    with pytest.raises(SystemExit, match="no clear lead"):
+        driver.check_travel(original, samples(3, 19), slow_road=True)
     with pytest.raises(SystemExit, match="no clear lead"):
         driver.check_travel(original, samples(5, 25), jet=True)
     with pytest.raises(SystemExit, match="already differ"):

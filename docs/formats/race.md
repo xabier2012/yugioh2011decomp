@@ -334,7 +334,7 @@ at +0x60. Both lists require a final `-1` and have space for at most
 nine indices plus that terminator. Only use indices present on the
 chosen course. The third list uses pointers and ends in a null pointer.
 
-| Course | Bit 0 (boost) | Bit 1 | Bit 2 |
+| Course | Bit 0 (boost) | Bit 1 (slow) | Bit 2 (route) |
 | --- | --- | --- | --- |
 | 1, 2, 5, 6 | None | None | None |
 | 3 | 1, 8, 15 | 12, 16 | 2, 9, 16 |
@@ -346,9 +346,72 @@ road, the pointer at +0x78 and a row of pointers at +0xA0. For example,
 course 3 road 9 selects boost road 8 and the row containing roads 10
 and 12. Each row needs a null terminator. The ARM test checks all four choices
 with a prepared driver. It intercepts the three downstream calls and
-supplies zero for the direction test. The complete driving behavior
-and the meaning of bit 1 remain open. Records 0 and 7 are empty and
-outside the six courses tested here.
+supplies zero for the direction test. Full races on these branching
+routes remain untested. Records 0 and 7 are empty and outside the
+six courses tested here.
+
+## Slow the opening road
+
+To slow the whole first road without moving a patch, edit
+[road_effects.c](../../src/ov029/road_effects.c). On the line marked
+`// 1`, change `{{-1}, {-1}}` to `{{-1}, {0, -1}}`. This adds road 0
+to `slowRoads` and leaves the boost list empty. Keep the original
+equipment, protection costs, speed factor, PACs and story script.
+
+```sh
+ninja mod
+python tools/check_race_steering.py build/eur/mod --surface slow
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur --slow-road-link build/eur/mod
+```
+
+The ARM check loads all 42 roads. It removes the objects on the
+first road and disables drag to isolate one speed update. Road
+bit 1 sets contact bit 0. Above 8192 the next update multiplies
+speed by 3686/4096 with rounding. At 8192 speed stays unchanged.
+At 8193 it drops to 7373. Obstacle cooldown does not prevent this.
+Bit 2 alone selects a route without marking a slow contact.
+
+In melonDS, hold A on Toru's loaner with identical NitroFS files.
+The comparison uses isolated saves and requires less travel on the
+edited road at both clock transitions. At two seconds the rider
+covered 5–6 minimap pixels on the original and 3 on the slow road.
+At eight seconds the distances were 21 and 12 pixels. Both life bars
+measured 14 pixels. The original objects remain in both runs.
+
+To restore the road, put `{{-1}, {-1}}` back on line `// 1`, run
+`ninja sha1 mod` and repeat the ARM test with `--surface stock`.
+
+## Change contact costs
+
+Active effects of types 2 and 3 prevent the speed loss while their
+timer is positive. Type 1 does not. The game still detects the
+contact and spends timer units even when the rider keeps full speed.
+The first slot covers both slow roads and [type 4 patches](#change-the-patch-speed-factor).
+
+To extend protection, keep the slow opening road above and edit
+only the first element in each table.
+
+| Table | Stock | Example |
+| --- | ---: | ---: |
+| [gRaceContactEntryCosts](../../src/ov029/contact_entry.c) | 2 | 1 |
+| [gRaceContactRepeatCosts](../../src/ov029/contact_repeat.c) | 2 | 1 |
+| [gRaceContactIntervals](../../src/ov029/contact_repeat.c) | 30 | 60 |
+
+```sh
+ninja mod
+python tools/check_race_steering.py build/eur/mod --surface gentle
+```
+
+Starting at 6, the original timer falls to 4 on entry and 2 after
+30 repeat updates. The edit leaves 5 on entry and 4 after 60 updates.
+Staying on the road does not charge a second entry. Leaving and
+returning starts a new contact. Once the timer reaches zero the next
+contact can slow the rider. The ARM test supplies a protected rider,
+enters both loops with prepared registers and checks the five other
+slots independently. The timer edit has only been checked in ARM.
+
+Restore the three values and the original road, then run
+`ninja sha1 mod` and the ARM test with `--surface stock`.
 
 ## Change Turbo Jet duration
 
@@ -1320,7 +1383,8 @@ bit 0. At an initial speed of 0x5000 the rider moves 0x47FE units with
 the stock factor and 0x5000 with the edit. The clear path gives 0x5000
 in both builds. The speed update skips this penalty at or below 0x2000.
 
-The edit applies to driver 0 wherever the contact word equals 1, the
+The edit also applies on [slow roads](#slow-the-opening-road). It affects
+driver 0 wherever the contact word equals 1, the
 caller passes 3686 and the cooldown check is off. The factor is in
 units of 1/4096. Bit 4 also uses 3686. The test checks bit 4 alone,
 bits 0 and 4 together, a second driver and other factors. The shared

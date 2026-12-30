@@ -437,6 +437,16 @@ indexes 16 records of 0x40 bytes before the frame table.
 python tools/rename_symbol.py data_ov028_02159840 gDuelRunnerChips
 ```
 
+The [contact costs and intervals](formats/race.md#change-contact-costs)
+use existing pointers at 0x021629A0, 0x021629A4 and 0x02171D30.
+Each loop tests six bits and reads one word per slot.
+
+```sh
+python tools/rename_symbol.py data_ov029_0217772c gRaceContactRepeatCosts
+python tools/rename_symbol.py data_ov029_02177744 gRaceContactIntervals
+python tools/rename_symbol.py data_ov029_021778f0 gRaceContactEntryCosts
+```
+
 The type 9 handler and road dispatcher load the same
 [Turbo Jet table](formats/race.md#change-turbo-jet-duration) through
 the relocations at 0x02176904 and 0x021776FC.

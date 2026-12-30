@@ -78,7 +78,9 @@ typedef struct {
     /* 0x0D4 */ VecFx32 secondPoint;
     /* 0x0E0 */ u8 unk_0E0[0x104 - 0xE0];
     /* 0x104 */ VecFx32 direction;
-    /* 0x110 */ u8 unk_110[0x1C0 - 0x110];
+    /* 0x110 */ u8 unk_110[0x17C - 0x110];
+    /* 0x17C */ MtxFx33 rotation;
+    /* 0x1A0 */ u8 unk_1A0[0x1C0 - 0x1A0];
     /* 0x1C0 */ s32 speed;
     /* 0x1C4 */ s32 previousSpeed;
     /* 0x1C8 */ s32 steering;
@@ -124,7 +126,9 @@ typedef struct {
     /* 0x70C */ s32 impactCooldown;
     /* 0x710 */ s32 unk_710;
     /* 0x714 */ s32 contactTimer;
-    /* 0x718 */ u8 unk_718[0x74C - 0x718];
+    /* 0x718 */ s32 type8Timer;
+    /* 0x71C */ VecFx32 type8Position;
+    /* 0x728 */ MtxFx33 type8Rotation;
     /* 0x74C */ union {
         u32 raw;
         struct {

@@ -1309,8 +1309,9 @@ ninja sha1 mod pac-sha1
 
 Set `RACE_OBJECT_COOLDOWN` in [race_impact.c](../../src/ov029/race_impact.c)
 from 150 to 15. Use a positive number of driver updates. This changes
-the duration started by an obstacle, including the independent type 0
-damage override. The driver has one counter. Until it reaches zero,
+the protection started by types 0 through 3, including the independent
+type 0 damage override. They share a counter with driver impacts.
+Until it reaches zero,
 another obstacle or a hit from a driver cannot take life through
 `Race_ResolveImpact`. Contact can still slow the rider.
 
@@ -1318,7 +1319,7 @@ another obstacle or a hit from a driver cannot take life through
 | --- | ---: | ---: |
 | Obstacle, including types 0 through 3 | 150 | 15 |
 | Driver impact or hit on the other driver | 150 | 150 |
-| Direct damage or the separate fixed five-point impact | 150 | 150 |
+| Direct damage (including type 8) or the separate fixed five-point impact | 150 | 150 |
 
 The other driver receives the same event as an obstacle hit. The
 wrapper preserves that event and sets the full duration only on a fresh
@@ -1361,6 +1362,64 @@ values and the last protected update separately.
 
 Restore 150, run `python tools/configure.py eur` and
 `ninja sha1 mod pac-sha1`, then repeat the ARM check without overrides.
+
+## Change type 8 damage and duration
+
+In [race_hazards.c](../../src/ov029/race_hazards.c), set
+`RACE_TYPE8_DAMAGE` to 15 and `RACE_TYPE8_DURATION` to 90.
+The original values are 30 life points and 60 driver updates.
+Use positive values. The duration controls both the visual effect
+and the earliest possible repeat hit from **any** type 8 object.
+
+```sh
+ninja mod
+python tools/check_race_impact.py build/eur/mod --type8 15 --type8-duration 90
+```
+
+With a prepared two-segment collision in ARM, the first hit reduces
+speed from 0x5000 to 4095 and sets event bits 0xA0. The direct damage
+path bypasses the common cooldown at driver +0x70C and resets it to
+150. Effect 1 does not halve this damage. Active effects 2 and 3
+block the hit but leave bit 4 set at +0x770. Type 7 uses a local copy
+of the point, marks bit 3 and sets event 0x1000 when unprotected.
+
+The display update copies the saved position and matrix from +0x71C
+and +0x728 before decrementing +0x718. The last update still displays
+the effect. With zero on entry it hides the effect and skips the copy.
+The test checks a blocked contact at one and another hit at zero.
+
+### Place a type 8 obstacle on the opening straight
+
+The original tables contain four type 7 points in slot 8 of course 2
+and two type 8 points in slot 9 of course 4. To compare the same hit
+in melonDS, start from the original C values and
+[export the course 1 JSON](#compare-the-life-gauge-in-melonds)
+to a fresh directory named `extract/eur_pac/impact`. Remove the first
+point from `slots["1"]` and add the following key and value to the same
+`slots` object.
+
+```json
+{"9": [[-862550, 1310721, 18882560]]}
+```
+
+```sh
+python tools/configure.py eur --race-gimmicks extract/eur_pac/impact
+ninja mod pac
+python tools/check_race.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --placements --locate 1 -862550 1310721 18882560
+python tools/check_melonds_race.py melonDS.exe build/eur/mod --type8-rom build/eur/pac/yugioh2011_eur.nds --type8-damage 30
+```
+
+Expect row 10 of road 01_00 and 81 placement points. Apply the 15/90
+edit above, rebuild with `ninja mod pac` and repeat the screen command
+with `--type8-damage 15`. The driver checks the entire NitroFS against
+the one replacement. At two pixels of minimap travel both life bars
+measure 14 pixels. At four, five and six pixels the original measures
+7 and the edit measures 10. The [gauge](../../src/ov029/race_gauge.c)
+clips at X = 14 for 40 life and X = 17 for 55 life. The green strip
+starts at X = 7. The screen comparison covers the first hit. The ARM replay checks the repeat interval.
+
+Restore 30 and 60, run `python tools/configure.py eur` and
+`ninja sha1 mod pac-sha1`, then repeat the ARM test without overrides.
 
 ## Disable only the type 4 slowdown
 

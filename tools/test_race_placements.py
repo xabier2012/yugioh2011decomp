@@ -223,6 +223,13 @@ def test_life_gauge():
         driver.gauge_width(pixels)
     widths = {0: 14, 8: 13, 9: 13, 10: 13}
     driver.check_impact_gauge(widths, 5)
+    for damage, width in ((15, 10), (30, 7)):
+        samples = {0: 14, 2: 14, 4: width, 5: width, 6: width}
+        driver.check_impact_gauge(samples, damage)
+        with pytest.raises(SystemExit, match="life gauge at 4"):
+            driver.check_impact_gauge({**samples, 4: 14}, damage)
+        with pytest.raises(SystemExit, match="life before type 8"):
+            driver.check_impact_gauge({**samples, 2: width}, damage)
     edited = {0: 20, 8: 19, 9: 19, 10: 19}
     driver.check_impact_gauge(edited, 5, start_life=100)
     with pytest.raises(SystemExit, match="initial life gauge"):
@@ -434,6 +441,14 @@ def test_impact_requires_single_move():
     base = files([-25790971, 1310721, 6228956])
     moved = files([-862550, 1310721, 18882560])
     driver.check_impact_files(base, moved)
+    hazard = driver.move_to_row10(base, type8=True)
+    data = dict(pac.parse_pac(hazard[race_road.ARCHIVE]))[edge.OBJECTS]
+    assert race_gimmick.decode(lz.decompress(data)) == {"1": [[10, 20, 30]], "9": [[-862550, 1310721, 18882560]]}
+    driver.check_impact_files(base, hazard, type8=True)
+    with pytest.raises(SystemExit, match="only the row 10 obstacle"):
+        driver.check_impact_files(base, moved, type8=True)
+    with pytest.raises(SystemExit, match="only the row 10 obstacle"):
+        driver.check_impact_files(base, hazard)
     for wrong in (base, {**moved, "other": b"changed"}, files([-862551, 1310721, 18882560])):
         with pytest.raises(SystemExit, match="only the row 10 obstacle"):
             driver.check_impact_files(base, wrong)

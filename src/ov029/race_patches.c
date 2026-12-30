@@ -3,7 +3,6 @@
 #include "ov029/race_impact.h"
 
 extern BOOL func_ov029_02175ae4(RaceDriver *driver, RaceObject *object);
-extern BOOL func_ov029_02175bf0(RaceDriver *driver, RaceObject *object, VecFx32 *position);
 
 // Disable only the type 4 speed penalty. A slow road can still set the same bit.
 #define RACE_TYPE4_SLOWDOWN 1

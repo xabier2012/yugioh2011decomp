@@ -1,4 +1,4 @@
-"""Replay race object damage on course 1 with a stock point and an extra type 2 contact."""
+"""Replay race object damage and protection on course 1 with controlled contacts."""
 
 import argparse
 import struct
@@ -19,6 +19,7 @@ from unicorn.arm_const import (
     UC_ARM_REG_R0,
     UC_ARM_REG_R1,
     UC_ARM_REG_R2,
+    UC_ARM_REG_R4,
     UC_ARM_REG_R6,
     UC_ARM_REG_R9,
     UC_ARM_REG_SP,
@@ -91,7 +92,7 @@ def load_objects(cpu, addresses):
     return tuple(bytes(cpu.mem_read(obj, STRIDE)) for obj in (first, timed, last))
 
 
-def replay(cpu, addresses, loaded, *, common, type0, type2, cooldown):
+def replay(cpu, addresses, loaded, *, common, type0, type2, type8, duration, cooldown):
     def store(addr, value):
         cpu.mem_write(addr, struct.pack("<I", value))
 
@@ -311,6 +312,78 @@ def replay(cpu, addresses, loaded, *, common, type0, type2, cooldown):
             cpu.mem_write(RIDER + offset, ordinary[12:24])
         return dispatch()
 
+    # Keep one constructed two-segment shape fixed while changing its dispatch type.
+    for kind, bit in ((7, 8), (8, 16)):
+        for effect in (2, 3):
+            setup(ordinary, effect=effect)
+            store(OBJECT, kind)
+            expect("protected hazard", dispatch(), unchanged)
+            expect("detection before protection", (word(0x770), word(0x74C), word(0x718)), (bit, 0, 0))
+        setup(ordinary)
+        store(OBJECT, kind)
+        for offset in (0xC8, 0xF8):
+            store(RIDER + offset, word(offset) + 0x100000)
+        expect("missed hazard", dispatch(), unchanged)
+        expect("no hazard effect", (word(0x770), word(0x74C), word(0x718)), (0, 0, 0))
+
+    setup(ordinary, timer=0, effect=3)
+    store(OBJECT, 7)
+    expect("type 7 after protection", dispatch(), (42, 0, 0x5000, 0, 0x1000))
+    expect("type 7 marks", (word(0x770), word(0x74C), word(0x718)), (8, 8, 0))
+    expect("type 7 local point", cpu.mem_read(RIDER + 0xC8, 12), ordinary[12:24])
+
+    setup(ordinary, life=70, effect=1)
+    store(OBJECT, 8)
+    store(RIDER + 0x70C, 1)
+    store(RIDER + 0x500, 8192)
+    store(RIDER + 0x504, 6144)
+    rotation = bytes(range(36))
+    cpu.mem_write(RIDER + 0x17C, rotation)
+    expect("type 8 direct damage", dispatch(), (70 - type8, 12, 4095, 150, 0xA0))
+    expect("type 8 marks", (word(0x770), word(0x74C), word(0x714)), (16, 4, 0))
+    expect("type 8 duration", word(0x718), duration)
+    store(RIDER + 0x53C, 170)
+    store(RIDER + 0x530, 16)
+    call("Race_UpdateLifeGauge")
+    window = struct.unpack("<H", cpu.mem_read(0x04000040, 2))[0]
+    expect("type 8 life window", window, 0x0E2A if type8 == 30 else 0x112A)
+    x, y, z = position(0xC8)
+    expect("type 8 rider", position(0xBC), (x - 8192, y, z))
+    expect("type 8 second point", position(0xD4), (x - 2048, y, z))
+    snapshot = struct.pack("<3i", x, y, z) + rotation
+    expect("type 8 snapshot", cpu.mem_read(RIDER + 0x71C, 48), snapshot)
+
+    # Run only the type 8 display block. A count of one still draws this update.
+    display = MODEL + 0x3000
+    store(addresses["gRaceState"] + 12, CONTEXT)
+    store(CONTEXT + 0x1C0, display)
+    store(CONTEXT + 0x200, display + 0x100)
+    cpu.mem_write(display + 0x100, b"\xA5" * 0x60)
+    start = addresses["Race_UpdateDriverEffects"] + 0x8F8
+    for before in range(duration, -1, -1):
+        if before == 1:
+            store(RIDER + 0x764, 0)
+            store(RIDER + 0x770, 0)
+            store(RIDER + 0x74C, 0)
+            store(RIDER + 0x1C0, 0x5000)
+            expect("last protected type 8 hit", repeat_contact(), (70 - type8, 12, 0x5000, 150, 0))
+            expect("type 8 still detected", (word(0x770), word(0x74C)), (16, 0))
+        cpu.mem_write(display, bytes(0x60))
+        cpu.mem_write(display + 0x5B, b"\xFF")
+        cpu.reg_write(UC_ARM_REG_R0, 1)
+        cpu.reg_write(UC_ARM_REG_R2, addresses["gRaceState"])
+        cpu.reg_write(UC_ARM_REG_R4, 0)
+        cpu.reg_write(UC_ARM_REG_R6, RIDER)
+        cpu.reg_write(UC_ARM_REG_R9, 0)
+        cpu.emu_start(start, start + 0x8C, count=40)
+        expect("type 8 display exit", cpu.reg_read(UC_ARM_REG_PC), start + 0x8C)
+        expect("type 8 countdown", word(0x718), max(0, before - 1))
+        expect("visibility", cpu.mem_read(display + 0x5B, 1)[0], int(before > 0))
+        expect("display transform", cpu.mem_read(display + 0x24, 48), snapshot if before else bytes(48))
+    expect("other rider display", cpu.mem_read(display + 0x100, 0x60), b"\xA5" * 0x60)
+    expect("type 8 repeat", repeat_contact(), (70 - 2 * type8, 12, 4095, 150, 0xA0))
+    expect("type 8 restarted", word(0x718), duration)
+
     setup(ordinary)
     remaining = 12 - (type0 + 2) // 3
     expect("first contact", dispatch(), (42 - type0, remaining, 0x37FF, cooldown, 0x10))
@@ -341,14 +414,18 @@ def main():
     parser.add_argument("--common", type=int, choices=(5, 9), default=5)
     parser.add_argument("--type0", type=int, choices=(5, 9), help="override the shared damage for type 0")
     parser.add_argument("--type2", type=int, choices=(10, 7), default=10)
+    parser.add_argument("--type8", type=int, choices=(30, 15), default=30)
+    parser.add_argument("--type8-duration", type=int, choices=(60, 90), default=60)
     parser.add_argument("--object-cooldown", type=int, choices=(15, 150), default=150)
     args = parser.parse_args()
     type0 = args.type0 or args.common
     for root in args.links:
         files = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
-        run = partial(replay, common=args.common, type0=type0, type2=args.type2, cooldown=args.object_cooldown)
+        run = partial(replay, common=args.common, type0=type0, type2=args.type2,
+                      type8=args.type8, duration=args.type8_duration, cooldown=args.object_cooldown)
         check_archive(root, fixture(files[race_road.ARCHIVE]), first_course=run)
         print(f"{root} OK: type 0 damage {type0}, type 1 damage {args.common}, type 2 damage {args.type2}, "
+              f"type 8 damage {args.type8}, type 8 timer {args.type8_duration}, "
               f"object protection {args.object_cooldown}, driver protection 150, crash and speed checks")
 
 

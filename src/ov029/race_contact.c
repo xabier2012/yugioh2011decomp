@@ -3,42 +3,22 @@
 
 #include "ov029/race_impact.h"
 
-extern BOOL func_ov029_02175bf0(RaceDriver *driver, RaceObject *object, VecFx32 *position);
 extern BOOL func_ov029_02175d34(RaceDriver *driver, RaceObject *object, VecFx32 *position);
 extern s32 func_ov028_02151448(void *model, s32 index);
 
 // Zero delegates damage and slowdown to the common dispatcher.
 #define RACE_TYPE0_DAMAGE 0
 
-static inline void SetPoint(VecFx32 *point, fx32 x, fx32 y, fx32 z)
-{
-    point->x = x;
-    point->y = y;
-    point->z = z;
-}
-
-static inline void UpdatePoints(RaceDriver *driver)
-{
-    SetPoint(&driver->position,
-             driver->contact.x - FX_Mul(driver->direction.x, driver->contactOffset),
-             driver->contact.y - FX_Mul(driver->direction.y, driver->contactOffset),
-             driver->contact.z - FX_Mul(driver->direction.z, driver->contactOffset));
-    SetPoint(&driver->secondPoint,
-             driver->position.x + FX_Mul(driver->direction.x, driver->secondOffset),
-             driver->position.y + FX_Mul(driver->direction.y, driver->secondOffset),
-             driver->position.z + FX_Mul(driver->direction.z, driver->secondOffset));
-}
-
 static inline void UpdateFromSecondPoint(RaceDriver *driver)
 {
-    SetPoint(&driver->position,
-             driver->secondPoint.x - FX_Mul(driver->direction.x, driver->secondOffset),
-             driver->secondPoint.y - FX_Mul(driver->direction.y, driver->secondOffset),
-             driver->secondPoint.z - FX_Mul(driver->direction.z, driver->secondOffset));
-    SetPoint(&driver->contact,
-             driver->position.x + FX_Mul(driver->direction.x, driver->contactOffset),
-             driver->position.y + FX_Mul(driver->direction.y, driver->contactOffset),
-             driver->position.z + FX_Mul(driver->direction.z, driver->contactOffset));
+    Race_SetPoint(&driver->position,
+                  driver->secondPoint.x - FX_Mul(driver->direction.x, driver->secondOffset),
+                  driver->secondPoint.y - FX_Mul(driver->direction.y, driver->secondOffset),
+                  driver->secondPoint.z - FX_Mul(driver->direction.z, driver->secondOffset));
+    Race_SetPoint(&driver->contact,
+                  driver->position.x + FX_Mul(driver->direction.x, driver->contactOffset),
+                  driver->position.y + FX_Mul(driver->direction.y, driver->contactOffset),
+                  driver->position.z + FX_Mul(driver->direction.z, driver->contactOffset));
 }
 
 static inline void ShowContact(RaceContext *context, RaceObject *object, s32 index, RaceDriver *driver)
@@ -63,7 +43,7 @@ BOOL Race_CheckType0Contact(RaceContext *context, RaceObject *object, s32 index)
     hit = func_ov029_02175bf0(driver, object, &driver->contact);
     if (hit) {
         ShowContact(context, object, index, driver);
-        UpdatePoints(driver);
+        Race_UpdateContactPoints(driver);
 #if RACE_TYPE0_DAMAGE
         // Resolve once here, including the slowdown on hits during cooldown.
         Race_ResolveImpact(driver, RACE_TYPE0_DAMAGE, FALSE);
@@ -87,7 +67,7 @@ BOOL Race_CheckType1Contact(RaceContext *context, RaceObject *object, s32 index)
     hit = func_ov029_02175bf0(driver, object, &driver->contact);
     if (hit) {
         ShowContact(context, object, index, driver);
-        UpdatePoints(driver);
+        Race_UpdateContactPoints(driver);
     } else {
         hit = func_ov029_02175d34(driver, object, &driver->secondPoint);
         if (hit) {

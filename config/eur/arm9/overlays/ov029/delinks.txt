@@ -37,6 +37,10 @@ src/ov029/race_patches.c:
     complete
     .text       start:0x02176484 end:0x02176610
 
+src/ov029/race_hazards.c:
+    complete
+    .text       start:0x02176610 end:0x0217682c
+
 src/ov029/contact_repeat.c:
     complete
     .rodata     start:0x0217772c end:0x0217775c

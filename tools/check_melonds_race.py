@@ -108,22 +108,28 @@ def mask_crc(image, test):
     return zlib.crc32(bytes(test(r, g, b) for r, g, b in zip(rgb, rgb, rgb)))
 
 
-def move_to_row10(files, *, jet=False):
-    """Move one type 0 or type 9 point to the center of the original road."""
+def move_to_row10(files, *, jet=False, type8=False):
+    """Place one obstacle or speed pad on the original road."""
     members = pac.parse_pac(files[race_road.ARCHIVE])
     source = dict(members)[OBJECTS]
     slots = race_gimmick.decode(lz.decompress(source))
     slot = "10" if jet else "1"
     original = [-23056073, 1310721, 11310159] if jet else [-25790971, 1310721, 6228956]
     expect("stock obstacle", slots[slot][0], original)
-    slots[slot][0] = [-862550, 1310721, 18882560]
+    point = [-862550, 1310721, 18882560]
+    if type8:
+        expect("no stock type 8 on course 1", "9" in slots, False)
+        slots[slot].pop(0)
+        slots["9"] = [point]
+    else:
+        slots[slot][0] = point
     changed = lz.compress(race_gimmick.encode(slots), source[0])
     edited = pac.pack_pac([(name, changed if name == OBJECTS else data) for name, data in members])
     return {**files, race_road.ARCHIVE: edited}
 
 
-def check_impact_files(files, actual):
-    expect("only the row 10 obstacle in NitroFS", actual == move_to_row10(files), True)
+def check_impact_files(files, actual, *, type8=False):
+    expect("only the row 10 obstacle in NitroFS", actual == move_to_row10(files, type8=type8), True)
 
 
 def gauge_width(pixels):
@@ -185,14 +191,21 @@ def check_equipment_gauge(widths, own, loaner_side=None):
     print(f"Equipment: {'profile' if own else 'loaner'}, gauge {expected} pixels")
 
 
+def impact_samples(damage):
+    # The type 8 hit slows the rider before the ordinary obstacle sampling window.
+    return (4, 5, 6) if damage in (15, 30) else (8, 9, 10)
+
+
 def check_impact_gauge(widths, damage, cooldown=None, start_life=70):
     # With short protection the same obstacle can hit again before the rider gets clear.
-    expected = 12 if cooldown == 15 else {5: 13, 9: 12}[damage]
+    expected = 12 if cooldown == 15 else {5: 13, 9: 12, 15: 10, 30: 7}[damage]
     initial = 14
     if start_life == 100:
         initial, expected = 20, 19
     expect("initial life gauge", widths.get(0), initial)
-    for distance in (8, 9, 10):
+    if damage in (15, 30):
+        expect("life before type 8", widths.get(2), initial)
+    for distance in impact_samples(damage):
         expect(f"life gauge at {distance} pixels", widths.get(distance), expected)
     print(f"Life gauge for {damage} damage per hit: {initial} -> {expected} pixels")
 
@@ -362,7 +375,9 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
         # Release A after the last patch sample, even with a slower armored frame.
         stop_at = 12
     if impact_damage:
-        stop_at = 10
+        distances = (0, 2) if impact_damage in (15, 30) else (0,)
+        distances += impact_samples(impact_damage)
+        stop_at = distances[-1]
     elif samples is not None:
         stop_at = 32
     if language == "SP":
@@ -584,7 +599,7 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
                 visibility[travel].append(rider_visible(pixels))
             if own is not None and travel in (0, 4, 8) and travel not in widths:
                 widths[travel] = gauge_width(pixels)
-            if impact_damage and travel in (0, 8, 9, 10) and travel not in widths:
+            if impact_damage and travel in distances and travel not in widths:
                 widths[travel] = gauge_width(pixels)
             if course == 1:
                 if samples is not None:
@@ -700,6 +715,8 @@ def main():
     edits.add_argument("--loaner-save-rom", type=Path, help="save after seven seconds with the loaner and resume")
     edits.add_argument("--equipment-save-rom", type=Path, help="save after seven seconds with profile parts and resume")
     edits.add_argument("--equipment-rom", type=Path, help="compare the loaner with a saved armored runner")
+    edits.add_argument("--type8-rom", type=Path, help="drive into a type 8 object on row 10")
+    parser.add_argument("--type8-damage", type=int, choices=(15, 30), help="expected damage for --type8-rom")
     edits.add_argument("--impact-rom", type=Path, help="drive into the relocated type 0 object on row 10")
     parser.add_argument("--start-life", type=int, choices=(70, 100), help="expected initial life for --impact-rom")
     parser.add_argument("--object-cooldown", type=int, choices=(15, 150), help="check rider blink with --impact-rom")
@@ -741,6 +758,8 @@ def main():
         parser.error("--object-cooldown requires --impact-rom")
     if args.object_cooldown and args.impact_damage == 9:
         parser.error("--object-cooldown uses the original five points of damage")
+    if args.type8_damage and not args.type8_rom:
+        parser.error("--type8-damage requires --type8-rom")
     if args.impact_damage and not args.impact_rom:
         parser.error("--impact-damage requires --impact-rom")
     if args.table and not args.choice_rom:
@@ -794,6 +813,10 @@ def main():
         own_equipment(files, args.equipment_rom.read_bytes())
         check(args.emulator, args.link, base, 1, own=False)
         check(args.emulator, args.link, args.equipment_rom, 1, own=True)
+        return
+    if args.type8_rom:
+        check_impact_files(files, pac.nitrofs_files(args.type8_rom.read_bytes()), type8=True)
+        check(args.emulator, args.link, args.type8_rom, 1, impact_damage=args.type8_damage or 30)
         return
     if args.impact_rom:
         check_impact_files(files, pac.nitrofs_files(args.impact_rom.read_bytes()))

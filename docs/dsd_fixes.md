@@ -457,6 +457,15 @@ python tools/rename_symbol.py func_ov029_02176534 Race_CheckType5Contact
 python tools/rename_symbol.py func_ov029_021765a0 Race_CheckType6Contact
 ```
 
+The [type 7 and 8 handlers](formats/race.md#change-type-8-damage-and-duration)
+use the existing call relocations. The word at 0x02176828 holds
+the type 8 speed factor, 0x333.
+
+```sh
+python tools/rename_symbol.py func_ov029_02176610 Race_CheckType7Contact
+python tools/rename_symbol.py func_ov029_021766b0 Race_CheckType8Contact
+```
+
 The type 9 handler and road dispatcher load the same
 [Turbo Jet table](formats/race.md#change-turbo-jet-duration) through
 the relocations at 0x02176904 and 0x021776FC.

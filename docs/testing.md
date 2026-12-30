@@ -703,6 +703,13 @@ keep the five-point damage. Pass `--object-cooldown 150` or
 `--object-cooldown 15` to both checks. Only the screen check needs the
 relocated object and `--impact-rom`.
 
+For [type 8](formats/race.md#change-type-8-damage-and-duration),
+use `tools/check_race_impact.py` with `--type8 15 --type8-duration 90`
+on the edited link. Omit both flags on the original. The ARM check
+keeps one two-segment shape and changes its type to test the dispatcher,
+including misses, protection, the display transform and a repeat hit.
+The display check runs just the timer block in `Race_UpdateDriverEffects`.
+
 For [type 4 alone](formats/race.md#disable-only-the-type-4-slowdown),
 add `--no-type4-slowdown` to the edited link's `--clear-center` or
 `--mirror` check in `tools/check_race_edge.py`. Keep the shared factor

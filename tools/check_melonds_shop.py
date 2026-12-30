@@ -443,6 +443,13 @@ def hold_hand_arrow(user, hwnd, x, repeat):
     raise SystemExit("no second hand move while holding the arrow")
 
 
+def check_charity_draw(crc, draw):
+    # The spell leaves a five-card hand. Only the original draw reaches eight.
+    check_hand_arrows(crc, 3, visible=draw == 3)
+    expect("cards left in Deck", crc((219, 338, 238, 356)), 0xBB651E7A if draw == 3 else 0x6972EC36)
+    expect("discard count", crc((126, 301, 155, 317)), 0x9055E75D if draw == 3 else 0x21CC8CF4)
+
+
 def check_hand_arrows(crc, column, *, visible=True):
     left = column * 8
     right = 240 - left
@@ -455,7 +462,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
          after_win=None, memory_stars=1, prize_row=None, collect=False, clear_pairs=None, save_next=False,
          fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume=None,
          hint_display=None, banish_target=False, summon_turn=None, deal_order=None, take_double=False, triple=False,
-         marker_column=None, hand_repeat=None, marker_min=None):
+         marker_column=None, hand_repeat=None, marker_min=None, charity_draw=None):
     duel_row = 1 if salida else 2
     invitation = 0xC101821A if salida else 0xAC0C5A72
     spells = SALIDA_SPELLS if salida else SPELLS
@@ -538,7 +545,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                     phase = "Oath opening"
                 if ravine_target:
                     phase = "Ravine deal"
-                if marker_column is not None:
+                if marker_column is not None or charity_draw:
                     phase = "player draw"
         elif phase == "player draw":
             if crc((82, 173, 172, 184)) == 0xDCA782E8 and crc((0, 0, 180, 18)) == 0xFE851551:
@@ -557,7 +564,11 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                     print(f"Six cards before activation: arrows {'visible' if marker_min == 6 else 'hidden'}")
                 time.sleep(0.7)
                 tap_screen(user, hwnd, 176, 139)
-                phase = "eight cards"
+                phase = "Charity discard" if charity_draw else "eight cards"
+        elif phase == "Charity discard":
+            if crc((23, 274, 182, 290)) == 0x8B60932D and hand_cursor(screen) is not None:
+                check_charity_draw(crc, charity_draw)
+                return True
         elif phase in ("eight cards", "scroll hand"):
             if crc((23, 274, 182, 290)) != 0x8B60932D:
                 return
@@ -985,7 +996,7 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
           salida=False, after_win=None, memory_stars=1, prize_row=None, board=None, multiplier=1, clear_pairs=None, save_next=False,
           fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume_next=None,
           hint_display=None, banish_target=False, summon_turn=None, deal_order=None, save_resumed=False, hint_count=3,
-          double_factor=None, triple=False, marker_column=None, hand_repeat=None, marker_min=None):
+          double_factor=None, triple=False, marker_column=None, hand_repeat=None, marker_min=None, charity_draw=None):
     with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -1003,7 +1014,10 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
              reply=reply, set_only=set_only, return_target=return_target, summon_turn=summon_turn, deal_order=deal_order,
              resume=struct.unpack_from("<9H", board, 8) if hint_display else None, hint_display=hint_display,
              banish_target=banish_target, take_double=double_factor is not None, triple=triple,
-             marker_column=marker_column, hand_repeat=hand_repeat, marker_min=marker_min)
+             marker_column=marker_column, hand_repeat=hand_repeat, marker_min=marker_min, charity_draw=charity_draw)
+        if charity_draw:
+            print(f"{link} melonDS OK: Graceful Charity draws {charity_draw}, discard {charity_draw - 1}")
+            return
         if marker_column is not None:
             print(f"{link} melonDS OK: Graceful Charity, hand arrows at inset {marker_column}, cursor moved")
             return
@@ -1079,6 +1093,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("emulator", type=Path)
     parser.add_argument("link", type=Path)
+    parser.add_argument("--charity-draw", type=int, choices=(2, 3),
+                        help="check the deck and discard prompt with a player-first Graceful Charity deck")
     parser.add_argument("--marker-min", type=int, choices=(6, 8),
                         help="also check arrow visibility at six cards with --marker-column")
     parser.add_argument("--hand-repeat", type=int, choices=(2, 30),
@@ -1126,14 +1142,20 @@ def main():
         parser.error("--marker-min requires --marker-column")
     if args.hand_repeat and args.marker_column is None:
         parser.error("--hand-repeat requires --marker-column")
-    if args.marker_column is not None:
-        if any(v for k, v in vars(args).items() if k not in ("emulator", "link", "marker_column", "hand_repeat", "marker_min")):
-            parser.error("--marker-column requires a standalone player-first link")
+    if args.marker_column is not None or args.charity_draw:
+        allowed = {"emulator", "link"}
+        if args.charity_draw:
+            allowed.add("charity_draw")
+        else:
+            allowed.update(("marker_column", "hand_repeat", "marker_min"))
+        if any(v for k, v in vars(args).items() if k not in allowed):
+            parser.error("use --charity-draw or --marker-column with a standalone player-first link")
         # A non-regulation deck makes the hand independent of the shuffle.
         deck = struct.pack("<3I40H100x", 40, 0, 0, *([0x12CC] * 40))
         save = start(args.link, deck)
         check(args.emulator, args.link, args.link / "yugioh2011_eur.nds", save, 9, 1330,
-              marker_column=args.marker_column, hand_repeat=args.hand_repeat, marker_min=args.marker_min)
+              marker_column=args.marker_column, hand_repeat=args.hand_repeat, marker_min=args.marker_min,
+              charity_draw=args.charity_draw)
         return
     if bool(args.oath_rom) != (args.first_spell in OATH_CHECKS):
         parser.error("use --oath-rom with --first-spell oath-miss or oath-hit")

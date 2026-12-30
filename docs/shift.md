@@ -5741,6 +5741,52 @@ Restore both story reads, the threshold of 20, both zero settings
 and the original Fossil Dig. Run `ninja sha1 mod pac-sha1`, then
 restore your original configure options and check the base again.
 
+#### Change how many cards Graceful Charity draws
+
+Set `GRACEFUL_CHARITY_DRAW` in
+[duel_draw_counts.c](../src/ov003/duel_draw_counts.c) to 2. This changes
+both the minimum deck size for activation and the number of cards drawn.
+The other 188 rows stay identical. Keep the table sorted by unsigned card
+ID. The count is signed. A negative count checks the opposite player's
+deck. Cards missing from the table may have a dynamic count.
+
+The [activation check](../src/ov003/duel_draw_check.c) rejects zero,
+combines the source side with the target flip and calls `Duel_CanDraw`.
+The permission check and `Duel_GetDrawCount` still use original code.
+Only the values 2 and 3 have been tested here for Charity. The positive
+halfword guard checks storage limits, not the safety of a larger hand.
+
+```sh
+ninja sha1 shift-ov003
+python tools/check_draw_counts.py build/eur build/eur/shift-ov003
+# In src/main/story_duel.c temporarily replace the firstTurn read
+# with gDuelSetup.firstTurn = 0; for both runs.
+ninja mod
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --charity-draw 3
+# Set GRACEFUL_CHARITY_DRAW to 2.
+ninja mod
+python tools/check_draw_counts.py build/eur/mod --charity-draw 2
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --charity-draw 2
+# Restore 3 and gDuelSetup.firstTurn = Bytes_ReadLE16(record + 0x12);
+ninja sha1 mod
+```
+
+The Windows shop check uses an isolated English save and a test deck of
+40 copies of Graceful Charity against Narumi. After the opening draw,
+activating the spell leaves five cards in hand. Compare the screen when
+the game asks which cards to discard.
+
+| Draw count | Cards in hand | Cards left in deck | Discards requested | Hand arrows |
+| --- | --- | --- | --- | --- |
+| 3 | 8 | 32 | 2 | Visible |
+| 2 | 7 | 33 | 1 | Hidden |
+
+The check stops before selecting any cards. The resolver calculates the
+discard request separately and other cards in hand can affect it. The
+printed effect still describes the original rule. Edit the
+[card description](formats/cards.md#edit-card-names-and-descriptions)
+separately for a playable mod.
+
 #### Change how Archfiend's Oath resolves
 
 In [duel_oath.c](../src/ov003/duel_oath.c), set

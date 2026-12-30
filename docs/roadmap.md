@@ -40,6 +40,9 @@ The [outer step and loop](code_progress.md#ai-effect-modes) link from C.
 The search now links too. [Changing the candidate minimum](shift.md#require-more-candidates-for-reinforcement)
 leaves the main rules intact. The linked multi-target loop can
 [cap optional selections](shift.md#cap-optional-ai-selections).
+The [draw table and activation check](shift.md#change-how-many-cards-graceful-charity-draws)
+link from C. Graceful Charity uses the same count for the deck limit and
+the actual draw. Its discard logic still uses the original object.
 [Archfiend's Oath](shift.md#choose-a-name-for-archfiends-oath) has
 separate controls for the deck threshold and the name declared.
 The [resolver](shift.md#change-how-archfiends-oath-resolves) and

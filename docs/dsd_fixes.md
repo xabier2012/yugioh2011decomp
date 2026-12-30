@@ -2936,6 +2936,32 @@ python tools/dsd_fix.py fold-symbol ov031 data_ov031_021c9a46 data_ov031_021c9a4
 The unit owns 0x021C9A40–0x021C9A68. Three references retain their
 addends. Check the next symbol at 0x021C9A68 and run `ninja sha1`.
 
+### Draw activation and count table
+
+Replace the zero-size Thumb entry at 0x021F069C with
+`python tools/dsd_fix.py merge-function ov003 0x021f069c 0x021f06b8`.
+Preview this and the following `python tools/rename_symbol.py --map`
+operation with `-n`. Use these pairs in the map file.
+
+```text
+func_ov003_021f069c Duel_CheckDrawActivation
+func_ov003_021bae30 Duel_CanDraw
+func_ov003_02206304 Duel_GetDrawCount
+data_ov003_022704a4 gDuelDrawCounts
+```
+
+Restore 54 incoming `thumb_call` records in overlay 3. Scan the extracted
+overlay (base 0x02141700) at halfword intervals from 0x02196848 to
+0x0226C210 for little-endian words with
+`(word & 0xF800F800) == 0xF800F000`. Keep calls where
+`destination("thumb_call", site, word)` in `tools/check_shift.py`
+returns 0x021F069C. The first is at 0x021E5B4E and the last at 0x0221D52C.
+Keep the 59 existing loads of 0x021F069D with their Thumb bit set.
+Add outgoing calls at 0x021F06A0 to 0x02206304 and 0x021F06AE to
+0x021BAE30. The literal at 0x02206578 points to 0x022704A4. The
+lookup calls `CardTable_Find` at 0x02206328 with 189 four-byte rows,
+placing the table end at 0x02270798. Check with `ninja sha1 shift-ov003`.
+
 ### Archfiend's Oath resolution
 
 The Thumb pointer at 0x0227AB40 is the entry at 0x0221939C plus one.

@@ -1427,7 +1427,7 @@ Duel_CanBanishFromGraveyard kind:function(thumb,size=0x32) addr:0x021bac00
 func_ov003_021bac34 kind:function(thumb,size=0x13c) addr:0x021bac34
 func_ov003_021bad70 kind:function(thumb,size=0x2c) addr:0x021bad70
 func_ov003_021bad9c kind:function(thumb,size=0x94) addr:0x021bad9c
-func_ov003_021bae30 kind:function(thumb,size=0xac) addr:0x021bae30
+Duel_CanDraw kind:function(thumb,size=0xac) addr:0x021bae30
 func_ov003_021baedc kind:function(thumb,size=0x54) addr:0x021baedc
 func_ov003_021baf30 kind:function(thumb,size=0xdc) addr:0x021baf30
 func_ov003_021bb00c kind:function(thumb,size=0x60) addr:0x021bb00c
@@ -2483,7 +2483,7 @@ func_ov003_021f05e9_unk kind:function(thumb,size=0x0,unknown) addr:0x021f05e8
 func_ov003_021f0619_unk kind:function(thumb,size=0x0,unknown) addr:0x021f0618
 func_ov003_021f0641_unk kind:function(thumb,size=0x0,unknown) addr:0x021f0640
 func_ov003_021f065d_unk kind:function(thumb,size=0x0,unknown) addr:0x021f065c
-func_ov003_021f069d_unk kind:function(thumb,size=0x0,unknown) addr:0x021f069c
+Duel_CheckDrawActivation kind:function(thumb,size=0x1c) addr:0x021f069c
 func_ov003_021f06b9_unk kind:function(thumb,size=0x0,unknown) addr:0x021f06b8
 func_ov003_021f06e9_unk kind:function(thumb,size=0x0,unknown) addr:0x021f06e8
 func_ov003_021f072d_unk kind:function(thumb,size=0x0,unknown) addr:0x021f072c
@@ -3554,7 +3554,7 @@ func_ov003_02204d08 kind:function(thumb,size=0x1430) addr:0x02204d08
 .L_02206106 kind:label(thumb) addr:0x02206106 local
 func_ov003_02206139_unk kind:function(thumb,size=0x0,unknown) addr:0x02206138
 func_ov003_022062f9_unk kind:function(thumb,size=0x0,unknown) addr:0x022062f8
-func_ov003_02206304 kind:function(thumb,size=0x2b4) addr:0x02206304
+Duel_GetDrawCount kind:function(thumb,size=0x2b4) addr:0x02206304
 func_ov003_022065b9_unk kind:function(thumb,size=0x0,unknown) addr:0x022065b8
 func_ov003_022065f9_unk kind:function(thumb,size=0x0,unknown) addr:0x022065f8
 func_ov003_0220667d_unk kind:function(thumb,size=0x0,unknown) addr:0x0220667c
@@ -5918,7 +5918,7 @@ data_ov003_022701ec kind:data(any) addr:0x022701ec
 data_ov003_0227020c kind:data(any) addr:0x0227020c
 data_ov003_02270230 kind:data(any) addr:0x02270230
 data_ov003_02270260 kind:data(any) addr:0x02270260
-data_ov003_022704a4 kind:data(any) addr:0x022704a4
+gDuelDrawCounts kind:data(any) addr:0x022704a4
 data_ov003_02270798 kind:data(any) addr:0x02270798
 gDuelFusionLong kind:data(any) addr:0x02270b58
 gDuelFusionShort kind:data(any) addr:0x02270b94

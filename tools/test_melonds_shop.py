@@ -10,6 +10,21 @@ import pytest
 from check_fusion_reply import TRUNADE
 
 
+@pytest.mark.parametrize("draw", [2, 3])
+def test_charity_discard(draw):
+    fields = {
+        (24, 368, 40, 384): 0xDD39664B if draw == 3 else 0x82A312E7,
+        (216, 368, 232, 384): 0x61C7A7ED if draw == 3 else 0x82A312E7,
+        (68, 193, 188, 208): 0xF9138231,
+        (219, 338, 238, 356): 0xBB651E7A if draw == 3 else 0x6972EC36,
+        (126, 301, 155, 317): 0x9055E75D if draw == 3 else 0x21CC8CF4,
+    }
+    shop.check_charity_draw(fields.get, draw)
+    for rect, label in (((219, 338, 238, 356), "cards left"), ((126, 301, 155, 317), "discard count")):
+        with pytest.raises(SystemExit, match=label):
+            shop.check_charity_draw((fields | {rect: 0}).get, draw)
+
+
 @pytest.mark.parametrize("column", [2, 3])
 def test_hand_arrow_positions(column):
     left = column * 8
@@ -52,7 +67,7 @@ def test_hand_arrow_deck(tmp_path, monkeypatch, repeat, minimum):
     monkeypatch.setattr("sys.argv", ["check", "emu", str(tmp_path), "--marker-column", "2", *extra])
     shop.main()
     save.assert_called_once_with(tmp_path, struct.pack("<3I40H100x", 40, 0, 0, *([0x12CC] * 40)))
-    assert check.call_args.kwargs == {"marker_column": 2, "hand_repeat": repeat, "marker_min": minimum}
+    assert check.call_args.kwargs == {"marker_column": 2, "hand_repeat": repeat, "marker_min": minimum, "charity_draw": None}
     assert check.call_args.args[2:4] == (tmp_path / "yugioh2011_eur.nds", b"save")
     monkeypatch.setattr("sys.argv", ["check", "emu", str(tmp_path), "--marker-column", "2", "--salida"])
     with pytest.raises(SystemExit):

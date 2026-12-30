@@ -884,6 +884,18 @@ with `--first-spell oath-hit` or `oath-miss` in `tools/check_melonds_shop.py`
 to check the visible destination. The staged test below covers smaller
 decks and alternate artwork separately.
 
+For [Graceful Charity](shift.md#change-how-many-cards-graceful-charity-draws), run
+`python tools/check_draw_counts.py build/eur build/eur/shift-ov003`.
+The ARM check compares every row with BYYP, exercises both players and
+the target flip, and tests the deck limit below, at and above the draw
+count. It checks Protector of the Sanctuary on either field and calls
+the predicate directly with a negative count. After the opening deal it
+enters each spell's resolver with five cards, drains the draw commands
+and checks the exact instances transferred. Only Charity requests a
+discard. Pot of Greed still draws two. On the modified link use
+`build/eur/mod --charity-draw 2` instead. Use the same option in the
+shop check with the player going first to verify the prompt in melonDS.
+
 For [Archfiend's Oath](shift.md#choose-a-name-for-archfiends-oath),
 run `python tools/check_oath.py build/eur/mod` with the original settings.
 The test supplies a field card, two remaining cards and a seed after

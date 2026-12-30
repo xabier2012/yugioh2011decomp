@@ -974,6 +974,10 @@ decks share 43 copies, so their 118 entries produce 75 calls to
 `Card_AddCopies`. An in-memory test places a unique card first in the
 second deck and varies multiplicities across sections. This catches a
 skipped first entry that the original decks hide.
+The [New Game check](formats/cards.md#change-a-starter-card) follows the
+grants into the saved collection. A third copy of Gem-Knight Garnet in
+the first deck increases the total to 76 while preserving Frostosaurus
+in the second deck.
 
 The three [name lookups](../src/main/duelist_name.c) at 0x02019ABC–0x02019B8C
 resolve display text separately from the deck filenames. The wrapper

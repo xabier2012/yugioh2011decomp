@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pac
 from check_deck_index import expected_deck
+from check_deck_limits import bind_default_limits
 from check_deck_redirect import (
     DECK_SIZE,
     DECK_START,
@@ -41,18 +42,7 @@ def load_decks(save, archives):
     """Use the ROM's deck, card tables and September 2010 list for Deck_CheckLimits."""
     decks = dict(pac.parse_pac(archives["Data_arc_pac/deck.pac"]))
     cards = dict(pac.parse_pac(archives["Data_arc_pac/bin2.pac"]))
-    limits = dict(pac.parse_pac(archives["Data_arc_pac/bin.pac"]))["limit201009.bin"]
-    files, ids, props = 0x02300000, 0x02310000, 0x02340000
-    save.store(save.addr["sCardDb"] + 0x10, files)
-    save.store(files + 0x38, props)
-    save.store(files + 0x3C, ids)
-    save.cpu.mem_write(ids, cards["card_intid.bin"])
-    save.cpu.mem_write(props, cards["card_prop.bin"])
-    # The default list has cache key (0, 0) and code 0x100 after loading.
-    cache = bytearray(0x284)
-    cache[:len(limits)] = limits
-    struct.pack_into("<H", cache, 4, 0x100)
-    save.cpu.mem_write(save.addr["sLimitCache"], bytes(cache))
+    bind_default_limits(save, archives, cards)
     deck = expected_deck(decks["rpg024_8_narumi.ydc"])
     expect("Narumi counts and first CID", struct.unpack_from("<IIIH", deck), (40, 0, 9, 8396))
     controls = tuple(bytes(expected_deck(decks[name])) for name in (PLAYER, "rpg026_8_sarida.ydc", "wcs053_sinparadox.ydc"))

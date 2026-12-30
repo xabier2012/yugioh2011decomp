@@ -230,7 +230,52 @@ copy changed only the intended member and left both following lists intact.
 
 **Open.** The header has four distinct values. The first four bytes are
 always `01 CC CC CC`. The loader skips the entire header. The meaning of the
-bytes and the effects of edited decks in a duel remain unverified.
+bytes remains unknown. The [starter card check](#change-a-starter-card)
+stops at the main menu, before the first duel.
+
+### Change a starter card
+
+Follow [Edit decks](#edit-decks) through `ninja pac-sha1`. Build the
+matching reference with `ninja sha1`. In `decks.jsonl`, find the row
+named `rpg001_0_syoki.ydc`. Replace only the first entry in its `main`
+array, `0x1B31` (Frostosaurus), with `0x22BD` (Gem-Knight Garnet).
+Leave `rpg002_0_rd.ydc` intact. The [initializer](../../src/main/starter_decks.c)
+opens these two names directly, so changing the filename index has no
+effect on these slots.
+
+```sh
+ninja pac
+python tools/check_deck_index.py build/eur --rom build/eur/pac/yugioh2011_eur.nds
+python tools/check_starter_profile.py build/eur build/eur/pac 0 0x22BD --melonds C:/tools/melonDS.exe
+```
+
+The last two positional arguments are the zero-based main index and
+new CID. Omit `--melonds` for the file and ARM checks alone. The
+[checker](../../tools/check_starter_profile.py) expects a single
+replacement in the first deck. It checks both decks before and after the
+edit with [Deck_CheckLimits](../code_progress.md#deck-limits) using
+the cached September 2010 list. This covers list restrictions and
+counts. Check the card type separately. Both example cards are Normal
+Monsters. A fourth copy of `0x2393` fails the list check.
+
+**Verified in English on Windows melonDS 1.1.** Both New Game runs reach
+the main menu with 1,500 DP. The first saved profile holds two decks
+named Starter Deck, each with 40 main, 15 side and four extra cards.
+The check compares both complete deck records, including unused slots,
+and all 6,459 bytes of counts and flags. It uses the higher copy count
+across the two decks for each CID, including side and extra cards.
+
+| Card | First deck | Second deck | Collection |
+| --- | ---: | ---: | ---: |
+| Frostosaurus | 1 → 0 | 1 | 1 |
+| Gem-Knight Garnet | 2 → 3 | 2 | 2 → 3 |
+
+The collection grows from 75 to 76 copies of the same 62 CIDs.
+Continue in the edited ROM with the original save keeps both original
+decks, the 75 copies and the entire 64 KiB image intact. The test
+reads the first save after the pack and structure deck notices.
+An edit that changes the unlock sequence needs a separate menu check.
+Restore the first card to `0x1B31` and run `ninja pac-sha1`.
 
 ### Deck filename index
 

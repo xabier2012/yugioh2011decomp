@@ -39,6 +39,11 @@ listed script directly, for example
 [edit-specific flags](shift.md#change-the-fossil-dig-level-limit) when
 testing a modified build. The ordinary shop job uses the original turn
 selection. Use the fixed-deal shop test to compare the first spell.
+For a [starter card edit](formats/cards.md#change-a-starter-card),
+pass the main slot and CID to `check_starter_profile.py` with the base
+and PAC build directories. Add `--melonds` and the executable path to
+compare New Game and Continue. The filename index check alone intercepts
+card grants before the collection is updated.
 For [starting DP](formats/save.md#change-starting-duel-points), pass
 `--initial-dp` to `check_story_save.py` on the edited link, then check
 the starter decks and the New Game and Continue paths. The boot test

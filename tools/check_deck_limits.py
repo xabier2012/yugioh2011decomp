@@ -2,6 +2,7 @@
 
 import struct
 
+import pac
 from check_shift import check
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
 from unicorn.arm_const import (
@@ -22,6 +23,22 @@ from unicorn.arm_const import (
 FILES, IDS, PROPS = 0x02300000, 0x02310000, 0x02320000
 LIST, DECK, STOP = 0x02340000, 0x02350000, 0x023F8000
 FORBIDDEN, LIMITED, SEMI, TOKEN = 0x1DB1, 0x1A80, 0x19D5, 0x0F3C
+
+
+def bind_default_limits(save, archives, cards):
+    """Supply card records and the cached September 2010 list to linked deck checks."""
+    limits = dict(pac.parse_pac(archives["Data_arc_pac/bin.pac"]))["limit201009.bin"]
+    files, ids, props = 0x02300000, 0x02310000, 0x02340000
+    save.store(save.addr["sCardDb"] + 0x10, files)
+    save.store(files + 0x38, props)
+    save.store(files + 0x3C, ids)
+    save.cpu.mem_write(ids, cards["card_intid.bin"])
+    save.cpu.mem_write(props, cards["card_prop.bin"])
+    # The default list has cache key (0, 0) and code 0x100 after loading.
+    cache = bytearray(0x284)
+    cache[:len(limits)] = limits
+    struct.pack_into("<H", cache, 4, 0x100)
+    save.cpu.mem_write(save.addr["sLimitCache"], bytes(cache))
 
 
 def deck(size=40, main=(), extra=(), side=()):

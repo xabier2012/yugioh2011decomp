@@ -376,6 +376,14 @@ from 2000 and a 10-bit order in bits 14-23. `Save_InitProfile` sets the order
 to 0x3FF for unused entries. These short histories are separate from the two
 `HIST` sections on the cartridge.
 
+### Starter decks and collection
+
+The [starter deck check](cards.md#change-a-starter-card) compares the
+two named decks in the first profile at +0xEC and +0x1C8 with their YDC files. The
+packed counts start at +0x906, with even internal IDs in the low nibble.
+The 4,306 flag bytes start at +0x116F. The 62 distinct starter cards in
+the English test have flags 0x09 (acquired and new).
+
 ### Change starting Duel Points
 
 Set `SAVE_INITIAL_DP` in [save.c](../../src/main/save.c) to an integer

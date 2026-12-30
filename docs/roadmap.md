@@ -42,8 +42,10 @@ leaves the main rules intact. The linked multi-target loop can
 [cap optional selections](shift.md#cap-optional-ai-selections).
 [Archfiend's Oath](shift.md#choose-a-name-for-archfiends-oath) has
 separate controls for the deck threshold and the name declared.
-The staged ARM check reaches the hand or Graveyard. Reproduce the
-activation in a duel with a modified deck and recover the other
+The [resolver](shift.md#change-how-archfiends-oath-resolves) and
+both reveal commands link from C. The staged ARM check follows the
+top card to the hand, the Graveyard or back to the same position.
+Reproduce the activation in a duel with a modified deck and recover the other
 branches of the name chooser.
 [Dreadmaster's graveyard filter](shift.md#change-dreadmasters-graveyard-targets)
 and [summon limit](shift.md#set-dreadmasters-summon-limit) now link

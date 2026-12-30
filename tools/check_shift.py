@@ -1968,6 +1968,8 @@ def check_duel_frame_relocations(start, image, records, ranges=DUEL_FRAME_RANGES
 
 # Thumb duel setup, expiry and opening functions, stopping before each literal pool.
 DUEL_CLOCK_CODE = (
+    # Archfiend's Oath and the two Deck reveal commands, up to their literal pools.
+    (0x021C7628, 0x021C764E), (0x021D2624, 0x021D2656), (0x0221939C, 0x02219430),
     # Drop Off and Fiend Comedian. Skip Fiend Comedian's five signed switch offsets.
     (0x021C7098, 0x021C7100), (0x021D2094, 0x021D212A),
     (0x021D2138, 0x021D2146), (0x021D2148, 0x021D2168),

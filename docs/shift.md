@@ -5560,6 +5560,43 @@ to 0x023914B8. The main rules move to 0x0239480C. The threshold
 change keeps the 36-byte callback in place. Restore 20 and 0, run
 `ninja sha1 mod`, then `python tools/check_oath.py build/eur/mod`.
 
+#### Change how Archfiend's Oath resolves
+
+In [duel_oath.c](../src/ov003/duel_oath.c), set
+`OATH_KEEP_MISS_ON_TOP` to 1 to leave the card on top after a miss.
+Set `OATH_MATCH_ALTERNATE_ART` to 1 to compare the base IDs before
+following the same-name links. Both options default to 0.
+Keep the [AI settings](#choose-a-name-for-archfiends-oath) at 20 and 0
+for this example.
+
+```sh
+ninja mod
+python tools/check_oath.py build/eur/mod --keep-miss --alternate-art
+```
+
+| Top card and declaration | Original destination | Both options enabled |
+| --- | --- | --- |
+| Jurrac Dino and Jurrac Dino | Hand | Hand |
+| Jurrac Dino and Jurrac Ptera | Graveyard | Top of Deck |
+| Dark Magician 0x0FC9 and art 2 (0x142D) | Hand | Hand |
+| Dark Magician 0x0FC9 and art 4 (0x0F0B) | Graveyard | Hand |
+
+The ARM test supplies the artwork IDs after the deal. The original
+same-name ring includes art 2. Art 4 requires the base ID lookup.
+With both switches enabled, omit `--alternate-art` to catch the
+art 4 difference or omit `--keep-miss` to catch the ordinary miss.
+
+Keeping a miss shrinks the callback from 160 to 148 bytes. The mod
+link moves it to 0x0226C210 and keeps the next callback at 0x0221943C.
+To try the two overlay edits together, leave only the keep option
+enabled here and apply the AI threshold of 25 and preferred ID 8563.
+Run `ninja mod` and
+`python tools/check_oath.py build/eur/mod --keep-miss --threshold 25 --prefer-dino`.
+The AI search now starts at 0x02391558.
+
+Restore both resolution switches to 0 and the AI settings to 20
+and 0. Run `ninja sha1 mod` and `python tools/check_oath.py build/eur/mod`.
+
 #### Skip duplicate picks for Dreadmaster
 
 Set `AI_DREADMASTER_DISTINCT_TARGETS` to 1 in

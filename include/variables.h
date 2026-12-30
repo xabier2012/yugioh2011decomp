@@ -265,7 +265,10 @@ extern struct {
 
 typedef struct {
     /* 0x0 */ u32 cid : 14;
-    /* 0x0 */ u32 unk_0_14 : 18;
+    /* 0x0 */ u32 instanceLow : 1;
+    /* 0x0 */ u32 unk_0_15 : 8;
+    /* 0x0 */ u32 instanceHigh : 8;
+    /* 0x0 */ u32 unk_0_31 : 1;
 } DuelHandEntry; // size 4
 
 typedef struct {

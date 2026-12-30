@@ -9,14 +9,16 @@ from check_ai_attributes import place
 from check_deck_redirect import NARUMI, prepare_encounter
 from check_display_cells import RETURN, expect
 from check_duel_ai import DEALS, Decision
-from check_last_turn import STRIDE
+from check_last_turn import STRIDE, instance
 from check_salida import check_target_calls
 from check_shift import EFFECT_TABLES
+from check_traps import FORTRESS
 
 OATH = 0x169D
+MAGICIAN, ART_2, ART_4 = 0x0FC9, 0x142D, 0x0F0B
 DINO, PTERA, VELO = 8563, 8238, 8097
 SELECT = "func_ov003_0223686d_unk"
-RESOLVE = "func_ov003_0221939d_unk"
+RESOLVE = "Duel_ResolveArchfiendsOath"
 
 
 def check_rule(m, threshold):
@@ -52,9 +54,32 @@ def check_scope(m):
         expect("control seed", m.word(m.players + 0x30A8), 0xC000EE83)
 
 
-def check_request(m, order, seed, preferred):
+def check_guards(m):
+    """Neither an empty deck nor a blocked transfer can start a reveal, even on a hit."""
+    entry = RETURN - 0x900
+    for side in (0, 1):
+        player = m.players + STRIDE * side
+        top = m.word(player + 0x304)
+        m.cpu.mem_write(entry, struct.pack("<HBB16xH14x", OATH, side, 7, top & 0x3FFF))
+        m.store(player + 16, 0)
+        m.call("Duel_QueueDeckReveal", side)
+        expect("empty deck", m.call(RESOLVE, entry), 0)
+        expect("empty queue", m.word(m.queue + 8), 0)
+        m.store(player + 16, 1)
+        for owner in (0, 1):
+            slot = m.players + STRIDE * owner + 0x34
+            m.cpu.mem_write(slot, struct.pack("<5I", FORTRESS, 1, 1, 0, 0))
+            expect("blocked Oath", m.call(RESOLVE, entry), 0)
+            expect("no reveal", m.word(m.queue + 8), 0)
+            expect("unchanged deck", (m.word(player + 16), m.word(player + 0x304)), (1, top))
+            m.cpu.mem_write(slot, bytes(20))
+
+
+def check_request(m, order, seed, preferred, keep, artwork_hit=None):
     """Use three real instances from Narumi's deal and leave only two in the active deck."""
     table = m.addr["data_ov003_02275c04"] - EFFECT_TABLES[0][0] + 0x0227AB3C
+    delta = m.addr["Duel_QueueDeckReveal"] - 0x021D2624
+    expect("next callback stays in place", m.addr["func_ov003_0221943d_unk"], 0x0221943C + delta)
     expect("selector pointer", m.word(table + 20), m.addr[SELECT] | 1)
     expect("resolver pointer", m.word(table + 4), m.addr[RESOLVE] | 1)
     tag = place(m, 1, 7, OATH, 7)
@@ -65,6 +90,13 @@ def check_request(m, order, seed, preferred):
     deck = player + 0x304
     cards = {card & 0x3FFF: card for card in struct.unpack("<3I", m.cpu.mem_read(deck, 12))}
     expect("first cards", tuple(cards), (DINO, PTERA, VELO))
+    if artwork_hit is not None:
+        # Supply raw artwork IDs without passing through the deck loader's normalization.
+        for original, cid in zip((DINO, PTERA), order[:2]):
+            card = cards[original] & ~0x3FFF | cid
+            cards[cid] = card
+            row = m.addr["data_ov003_0229c33c"] + 8 * instance(card)
+            m.store(row, m.word(row) & ~0x3FFF | cid)
     m.cpu.mem_write(deck, struct.pack("<3I", *(cards[cid] for cid in order)))
     m.store(player + 16, 2)
     random = m.players + 0x30A8
@@ -93,15 +125,28 @@ def check_request(m, order, seed, preferred):
 
     # Resolve the staged effect and let the normal command dispatcher move the top instance.
     expect("resolve", m.call(RESOLVE, entry), 0)
-    m.advance(m.updates + 8, limit=8000000)
-    hit = expected == order[0]
-    expect("remaining deck", (m.word(player + 16), m.word(deck)), (1, cards[order[1]]))
-    expect("hand and graveyard sizes", (m.word(player + 12), m.word(player + 20)), (6 + hit, 1 - hit))
-    expect("top card destination", m.word(player + (0x124 + 6 * 4 if hit else 0x55C)), cards[order[0]])
+    top = cards[order[0]]
+    expect("reveal and instance", struct.unpack("<8H", m.cpu.mem_read(m.commands + 8, 16)),
+           (0x8059, 13, 0, 0, 0x8028, 13, instance(top), 0xFFFE))
+    hit = expected == order[0] if artwork_hit is None else artwork_hit
+    stays = keep and not hit
+    expect(f"queued commands for {order[0]:#x} vs {expected:#x}", m.word(m.queue + 8),
+           3 if stays else 5 if hit else 4)
+    # A kept card ends the effect at the reveal. Another update would start the next AI decision.
+    events = m.advance(m.updates + (5 if stays else 8), limit=8000000)
+    expect("reveal event", events[2][1], (25, 1, 13, 2))
+    if stays:
+        expect("no transfer", (len(events), m.word(m.queue + 8)), (3, 0))
+        expect("kept both cards", struct.unpack("<2I", m.cpu.mem_read(deck, 8)), (top, cards[order[1]]))
+    else:
+        expect("new top", m.word(deck), cards[order[1]])
+        expect("top card destination", m.word(player + (0x124 + 6 * 4 if hit else 0x55C)), top)
+    expect("hand, deck and graveyard sizes", struct.unpack("<3I", m.cpu.mem_read(player + 12, 12)),
+           (6 + hit, 1 + stays, int(not hit and not stays)))
     expect("unchanged random stream", m.word(random), after)
 
 
-def check_link(root, threshold, preferred):
+def check_link(root, threshold, preferred, keep, alternate):
     rom = (root / "yugioh2011_eur.nds").read_bytes()
     deal = next(d for d in DEALS if d.seed == 44967)
     _, recorder, decks = prepare_encounter(root, pac.nitrofs_files(rom), NARUMI, NARUMI.stem, first=1, seed=deal.seed)
@@ -116,13 +161,16 @@ def check_link(root, threshold, preferred):
     check_random(m)
     check_scope(m)
     check_rule(m, threshold)
+    check_guards(m)
     for order, seed in (
         ((DINO, PTERA, VELO), 25074), ((DINO, PTERA, VELO), 15040),
         ((PTERA, DINO, VELO), 25074), ((PTERA, VELO, DINO), 15040),
     ):
-        check_request(fresh(), order, seed, preferred)
+        check_request(fresh(), order, seed, preferred, keep)
+    for art, hit in ((ART_2, True), (ART_4, alternate)):
+        check_request(fresh(), (MAGICIAN, art, VELO), 15040, preferred, keep, hit)
     check_target_calls(root, rom, m.addr, preferred != 0, 0, False)
-    print(f"{root} Oath OK: below {threshold}, preferred ID {preferred}, one draw, hand and graveyard")
+    print(f"{root} Oath OK: below {threshold}, preferred ID {preferred}, one draw, keep={keep}, alternate={alternate}")
 
 
 def main():
@@ -130,11 +178,13 @@ def main():
     parser.add_argument("roots", type=Path, nargs="+")
     parser.add_argument("--threshold", type=int, default=20)
     parser.add_argument("--prefer-dino", action="store_true", help="expect Jurrac Dino when available")
+    parser.add_argument("--keep-miss", action="store_true", help="expect a miss to leave the card on top")
+    parser.add_argument("--alternate-art", action="store_true", help="compare base IDs before following name rings")
     args = parser.parse_args()
     if not 1 <= args.threshold <= 120:
         parser.error("threshold must be between 1 and 120")
     for root in args.roots:
-        check_link(root, args.threshold, DINO if args.prefer_dino else 0)
+        check_link(root, args.threshold, DINO if args.prefer_dino else 0, args.keep_miss, args.alternate_art)
 
 
 if __name__ == "__main__":

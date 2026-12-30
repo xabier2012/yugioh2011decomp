@@ -106,6 +106,10 @@ src/ov003/duel_target_command.c:
     complete
     .text       start:0x021c750c end:0x021c7538
 
+src/ov003/duel_deck_instance.c:
+    complete
+    .text       start:0x021c7628 end:0x021c7654
+
 src/ov003/duel_field_value_queue.c:
     complete
     .text       start:0x021c7cac end:0x021c7d10
@@ -129,6 +133,10 @@ src/ov003/duel_hand_return.c:
 src/ov003/duel_deck_return.c:
     complete
     .text       start:0x021cf5bc end:0x021cf614
+
+src/ov003/duel_deck_reveal.c:
+    complete
+    .text       start:0x021d2624 end:0x021d2660
 
 src/ov003/duel_effect_source.c:
     complete
@@ -165,6 +173,10 @@ src/ov003/duel_choice_effect.c:
 src/ov003/duel_traps.c:
     complete
     .text       start:0x02214dc0 end:0x0221500c
+
+src/ov003/duel_oath.c:
+    complete
+    .text       start:0x0221939c end:0x0221943c
 
 src/ov003/duel_dreadmaster.c:
     complete

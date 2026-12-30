@@ -851,7 +851,14 @@ The test supplies a field card, two remaining cards and a seed after
 Narumi's opening. It calls the main rule separately and starts the
 effect at the name request. The controller, AI, recorded choice,
 field value and top card transfer run from the linked images.
-Use `--threshold 25 --prefer-dino` for the combined edit.
+Use `--threshold 25 --prefer-dino` for the AI edits.
+For the [resolution edits](shift.md#change-how-archfiends-oath-resolves),
+pass `--keep-miss` and `--alternate-art` for the enabled options.
+The test supplies raw alternate IDs after the deal, checks the
+reveal commands and follows the original instance. A kept card ends
+the check at the reveal, before the next AI decision consumes more
+random values. Empty decks and Dimension Fortress Weapon on either
+side must prevent the reveal even with a matching declaration.
 If the [duel generator](../src/ov003/duel_random.c) changes, also run
 `python tools/check_duel_opening.py build/eur build/eur/shift-ov003`
 and `python tools/check_traps.py build/eur build/eur/shift-ov003`

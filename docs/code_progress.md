@@ -118,6 +118,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x02214DC0–0x02214DE6, 0x02214DE8–0x02214EE4 | Game | [Drop Off](shift.md#drop-off-and-the-drawn-card) discards the drawn card. [Fiend Comedian](shift.md#reverse-the-fiend-comedian-coin-outcomes) resolves a coin toss. Both link from C. |
 | Overlay 3 | 0x021CF75C–0x021CF768, 0x021DE730–0x021DE740, 0x021F59D4–0x021F5A1C, 0x02214EE4–0x0221500C, 0x0224BA34–0x0224BA58 | Game | The [three callbacks and two callees](dsd_fixes.md#overlay-3-last-turn-callbacks) for Last Turn include the [LP test](shift.md#change-the-last-turn-lp-limit), [target filter](shift.md#change-the-last-turn-target-filter) and [resolver](shift.md#reverse-the-last-turn-discard-order) linked from C. Two helpers still use original objects. |
 | Overlay 3 | 0x0224A118–0x0224A874, 0x0224AD94–0x0224AE50, 0x0224AEB8–0x0224AF10, 0x0224B094–0x0224B184 | Game | Find a CID in four effect tables, call the condition and resolution callbacks, and pack the selected effect request. |
+| Overlay 3 | 0x021C7628–0x021C7654, 0x021D2624–0x021D2660, 0x0221939C–0x0221943C | Game | [Archfiend's Oath](#archfiends-oath) and the two Deck reveal commands, three functions in 264 bytes. |
 | Overlay 3 | 0x021CF310–0x021CF31C, 0x022218B8–0x022219BC, 0x02269314–0x02269320 | Game | [Dreadmaster](shift.md#set-dreadmasters-summon-limit) and the two wrappers for field transfers and summon requests link from C. |
 | Overlay 3 | 0x02269048–0x022690F0 | Game | Three [summon routines](../src/ov003/duel_summon_request.c) poll an effect, resume a saved request, and initialize local and received requests. |
 | Overlay 3 | 0x02256CA0–0x02256F24, 0x0226925C–0x02269314 | Game | Two field scans, the Last Turn state machine and the summon request that extracts the selected instance and CID. |
@@ -2451,11 +2452,19 @@ The store at 0x02368194 sets `gDuelState.queryAnswer`.
 
 The [optional preference](shift.md#choose-a-name-for-archfiends-oath)
 can replace that answer before the selector records it at offset 0x14
-and queues command 57. At 0x02219402 the resolver compares the top
-card and the declaration with `Card_IsInSameNameRing`. The two
-[ARM cases](../tools/check_oath.py) follow a match into the hand
-and a miss into the Graveyard. The chooser, selector and resolver
-still use their original objects.
+and queues command 57. The [resolver](../src/ov003/duel_oath.c)
+checks whether the Deck can send cards to the Graveyard and whether
+it has a top card. [Command 89](../src/ov003/duel_deck_reveal.c)
+starts the reveal in zone 13. [Command 40](../src/ov003/duel_deck_instance.c)
+carries the instance and index 0xFFFE. The instance combines bit 14
+of the Deck entry with bits 23–30 shifted left one place.
+
+At 0x02219402 the resolver compares the top card and the declaration
+with `Card_IsInSameNameRing`. The [ARM cases](../tools/check_oath.py)
+follow a match into the hand and a miss into the Graveyard. The
+[alternate artwork and miss options](shift.md#change-how-archfiends-oath-resolves)
+change these decisions independently. The AI chooser and the name
+request callback still use their original objects.
 
 ## Fusion materials
 

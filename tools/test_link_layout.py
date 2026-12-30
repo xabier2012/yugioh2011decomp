@@ -22,6 +22,7 @@ LAYOUT = """        OV003_TEXT_START = .;
         duel_effect_target.o(.text)
         duel_effect_race.o(.text)
         duel_effect_attribute.o(.text)
+        duel_oath.o(.text)
         duel_dreadmaster.o(.text)
         duel_target_reaction.o(.text)
         duel_race_request.o(.text)

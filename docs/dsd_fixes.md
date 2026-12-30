@@ -2936,6 +2936,27 @@ python tools/dsd_fix.py fold-symbol ov031 data_ov031_021c9a46 data_ov031_021c9a4
 The unit owns 0x021C9A40–0x021C9A68. Three references retain their
 addends. Check the next symbol at 0x021C9A68 and run `ninja sha1`.
 
+### Archfiend's Oath resolution
+
+The Thumb pointer at 0x0227AB40 is the entry at 0x0221939C plus one.
+Run `python tools/dsd_fix.py merge-function ov003 0x0221939c 0x0221943c`
+and rename the resulting function to `Duel_ResolveArchfiendsOath`.
+Restore five `thumb_call` records in overlay 3.
+
+| Call | Target | Symbol |
+| --- | --- | --- |
+| 0x022193A2 | 0x021BA9AC | `Duel_CanSendDeckToGraveyard` |
+| 0x022193C4 | 0x021D2624 | `Duel_QueueDeckReveal` |
+| 0x022193E8 | 0x021C7628 | `Duel_QueueDeckInstance` |
+| 0x0221941C | 0x021C72CC | `Duel_AddCardToHand` |
+| 0x02219428 | 0x021D2148 | `Duel_SendDeckToGraveyard` |
+
+Keep the existing call into main at 0x02219402 and the two loads
+at 0x02219434 and 0x02219438. The previous callback returns before
+its literal at 0x02219398. The halfword there belongs to a pointer. On the mod link, reserve 160 bytes
+when [the resolver changes size](shift.md#change-how-archfiends-oath-resolves).
+Sliding the next callback back by 12 bytes breaks the opening deal.
+
 ### Archfiend's Oath and the duel random sequence
 
 Main rule 765 points to 0x02321F85 through the Thumb pointer at

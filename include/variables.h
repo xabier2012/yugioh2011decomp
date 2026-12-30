@@ -309,7 +309,9 @@ typedef struct {
     /* 0x1684 */ u8 unk_1684[0x1694 - 0x1684];
     /* 0x1694 */ u32 unk_1694;
     /* 0x1698 */ u32 unk_1698;
-    /* 0x169C */ u8 unk_169C[0x30B4 - 0x169C];
+    /* 0x169C */ u8 unk_169C[0x30A8 - 0x169C];
+    /* 0x30A8 */ u32 randomSeed;
+    /* 0x30AC */ u8 unk_30AC[0x30B4 - 0x30AC];
     /* 0x30B4 */ s32 activeSide;
     /* 0x30B8 */ u8 unk_30B8[0x30C8 - 0x30B8];
     /* 0x30C8 */ s32 phase;

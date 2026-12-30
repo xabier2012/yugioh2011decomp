@@ -190,6 +190,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x0235125C–0x02351294 | Game | [Field score difference](../src/ov005/duel_ai_field_delta.c). One function in 56 bytes. |
 | Overlay 5 | 0x023511FC–0x0235125C | Game | [AI field scores](#ai-field-scores). Two signed readers in 96 bytes. |
 | Overlay 5 | 0x0232D878–0x0232D8FA | Game | [Gozen Match and Battle of the Elements](../src/ov005/duel_ai_gozen.c) count distinct attributes on one side. |
+| Overlay 5 | 0x02321F84–0x02321FA8 | Game | [Archfiend's Oath](../src/ov005/duel_ai_oath.c), 36 bytes. Main rule 765 checks the physical side's remaining deck size. |
 | Overlay 5 | 0x02320B38–0x02320BBA | Game | [Rivalry of Warlords](../src/ov005/duel_ai_rivalry.c) combines field type masks. |
 | Overlay 5 | 0x022DADC8–0x022DAE08, 0x023464C0–0x02346638, 0x023466C8–0x02346B8C | Game | Hand size check, candidate preparation and evaluation, [two linked helpers](#hand-searches-and-ai-candidates) and their rule loop. |
 | Overlay 5 | 0x022DA6EC–0x022DA7EC, 0x022DBF2C–0x022DBF40, 0x02347DD4–0x02347E18, 0x023481BC–0x023481D4, 0x0235A9D8–0x0235AA3C, 0x023629E8–0x02362A5C | Game | [Priority target selection](#priority-target-selection), 13 functions with 578 code bytes and six alignment bytes. |
@@ -2436,6 +2437,25 @@ Kinds 38, 71 and 72 cap it at 128. Kind 38 can therefore offer more
 than the 32 required by mode 38. Kinds up to 5 return zero. Other
 kinds cap the count at one. The [candidate minimum](shift.md#require-more-candidates-for-reinforcement)
 uses the row count before that cap. The [multi-target loop](#multiple-targets) links from C. The individual scores still need work.
+
+### Archfiend's Oath
+
+The [main rule](../src/ov005/duel_ai_main_rules.c) for 0x169D
+returns true below 20 cards. The declaration happens separately.
+In overlay 3 the selector at 0x0223686C calls
+`Duel_RequestTargetSelection` at 0x022368EC with mode 77.
+Job 0x3F1 runs the AI search. At 0x02367C44 the original chooser
+calls [Duel_RandomBelow](../src/ov003/duel_random.c) with the
+remaining count, then reads the low 14 bits of that deck entry.
+The store at 0x02368194 sets `gDuelState.queryAnswer`.
+
+The [optional preference](shift.md#choose-a-name-for-archfiends-oath)
+can replace that answer before the selector records it at offset 0x14
+and queues command 57. At 0x02219402 the resolver compares the top
+card and the declaration with `Card_IsInSameNameRing`. The two
+[ARM cases](../tools/check_oath.py) follow a match into the hand
+and a miss into the Graveyard. The chooser, selector and resolver
+still use their original objects.
 
 ## Fusion materials
 

@@ -160,7 +160,6 @@ extern DuelAIRuleCallback func_ov005_023217b5_unk;
 extern DuelAIRuleCallback func_ov005_02321d55_unk;
 extern DuelAIRuleCallback func_ov005_02321f05_unk;
 extern DuelAIRuleCallback func_ov005_02321f1d_unk;
-extern DuelAIRuleCallback func_ov005_02321f85_unk;
 extern DuelAIRuleCallback func_ov005_02321fa9_unk;
 extern DuelAIRuleCallback func_ov005_02322025_unk;
 extern DuelAIRuleCallback func_ov005_023221bd_unk;
@@ -1225,7 +1224,7 @@ const DuelAIRule gDuelAIMainRules[] = {
     { 0x1A31, 0xF, 0, func_ov005_0232665d_unk },
     { 0x1988, 0xF, 0, func_ov005_02310961_unk },
     { 0x1A7B, 0xF, 0, func_ov005_02326a39_unk },
-    { 0x169D, 0x3, 0, func_ov005_02321f85_unk },
+    { 0x169D, 0x3, 0, DuelAI_CheckArchfiendsOath },
     { 0x195B, 0xF, 0, func_ov005_02325849_unk },
     { 0x1A0F, 0xF, 0, func_ov005_023265d9_unk },
     { 0x12FA, 0xF, 0, func_ov005_0231b4c1_unk },

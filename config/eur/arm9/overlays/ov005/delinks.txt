@@ -43,6 +43,10 @@ src/ov005/duel_ai_rivalry.c:
     complete
     .text       start:0x02320b38 end:0x02320bbc
 
+src/ov005/duel_ai_oath.c:
+    complete
+    .text       start:0x02321f84 end:0x02321fa8
+
 src/ov005/duel_ai_prime_material.c:
     complete
     .text       start:0x0232af40 end:0x0232afd0

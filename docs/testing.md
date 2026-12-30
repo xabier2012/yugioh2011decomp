@@ -845,6 +845,18 @@ disabled. Check list playback separately with
 `python tools/check_replay_turns.py build/eur build/eur/shift-ov003`
 when the shared limit changes.
 
+For [Archfiend's Oath](shift.md#choose-a-name-for-archfiends-oath),
+run `python tools/check_oath.py build/eur/mod` with the original settings.
+The test supplies a field card, two remaining cards and a seed after
+Narumi's opening. It calls the main rule separately and starts the
+effect at the name request. The controller, AI, recorded choice,
+field value and top card transfer run from the linked images.
+Use `--threshold 25 --prefer-dino` for the combined edit.
+If the [duel generator](../src/ov003/duel_random.c) changes, also run
+`python tools/check_duel_opening.py build/eur build/eur/shift-ov003`
+and `python tools/check_traps.py build/eur build/eur/shift-ov003`
+to check the shuffle and both coin faces.
+
 For [Dreadmaster's duplicate picks](shift.md#skip-duplicate-picks-for-dreadmaster),
 run `python tools/check_salida.py build/eur/mod --copies stock` or
 `--copies distinct` to match the build. Check the original list, ranks,

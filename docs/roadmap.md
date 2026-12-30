@@ -40,6 +40,11 @@ The [outer step and loop](code_progress.md#ai-effect-modes) link from C.
 The search now links too. [Changing the candidate minimum](shift.md#require-more-candidates-for-reinforcement)
 leaves the main rules intact. The linked multi-target loop can
 [cap optional selections](shift.md#cap-optional-ai-selections).
+[Archfiend's Oath](shift.md#choose-a-name-for-archfiends-oath) has
+separate controls for the deck threshold and the name declared.
+The staged ARM check reaches the hand or Graveyard. Reproduce the
+activation in a duel with a modified deck and recover the other
+branches of the name chooser.
 [Dreadmaster's graveyard filter](shift.md#change-dreadmasters-graveyard-targets)
 and [summon limit](shift.md#set-dreadmasters-summon-limit) now link
 from C and can change independently of the AI cap. The AI can also

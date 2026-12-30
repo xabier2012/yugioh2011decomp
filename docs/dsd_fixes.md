@@ -2936,6 +2936,21 @@ python tools/dsd_fix.py fold-symbol ov031 data_ov031_021c9a46 data_ov031_021c9a4
 The unit owns 0x021C9A40–0x021C9A68. Three references retain their
 addends. Check the next symbol at 0x021C9A68 and run `ninja sha1`.
 
+### Archfiend's Oath and the duel random sequence
+
+Main rule 765 points to 0x02321F85 through the Thumb pointer at
+0x02395DC8. Recover the size of the original placeholder with
+`python tools/dsd_fix.py merge-function ov005 0x02321f84 0x02321fa8`.
+Rename the resulting symbol to `DuelAI_CheckArchfiendsOath` and update
+the old `func_ov005_02321f85_unk` reference in the main rules.
+Keep the existing load at 0x02321FA4 to `gDuelState + 0x10`.
+
+In overlay 3, 0x0219C964 and 0x0219C98C are `Duel_NextRandom` and
+`Duel_RandomBelow`. The 54 code bytes and two alignment bytes share
+one unit. The literal at 0x0219C97C plus the Thumb offset 0x28
+addresses the seed at `gDuelState + 0x30A8`. Keep the call relocation
+at 0x0219C990.
+
 ### Duel target marks and card ID selection
 
 The 300 [target marks](../include/ov003/duel_target_list.h) occupy

@@ -5522,6 +5522,44 @@ ARM test with supplied inputs.
 Restore minimum 0, retry 1 and both story reads. Run `ninja sha1 mod`
 and `python tools/check_salida.py build/eur/mod`.
 
+#### Choose a name for Archfiend's Oath
+
+The AI has two separate decisions. To change the first, set
+`AI_OATH_DECK_THRESHOLD` in [duel_ai_oath.c](../src/ov005/duel_ai_oath.c)
+from 20 to 25. The main rule now accepts a deck with 20 to 24 cards
+left as well. The comparison is strict. Values from 1 to 120 fit the
+deck storage. Other activation requirements still apply.
+
+For the declaration, set `AI_OATH_PREFERRED_CID` in
+[duel_ai_effect_targets.c](../src/ov005/duel_ai_effect_targets.c)
+from 0 to 8563 (Jurrac Dino). Keep the original story settings.
+
+```sh
+ninja mod
+python tools/check_oath.py build/eur/mod --threshold 25 --prefer-dino
+```
+
+The ARM test starts the request after the first prompt. It uses
+two remaining cards from Narumi's deal and controls the duel seed.
+Both builds take one random sample. The preference only replaces a
+successful mode 77 answer for this source when the exact ID is present.
+
+| Cards from the top | Seed | Original declaration | Preferred declaration |
+| --- | --- | --- | --- |
+| Dino, Ptera | 15040 | Ptera, miss | Dino, hit |
+| Ptera, Dino | 25074 | Ptera, hit | Dino, miss |
+| Ptera, Velo | 15040 | Velo, miss | Velo, miss |
+
+On a hit the top card reaches the hand. On a miss it goes to the
+Graveyard. The last case leaves Dino just outside the active deck.
+Dropping `--prefer-dino` on the edited build must fail on the declared
+ID. Dropping `--threshold 25` must fail at 20 cards.
+
+The preference grows the search from 468 to 560 bytes and moves it
+to 0x023914B8. The main rules move to 0x0239480C. The threshold
+change keeps the 36-byte callback in place. Restore 20 and 0, run
+`ninja sha1 mod`, then `python tools/check_oath.py build/eur/mod`.
+
 #### Skip duplicate picks for Dreadmaster
 
 Set `AI_DREADMASTER_DISTINCT_TARGETS` to 1 in

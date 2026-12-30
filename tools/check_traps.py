@@ -167,7 +167,7 @@ def resolve_fiend(m, reply, deck, grave, reverse, face):
         caller = cpu.reg_read(UC_ARM_REG_LR) - m.addr["func_ov003_02259120"]
         tosses.append((m.updates, caller, cpu.reg_read(ARGS[0])))
 
-    pc = m.addr["func_ov003_0219c98c"]
+    pc = m.addr["Duel_RandomBelow"]
     m.cpu.hook_add(UC_HOOK_CODE, observe, begin=pc, end=pc)
     while m.updates < 260:
         m.step()

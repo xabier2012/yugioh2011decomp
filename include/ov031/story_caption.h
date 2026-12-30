@@ -39,6 +39,11 @@ typedef struct {
     /* 0xA4 */ TextPage page;
     /* 0xFC */ s32 language;
     /* 0x100 */ BOOL visible;
+    /* 0x104 */ s32 nameId;
+    /* 0x108 */ s32 messageId;
+    /* 0x10C */ s32 insertValue;
+    /* 0x110 */ u32 recordKeys[4];
+    /* 0x120 */ s32 insertKind;
 } StoryCaption; // Known prefix of the field message box.
 
 void StoryCaption_GetPosition(StoryCaption *box, s32 *x, s32 *y);
@@ -51,6 +56,7 @@ void StoryCaption_NewLine(StoryCaption *box);
 void StoryCaption_Close(StoryCaption *box);
 void StoryCaption_CheckSkip(StoryCaption *box);
 BOOL StoryCaption_ConvertKoreanGlyph(u8 *first, u8 *second);
+void StoryCaption_ReadCommand(StoryCaption *box);
 void StoryCaption_Update(StoryCaption *box);
 void StoryCaption_Confirm(StoryCaption *box);
 void StoryCaption_ClearPanel(void);

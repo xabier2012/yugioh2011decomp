@@ -815,6 +815,12 @@ six fewer updates and both surrounding letters retain their spacing.
 Use the Helio trade in `tools/check_exchange_entry.py --melonds`
 for the return to dialogue after the card award.
 
+For a [dialogue color change](formats/rpg_text.md#change-one-dialogue-color),
+run `tools/check_story_color.py` on the original link and with
+`--color 15` on the edit. The driver checks the same three glyphs,
+including their shadow, in a temporary home save with `--packed`
+and `--melonds`. Rebuild both ROMs with `ninja mod pac` after a C edit.
+
 For [explicit dialogue pauses](formats/rpg_ws.md#shorten-pauses-inside-dialogue),
 run `tools/check_story_wait.py` on the original link and with `--cap 30`
 on the edit. The ARM samples check each wait counter, the cursor,

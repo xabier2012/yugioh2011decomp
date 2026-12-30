@@ -35,7 +35,9 @@
 
 typedef struct {
     /* 0x0 */ u8 result;
-    /* 0x1 */ u8 unk_1[3];
+    /* 0x1 */ u8 losses;
+    /* 0x2 */ u8 draws;
+    /* 0x3 */ u8 unk_3;
 } DuelRecord;
 
 // The original accesses the same profile through its byte address and through subregions.

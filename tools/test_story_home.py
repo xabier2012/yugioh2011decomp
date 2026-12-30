@@ -8,6 +8,7 @@ import lz
 import pac
 import pytest
 from check_melonds_race import caption_matches
+from check_story_color import color_matches
 from check_story_font import changes, edit_font
 from check_story_lines import HOME, WEST, caption_image, localized_reply, row_advances
 from check_story_text import LATIN
@@ -225,6 +226,25 @@ def test_latin_example_round_trip(tmp_path):
         edit_font(base, export=output)
     with pytest.raises(SystemExit, match="original W"):
         edit_font(result)
+
+
+def test_marked_caption_color():
+    page = Image.new("P", (256, 56))
+    screen = Image.new("RGB", (256, 384), (12, 52, 81))
+    white, shadow, marked = (251, 251, 251), (0, 0, 0), (12, 81, 52)
+    for x, ink, rgb in ((8, 15, white), (9, 8, shadow), (20, 5, marked), (21, 5, marked), (32, 15, white)):
+        page.putpixel((x, 2), ink)
+        screen.putpixel((x, 138), rgb)
+    assert caption_matches(screen, lambda image: color_matches(image, page))
+    for rgb in (white, shadow, (12, 52, 81), (60, 10, 10)):
+        screen.putpixel((20, 138), rgb)
+        assert not color_matches(screen, page)
+        screen.putpixel((21, 138), rgb)
+        assert color_matches(screen, page) == (rgb == (60, 10, 10))
+        screen.putpixel((21, 138), marked)
+    screen.putpixel((20, 138), marked)
+    screen.putpixel((32, 138), marked)
+    assert not color_matches(screen, page)
 
 
 def test_caption_foreground_and_shadow():

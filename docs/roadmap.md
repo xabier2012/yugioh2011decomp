@@ -226,6 +226,7 @@ the speaker name in place. [Choose either dialogue alternative](formats/rpg_text
 without changing the player's appearance.
 [Speed up story dialogue](formats/rpg_ws.md#speed-up-story-dialogue)
 and compare the updates to confirmation on the same line. The caption update now links from C.
+The command reader lets you [change a dialogue color](formats/rpg_text.md#change-one-dialogue-color).
 [Cap each scripted pause](formats/rpg_ws.md#shorten-pauses-inside-dialogue) or
 [shorten the delay inside inserted names](formats/rpg_ws.md#speed-up-inserted-names)
 while keeping the surrounding text at its scripted speed. To change

@@ -325,6 +325,8 @@ def verify_save(link, data, expected, *, profile_side=None):
 
 def caption_matches(screen, page):
     """Match the text and shadow indices from ARM, excluding the animated prompt."""
+    if callable(page):
+        return page(screen)
     left, top, right, bottom = 6, 136, 208, 184
     colors = {(251, 251, 251): 15, (0, 0, 0): 8}
     pixels, indices = screen.load(), page.load()

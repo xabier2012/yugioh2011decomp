@@ -117,7 +117,7 @@ class FieldReward:
         start, _, end = struct.unpack_from("<3I", cards[f"card_indx_{m.lang}.bin"], 8 * CARDS[self.cid][0])
         name = cards[f"card_name_{m.lang}.bin"][start:end].rstrip(b"\0")
         expect("card insertion", b"\\Nd00" in text and bool(name), True)
-        expect("card name", m.cpu.mem_read(m.addr["data_ov031_021c9bac"], len(name) + 1), name + b"\0")
+        expect("card name", m.cpu.mem_read(m.addr["gCaptionLookupText"], len(name) + 1), name + b"\0")
 
     def play(self, edited):
         m, cid = self.menu, self.cid

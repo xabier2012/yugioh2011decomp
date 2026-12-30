@@ -390,6 +390,67 @@ uses 102 bytes before termination. The two calls' reachability in
 normal play and the effects on neighboring storage remain open.
 The 31-byte clear alone does not establish a safe display width.
 
+## Change one dialogue color
+
+Set `CAPTION_COLOR_05` to 15 in
+[story_caption_command.c](../../src/ov031/story_caption_command.c).
+Every `\co05` in the overlay 31 field reader now selects the usual
+foreground. Other color commands keep their own indices. This affects
+all messages using that command in this reader. To change only one
+message, [edit its text](#edit-a-message) instead.
+
+The reader takes two decimal digits after `co` and stores a color
+index at caption offset 0x20. The shadow is drawn separately with
+index 8. The example changes only the foreground of the middle A.
+The first A starts with the normal index 15. The last A explicitly
+restores it.
+
+Copy just the exported `hom01_e.jsonl` into a fresh `../color-test`
+directory. Replace record 52 with this JSON line.
+
+```json
+{"id": 52, "text": "A \\co05A \\co15A"}
+```
+
+On Windows use melonDS 1.1 with the same temporary message in both
+builds. Both checks use isolated English saves at home. Restore your
+original configure options at the end.
+
+```sh
+ninja sha1 shift-ov031
+python tools/check_story_color.py build/eur/shift-ov031
+python tools/configure.py eur --rpg-text ../color-test
+ninja mod pac
+python tools/check_story_color.py build/eur/mod --packed build/eur/pac/yugioh2011_eur.nds --melonds C:/tools/melonDS.exe
+# Set CAPTION_COLOR_05 to 15.
+ninja mod pac
+python tools/check_story_color.py build/eur/mod --color 15 --packed build/eur/pac/yugioh2011_eur.nds --melonds C:/tools/melonDS.exe
+# Restore CAPTION_COLOR_05 to 5.
+python tools/configure.py eur
+ninja sha1 mod pac-sha1
+```
+
+The ARM replay compares the cursor, color, glyph calls, tile pixels
+and script continuation for both appearance bits. It includes a
+hidden command, a player name, a line break and a timed pause. Direct
+reader calls check the numeric fields separately, including 00 and
+99. A successful parse does not make every number a valid palette
+index. The screen check compares foreground and shadow masks, then
+presses A and checks the map. In melonDS 1.1 the original middle A
+was cyan (0, 251, 251). Both outer letters were white (251, 251, 251)
+with black shadows. After the change all three letters were white.
+The reader grows from 1,388 to 1,400 bytes on the mod link. Its
+decimal divisors move from 0x02181008 to 0x02181014.
+
+The reader also handles speed, sound requests, names, item and card
+text, decimal values and duel records. Record commands start with
+uppercase D, T, R or X and take a lowercase w, l or d. D and R use
+single records. T and X look up a pair by deck and fall back to row
+zero if absent. The three selectors read successive bytes of the
+record. The displayed value has two digits and stops at 99. The ARM
+test uses synthetic records. Do not send unknown command prefixes
+to the game. The original handler loops indefinitely on them.
+
 ## Profile alternatives in captions
 
 **Verified in overlay 31.** The caption update at 0x0217579C reads

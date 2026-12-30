@@ -2916,6 +2916,30 @@ overlay 7. Keep the shared declaration of `data_0212606c` in
 the same sub BG tile base. Name the adjacent accessor with
 `python tools/rename_symbol.py func_ov031_02175338 StoryCaption_GetTiles`.
 
+## Overlay 31 caption commands
+
+The unit at 0x02174C90..0x021751FC also owns 16 bytes of read-only
+data at 0x02181008. The compiler copies four decimal divisors to the
+stack. Keep the existing load at 0x021751F4. In the overlay 31 symbol
+list replace `data_ov031_02181008` with `@700` and append `local`.
+This anonymous initializer is outside the C identifier syntax of
+`rename_symbol.py`. Check the local name in the link map and run
+`ninja check` after any change to the unit or its headers.
+
+Preview the following map with `python tools/rename_symbol.py -n --map names.txt`
+and apply it without `-n`. Update the Python readers of the two text
+buffers separately.
+
+```text
+func_ov031_02174408 StoryCaption_CommandError
+func_ov031_02175b74 StoryCaption_ReadFourDigits
+func_ov031_02175bec StoryCaption_PreparePlayerName
+func_ov031_02175c60 StoryCaption_LookupInsertion
+data_ov031_021874c8 gCaptionCommandError
+data_ov031_021c9aac gCaptionNameText
+data_ov031_021c9bac gCaptionLookupText
+```
+
 ## Overlay 31 caption update
 
 Preview this map with `python tools/rename_symbol.py -n --map names.txt`

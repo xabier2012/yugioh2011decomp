@@ -7,8 +7,6 @@
 // Zero keeps the full delay requested by a wait command.
 #define CAPTION_MAX_WAIT 0
 
-extern void StoryCaption_ReadCommand(StoryCaption *box);
-
 void StoryCaption_Update(StoryCaption *box)
 {
     s32 x;

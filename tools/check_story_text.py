@@ -189,7 +189,7 @@ def printing_delays(interval, elapsed, speed):
 
 def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), system=None, card=None,
                  number=None, continuation=None, capture=None, interval=None, expected_updates=None,
-                 insert_cap=0, expected_branch=None, origin=(8, 136)):
+                 insert_cap=0, expected_branch=None, origin=(8, 136), b_advances=True):
     """Execute states 14 and 1, skipping the unrelated world update and frame tail."""
     story, cpu = branch.story, branch.cpu
     addr, word = story.addr, story.word
@@ -304,7 +304,7 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
             check("caption paused IP", word(branch.vm + 0x48) & 0xFFFF, 0x1AF0)
             if branch.ips or branch.results or commands:
                 raise SystemExit("VM advanced before the caption returned")
-        if mask not in (1, 2) and events:
+        if events and not (mask == 1 or (b_advances and mask == 2)):
             raise SystemExit(f"premature caption events {events}")
 
     try:
@@ -425,7 +425,8 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
             if not waiting:
                 continue
 
-            for mask in (0, 4):
+            # With B reserved for printing, it must leave the page and VM untouched.
+            for mask in ((0, 4) if b_advances else (0, 4, 2)):
                 update(mask, 2)
                 cursor(pos, column, line, color)
                 check_page(cpu, page, lang, pos)
@@ -443,7 +444,7 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
             page_number += 1
             cpu.mem_write(SUB_BG, b"\xA5" * PAGE_BYTES)
             cpu.mem_write(game + 0x28, struct.pack("<I", 3))
-            update(button, 3 if more else 6, 14 if more else 1)
+            update(button if b_advances else 1, 3 if more else 6, 14 if more else 1)
             if events != confirm or draws:
                 raise SystemExit(f"unexpected caption confirmation {events}, {draws}")
             events.clear()

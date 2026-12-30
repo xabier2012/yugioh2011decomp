@@ -2083,6 +2083,47 @@ The two delay bytes and five references into overlay 31 account
 for every changed byte of the ITCM image. The separate filter called
 by overlay 35 is unchanged.
 
+#### Speed up text with B without advancing pages
+
+Set `CAPTION_B_ADVANCES` to `FALSE` in
+[story_caption.c](../../src/ov031/story_caption.c) to keep a completed
+page on screen after pressing B. Use A or a valid tap to continue.
+Pressing A and B together still confirms. This setting
+applies to waiting captions in overlay 31. It leaves the separate
+[printing speed check](../../src/ov031/story_caption_speed.c) alone.
+
+Use melonDS 1.1 on Windows for the two screen checks. Both load an
+isolated English save beside Klaus at home. In the original game B
+dismisses line 52 and the map returns. In the edited game the driver
+checks that the same line stays visible for at least 1.5 seconds after
+B, then presses A and checks the map and the cleared text area.
+
+```sh
+ninja sha1
+python tools/check_story_sound.py build/eur --interval 3
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur --confirm-caption b
+# Set CAPTION_B_ADVANCES to FALSE.
+ninja mod
+python tools/check_story_sound.py build/eur/mod --interval 3 --b-skip-only
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur/mod --confirm-caption b-then-a
+# Restore CAPTION_B_ADVANCES to TRUE.
+ninja sha1 mod
+```
+
+With the edit, `StoryCaption_Confirm` shrinks from 188 to 180 bytes.
+The caption update moves from 0x0217579C to 0x02175794.
+The ARM check enters that update in caption mode 2. It tests the end
+of a message and a break with more text. With the edit, B alone
+leaves the tiles, line and mode intact and requests no cue. A, A+B
+and valid taps still confirm. A pending choice keeps control of the
+input. The test intercepts sound dispatch and frame waits. With
+`--interval 3` it also checks that B still sets the printing interval
+to zero unless skipping is locked. Klaus's line takes 284 updates to print
+in both builds without input. The script replay checks the cursor,
+page pixels and paused script after B before confirming with A in the
+edited build. The melonDS check covers dismissal, while the interval
+and lock checks run in ARM.
+
 #### Require a button to advance dialogue
 
 To keep an accidental tap from advancing a waiting caption, set

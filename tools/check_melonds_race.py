@@ -420,10 +420,10 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
         def crc(rect):
             return zlib.crc32(screen.crop(rect).tobytes())
 
-        def advance(delay):
+        def advance(delay, button="A"):
             nonlocal last
             time.sleep(delay)
-            press(user, hwnd, "A", 0.13)
+            press(user, hwnd, button, 0.13)
             last = time.monotonic()
 
         if phase == "Continue":
@@ -568,13 +568,15 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
                         return None
                 if not confirm_caption:
                     return True
-                if confirm_caption == "button":
+                if confirm_caption in ("b", "b-then-a"):
+                    advance(0.6, "B")
+                elif confirm_caption == "button":
                     advance(0.6)
                 else:
                     time.sleep(0.6)
                     tap(user, hwnd)
                     last = time.monotonic()
-                phase = "hold Klaus" if confirm_caption in ("buttons-only", "hold") else "return from Klaus"
+                phase = "hold Klaus" if confirm_caption in ("buttons-only", "hold", "b-then-a") else "return from Klaus"
                 if followup is not None:
                     phase = "Klaus follow-up"
         elif phase == "Klaus follow-up":
@@ -584,7 +586,8 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
                 advance(0.6)
                 phase = "return from Klaus"
         elif phase == "hold Klaus":
-            expect("Klaus after ignored touch", crc((6, 136, 188, 183)), replies[reply])
+            ignored = "B" if confirm_caption == "b-then-a" else "touch"
+            expect(f"Klaus after ignored {ignored}", crc((6, 136, 188, 183)), replies[reply])
             if time.monotonic() - last >= 1.5:
                 if confirm_caption == "hold":
                     tap(user, hwnd, 2.0)
@@ -777,8 +780,9 @@ def main():
     edits.add_argument("--finish-link", type=Path, help="compare the original straight with a row 120 finish")
     edits.add_argument("--west-rom", type=Path, help="compare West's original and new lines with a row 120 finish")
     edits.add_argument("--victory-rom", type=Path, help="compare saves after two row 120 wins, with and without a write")
-    edits.add_argument("--confirm-caption", nargs="?", const="button", choices=("button", "tap", "buttons-only", "hold"),
-                       help="dismiss Klaus's line with A, a tap, or A or a hold after an ignored tap")
+    edits.add_argument("--confirm-caption", nargs="?", const="button",
+                       choices=("button", "b", "b-then-a", "tap", "buttons-only", "hold"),
+                       help="dismiss Klaus's line with A, B, A after an ignored B, a tap, or A or a hold after an ignored tap")
     edits.add_argument("--choice-rom", type=Path, help="ask Klaus for a hint, decline it or cancel")
     edits.add_argument("--followup-rom", type=Path, help="check a conditional second line and return to the map")
     edits.add_argument("--paced-rom", type=Path, help="check the English speed prefix example and return to the map")

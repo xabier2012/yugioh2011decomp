@@ -49,6 +49,23 @@ def home_frames(monkeypatch):
     return frames, area, line
 
 
+def test_caption_b(monkeypatch):
+    frames, area, line = home_frames(monkeypatch)
+
+    def play(mode):
+        driver.press.reset_mock()
+        driver.time.monotonic.side_effect = [0, 0, 0, 0, 1.49, 1.5, 1.5]
+        driver.play(None, 1, False, None, None, resume=True, nearby=True, reply=52, confirm_caption=mode)
+        return [call.args[2] for call in driver.press.call_args_list]
+
+    assert play("b") == ["A", "A", "Right", "A", "B"]
+    frames[-1:-1] = [{area: line[52]}, {area: line[52]}]
+    assert play("b-then-a") == ["A", "A", "Right", "A", "B", "A"]
+    frames.pop(-2)
+    with pytest.raises(SystemExit, match="Klaus after ignored B"):
+        play("b-then-a")
+
+
 @pytest.mark.parametrize("answer,reply,buttons", [(0, 120, ["A"]), (1, 52, ["Down", "A"]), (10, 52, ["B"])])
 def test_home_hint(monkeypatch, answer, reply, buttons):
     frames, area, line = home_frames(monkeypatch)

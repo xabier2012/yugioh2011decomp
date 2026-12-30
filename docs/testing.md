@@ -827,6 +827,12 @@ run `tools/check_story_sound.py` on the affected links. Use
 with `--confirm-caption` to check the return from Klaus's line without
 driving a race. This checks pixels only.
 
+For [B without page confirmation](formats/rpg_ws.md#speed-up-text-with-b-without-advancing-pages),
+use `--interval 3` on both links in `tools/check_story_sound.py` and add
+`--b-skip-only` on the edit. In `tools/check_melonds_race.py` compare
+`--confirm-caption b` on the original with `--confirm-caption b-then-a`
+on the edit. Both checks start at home.
+
 For the [button-only edit](formats/rpg_ws.md#require-a-button-to-advance-dialogue),
 compare `--confirm-caption tap` on the original with
 `--confirm-caption buttons-only` on the edit. The latter requires the

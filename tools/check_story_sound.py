@@ -202,22 +202,25 @@ def check_skip(cpu, addr, box, call, interval):
                    (3, expected, 1, 7, locked))
 
 
-def check(root, header, cue, *, buttons_only, hold, interval=None):
+def check(root, header, cue, *, buttons_only, hold, interval=None, b_advances=True):
     replay = Replay(root)
     cpu, addr = replay.cpu, replay.addr
     cpu.mem_map(SUB_BG, 0x10000)
     cpu.mem_map(0x01FF8000, 0x8000)
     cpu.mem_write(0x01FF8000, (root / "build/itcm.bin").read_bytes())
-    inputs = [(0, record, pressed and not buttons_only) for record, pressed in touch_cases(replay, hold)]
+    inputs = []
+    for record, pressed in touch_cases(replay, hold):
+        touch = pressed and not buttons_only
+        inputs.extend(((0, record, touch), (2, record, b_advances or touch)))
     # An invalid point with a press flag cannot come from the filter.
     # Inject it to isolate the validity test and the button overrides.
     invalid = bytearray(32)
     invalid[6] = 1
     invalid[0x1C] = 0x0A
     invalid[0x1E] = 42
-    for keys in (0, 4, 1, 2):
+    for keys in (0, 4, 1, 2, 3):
         for record in (bytes(32), bytes(invalid)):
-            inputs.append((keys, record, keys in (1, 2)))
+            inputs.append((keys, record, keys in (1, 3) or (keys == 2 and b_advances)))
     state = addr["data_ov031_021bcb24"]
     box = state + 0x3DC
     touch = addr["gStoryTouch"]
@@ -281,8 +284,10 @@ def check(root, header, cue, *, buttons_only, hold, interval=None):
         cpu.mem_write(sound + 8, struct.pack("<H", 0x4000 if enabled else 0))
         call("StoryCaption_PlayTick", 0, expected_cue(0x104, enabled))
         call("Story_PlayCue", 0x49, expected_cue(0x49, enabled))
-        for keys, record, accept in inputs:
-            for mode, more in ((14, False), (14, True), (1, False)):
+        for keys, record, confirm in inputs:
+            for mode, more in ((14, False), (14, True), (1, False), (2, False)):
+                # The caption update leaves input to the choice menu in field mode 2.
+                accept = confirm and mode != 2
                 cpu.mem_write(addr["data_ov028_0215b928"], struct.pack("<H", keys))
                 cpu.mem_write(touch, record)
                 cpu.mem_write(state + 0xC8, struct.pack("<I", mode))
@@ -292,7 +297,7 @@ def check(root, header, cue, *, buttons_only, hold, interval=None):
                 cpu.mem_write(SUB_BG, dirty)
                 active = accept and mode == 14
                 events = expected_cue(cue, enabled) + wait if active else []
-                call("StoryCaption_Confirm", box, events)
+                call("func_ov031_0217579c", box, events)
                 expect("field mode", struct.unpack("<I", cpu.mem_read(state + 0xC8, 4))[0],
                        1 if active and not more else mode)
                 expect("caption mode", struct.unpack("<I", cpu.mem_read(box, 4))[0],
@@ -301,7 +306,8 @@ def check(root, header, cue, *, buttons_only, hold, interval=None):
                 begin = TEXT_START if more else 0
                 expected = dirty[:begin] + bytes(PAGE_BYTES - begin) + dirty[-4:] if active else dirty
                 expect("cleared tiles and guard", cpu.mem_read(SUB_BG, len(dirty)) == expected, True)
-    control = "A/B only" if buttons_only else "A/B and hold" if hold else "A/B and touch"
+    buttons = "A/B" if b_advances else "A"
+    control = buttons + (" only" if buttons_only else " and hold" if hold else " and touch")
     print(f"{root} OK: caption {cue:#x}, {control}, two page exits, sound gate and adjacent cues")
 
 
@@ -309,6 +315,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", nargs="+", type=Path)
     parser.add_argument("--menu-cue", action="store_true", help="expect cue 0x4A for dialogue confirmation")
+    parser.add_argument("--b-skip-only", action="store_true", help="expect B alone to leave a completed page open")
     controls = parser.add_mutually_exclusive_group()
     controls.add_argument("--hold", action="store_true", help="expect hold confirmation and delays of 40 and 32")
     controls.add_argument("--buttons-only", action="store_true", help="expect touch to leave the caption waiting")
@@ -319,12 +326,10 @@ def main():
     for root in args.links:
         files = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
         check(root, files["sound/ds_data_hed.sdat"], 0x4A if args.menu_cue else 0x105,
-              buttons_only=args.buttons_only, hold=args.hold, interval=args.interval)
-        if args.insert_cap is not None:
-            Home(root, files, original_language="e", interval=3,
-                 insert_cap=args.insert_cap).story_requests("hom01", False)
-        if args.interval is not None:
-            Home(root, files, original_language="e", interval=args.interval).story_requests("hom01", False)
+              buttons_only=args.buttons_only, hold=args.hold, interval=args.interval, b_advances=not args.b_skip_only)
+        if args.insert_cap is not None or args.interval is not None:
+            Home(root, files, original_language="e", interval=args.interval or 3, insert_cap=args.insert_cap,
+                 b_advances=not args.b_skip_only).story_requests("hom01", False)
 
 
 if __name__ == "__main__":

@@ -14,6 +14,8 @@
 
 #define CAPTION_CONFIRM_CUE 0x105
 #define CAPTION_FIRST_ROW   17
+// Disable B only while waiting for confirmation. It can still speed up printing.
+#define CAPTION_B_ADVANCES    TRUE
 #define CAPTION_TOUCH_ENABLED TRUE
 #define CAPTION_REQUIRE_HOLD  FALSE
 
@@ -36,7 +38,8 @@ static inline BOOL CaptionTouchReady(void)
 
 void StoryCaption_Confirm(StoryCaption *box)
 {
-    if (!(data_ov028_0215b928.captionKeys & KEY_A) && !(data_ov028_0215b928.captionKeys & KEY_B)
+    if (!(data_ov028_0215b928.captionKeys & KEY_A)
+        && !(CAPTION_B_ADVANCES && (data_ov028_0215b928.captionKeys & KEY_B))
         && (!CaptionTouchReady()
             || StoryTouch_GetValidity(STORY_TOUCH_DEFAULT, STORY_TOUCH_CURRENT) != TP_VALID)) {
         return;

@@ -233,7 +233,8 @@ The [West example](formats/rpg_text.md#add-a-victory-line-for-west) now
 adds a line in a second group. More groups and a full lap with the
 original finish remain open. [Dialogue confirmation](formats/rpg_ws.md#change-the-dialogue-confirmation-sound)
 and [touch input](formats/rpg_ws.md#require-a-button-to-advance-dialogue)
-now link from C. The ITCM touch filter supports a [hold-to-advance example](formats/rpg_ws.md#hold-the-stylus-to-advance-dialogue).
+now link from C. [B can speed up text without advancing pages](formats/rpg_ws.md#speed-up-text-with-b-without-advancing-pages).
+The ITCM touch filter supports a [hold-to-advance example](formats/rpg_ws.md#hold-the-stylus-to-advance-dialogue).
 The sampler between them remains delinked. The cue can change independently of the cursor and
 character tick. Playback beyond the library dispatch remains open.
 

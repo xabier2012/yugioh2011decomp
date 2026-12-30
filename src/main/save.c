@@ -2484,7 +2484,7 @@ BOOL Save_DeleteLimitList(s32 index) {
     return removed;
 }
 
-// Keep the newest generation observed across all 64 slots. One record fits in one block.
+// Keep the newest generation observed across all 64 slots. The 128-byte payload and its CRC32 occupy two blocks.
 BOOL Save_ReadRecords3(SaveRecord3 *records) {
     s32 i = 0;
 

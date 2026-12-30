@@ -825,6 +825,19 @@ python tools/rename_symbol.py func_ov006_02155e20 Duelist_CommitPeerProfile --al
 python tools/rename_symbol.py func_0200d558 Peer_CopyIdentitySource
 ```
 
+Overlay 6 calls `PeerRecords_Reset` at 0x02155304 and
+`PeerRecords_Close` at 0x0215D628, 0x0215D6CC and 0x021A3710.
+Close calls [the type 3 writer](formats/save.md#leave-space-after-saving-peer-records)
+when changes are pending and always calls `PeerRecords_Free`.
+The original ARM call relocations are unchanged.
+
+```sh
+python tools/rename_symbol.py func_ov006_02155e6c PeerRecords_Save
+python tools/rename_symbol.py func_ov006_02155f38 PeerRecords_Reset
+python tools/rename_symbol.py func_ov006_02155f74 PeerRecords_Free
+python tools/rename_symbol.py func_ov006_02155f98 PeerRecords_Close
+```
+
 ## 18. Player slot fields
 
 The [slot setters](code_progress.md#player-slots) index the same fields

@@ -206,6 +206,14 @@ run `python tools/check_download_refresh.py build/eur/mod`. Add
 `--reset-code 10` for the edit. The test also checks an invalid
 signature, queue limits and the uncoded mode 1 writer.
 
+For [type 3 peer records](formats/save.md#leave-space-after-saving-peer-records),
+run `python tools/check_peer_records.py build/eur` on the original
+link. Supply other affected link directories in the same command.
+Use `--margin 1` for the one-block edit. The ARM check supplies a
+connection context or a null pointer, a console type and simulated
+cartridge transfers. It checks slot compaction, writes, close and
+a fresh load without repairs. It does not exercise live radio.
+
 For [peer capacity](formats/save.md#require-more-space-for-a-new-peer),
 run `tools/check_peer_import.py` with `--space-only` on the original
 link. Add `--min-blocks 4` on the edited link. This runs the profile

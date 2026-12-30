@@ -1312,6 +1312,51 @@ queue. The caller also requests a refresh of the selected row. The
 [alias check](#show-a-temporary-download-alias) follows both commands
 through the drawing loop.
 
+#### Leave space after saving peer records
+
+Set `PEER_RECORDS_MARGIN` to 1 in
+[peer_records.c](../../src/ov006/peer_records.c) to leave one available
+block when the type 3 table grows. The original value is 0.
+The margin applies once per save. It does not reserve space against
+other writers or change the [download threshold](#require-more-space-for-a-new-peer).
+
+```sh
+python tools/check_peer_records.py build/eur
+ninja mod
+python tools/check_peer_records.py build/eur/mod --margin 1
+```
+
+Each of the 64 slots holds a 128-byte payload. An active slot
+uses two blocks on the cartridge because the CRC32 needs another
+block. The cost of growth is twice the increase in active slots.
+Updates and removals bypass the space check.
+
+| Change | Available before | Original | Margin 1 |
+| --- | ---: | --- | --- |
+| Add one | 2 | Save, 0 left | Reject, 2 left |
+| Add one | 3 | Save, 1 left | Save, 1 left |
+| Add two | 4 | Save, 0 left | Reject, 4 left |
+| Add two | 5 | Save, 1 left | Save, 1 left |
+| Update one | 0 | Save, 0 left | Save, 0 left |
+| Remove one | 0 | Save, 2 left | Save, 2 left |
+
+`PeerRecords_Save` can compact slots before checking space. With a
+connection and no identity changes, a lone record in slot 63 moves
+to slot 0 even on rejection. Without a connection it stays in slot 63.
+A capacity rejection leaves the cartridge unchanged and preserves
+the pending flag. After calling `Save_WriteRecords3`, the routine
+clears that flag and connection bit 0x100 if present, then checks
+for an I/O error.
+
+**Closing loses unsaved changes.** `PeerRecords_Close` tries to save
+only if pending, ignores the result and releases the table either way.
+Handle a rejected direct save before closing if the player should retry.
+
+The [ARM check](../../tools/check_peer_records.py) fills a simulated
+cartridge through the replay writer and checks every slot, block usage
+and directory generation on a fresh CPU. Restore 0, run
+`ninja sha1 mod` and repeat the mod check without `--margin 1`.
+
 #### Require more space for a new peer
 
 Set `PEER_IMPORT_MIN_BLOCKS` to 4 in

@@ -7,6 +7,9 @@ BOOL func_ov029_02175644(RaceDriver *driver, RaceObject *object, VecFx32 *positi
 BOOL Race_CheckType0Contact(RaceContext *context, RaceObject *object, s32 index);
 BOOL Race_CheckType1Contact(RaceContext *context, RaceObject *object, s32 index);
 void Race_CheckType2Contact(RaceContext *context, RaceObject *object, s32 index);
+void Race_CheckType4Contact(RaceContext *context, RaceObject *object, s32 index);
+void Race_CheckType5Contact(RaceContext *context, RaceObject *object, s32 index);
+void Race_CheckType6Contact(RaceContext *context, RaceObject *object, s32 index);
 extern s32 gRaceTurboJetBonus[5];
 
 void Race_CheckType9Contact(RaceContext *context, RaceObject *object, s32 index);

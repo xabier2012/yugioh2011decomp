@@ -703,7 +703,14 @@ keep the five-point damage. Pass `--object-cooldown 150` or
 `--object-cooldown 15` to both checks. Only the screen check needs the
 relocated object and `--impact-rom`.
 
-For [the C speed edit](formats/race.md#change-the-patch-speed-factor),
+For [type 4 alone](formats/race.md#disable-only-the-type-4-slowdown),
+add `--no-type4-slowdown` to the edited link's `--clear-center` or
+`--mirror` check in `tools/check_race_edge.py`. Keep the shared factor
+at 3686. The test dispatches a real patch on a copy of the road with
+and without bit 1. It also checks protection and supplies the first
+corner for types 5 and 6. Use `--speed-link` for the screen comparison.
+
+For [the shared speed factor](formats/race.md#change-the-patch-speed-factor),
 add `--patch-factor 4096` to the edited link's `--clear-center` check.
 Use `--speed-link build/eur/mod` with the base link in melonDS. The
 driver compares the two runs with identical NitroFS contents.

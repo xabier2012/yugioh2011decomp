@@ -94,7 +94,27 @@ def test_hands_free_launch(monkeypatch, tmp_path, mode):
                                   samples=[], launch=True, hands_free=mode)
 
 
-@pytest.mark.parametrize("option", ["--acceleration-link", "--slow-road-link"])
+@pytest.mark.parametrize("layout", ["--mirror", "--clear-center"])
+def test_type4_option(monkeypatch, tmp_path, layout):
+    (tmp_path / "yugioh2011_eur.nds").write_bytes(b"base")
+    monkeypatch.setattr(pac, "nitrofs_files", lambda data: {race_road.ARCHIVE: data})
+    monkeypatch.setattr(edge, "check_patch", lambda *args: b"edit")
+    archive = Mock(return_value=42)
+    monkeypatch.setattr(edge, "check_archive", archive)
+    monkeypatch.setattr(sys, "argv", ["edge", str(tmp_path), "--no-type4-slowdown"])
+    with pytest.raises(SystemExit) as exc:
+        edge.main()
+    assert exc.value.code == 2
+    monkeypatch.setattr(sys, "argv", [*sys.argv, layout])
+    edge.main()
+    assert archive.call_count == 2
+    for run in archive.call_args_list:
+        options = run.kwargs["first_course"].keywords
+        assert options["slowdown"] is False
+        assert options["patch_factor"] == 3686
+
+
+@pytest.mark.parametrize("option", ["--acceleration-link", "--slow-road-link", "--speed-link"])
 def test_acceleration_links(monkeypatch, tmp_path, option):
     edited = tmp_path / "edited"
     edited.mkdir()
@@ -111,10 +131,14 @@ def test_acceleration_links(monkeypatch, tmp_path, option):
     assert check.call_count == 2
     for run, link in zip(check.call_args_list, (tmp_path, edited), strict=True):
         assert run.args == (Path("melonDS.exe"), link, link / name, 1)
-        assert run.kwargs["launch"] is True
+        assert run.kwargs["launch"] == (option != "--speed-link")
     first, second = (run.kwargs["samples"] for run in check.call_args_list)
     assert first is not second
-    if option == "--slow-road-link":
+    if option == "--speed-link":
+        assert all(run.kwargs["compare_patch"] for run in check.call_args_list)
+        driver.check_travel.assert_called_once_with(first, second)
+        driver.check_launch.assert_not_called()
+    elif option == "--slow-road-link":
         assert all(run.kwargs["slow_road"] for run in check.call_args_list)
         driver.check_travel.assert_called_once_with(first, second, slow_road=True)
         driver.check_launch.assert_not_called()

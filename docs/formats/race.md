@@ -1362,6 +1362,50 @@ values and the last protected update separately.
 Restore 150, run `python tools/configure.py eur` and
 `ninja sha1 mod pac-sha1`, then repeat the ARM check without overrides.
 
+## Disable only the type 4 slowdown
+
+Set `RACE_TYPE4_SLOWDOWN` to 0 in
+[race_patches.c](../../src/ov029/race_patches.c). Leave
+`RACE_PATCH_FACTOR` at 3686. This removes one source of slowdown for
+all riders and preserves the [slow road](#slow-the-opening-road)
+penalty. Keep the original story script, road lists and objects.
+
+```sh
+ninja mod
+python tools/check_race_edge.py build/eur/mod --clear-center --no-type4-slowdown
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur --speed-link build/eur/mod
+```
+
+The patch still marks contact bit 0 at driver +0x770 for the
+[effect timer](#change-contact-costs). Without protection it still
+sets event 0x100 at +0x764 and +0x768. The edit skips setting bit 0
+at +0x74C. It never clears a bit already set by the road.
+
+| Contact at speed 0x5000 | Original | Edited |
+| --- | ---: | ---: |
+| Type 4 on ordinary road | 0x47FE | 0x5000 |
+| Type 4 on slow road | 0x47FE | 0x47FE |
+| Clear center on ordinary road | 0x5000 | 0x5000 |
+
+The ARM test uses the constructed patch, a copy of the road descriptor
+and a single object on the rider's row. It intercepts graphics calls
+and measures one speed update without drag. With an active effect
+of type 2 or 3 the patch still registers contact and skips both events.
+
+Type 5 sets contact bit 1 and slows the rider on the next speed update.
+Type 6 applies the same factor (3482/4096) immediately and starts a
+300-count timer at +0x754. While the timer is nonzero a second hit
+does not refresh it or apply another penalty. The timer also halves
+the steering step. These checks use prepared contact positions in ARM.
+
+In melonDS the patch stayed visible on the right and both builds
+had identical NitroFS contents. With A held, the rider covered
+5–6 minimap pixels in both runs at two seconds. At eight seconds
+the original reached 20–21 pixels and the edited run reached 28.
+
+Restore `RACE_TYPE4_SLOWDOWN` to 1, run `ninja sha1 mod` and repeat
+the ARM test without `--no-type4-slowdown`.
+
 ## Change the patch speed factor
 
 To keep full speed through the patch on Toru's opening straight, set

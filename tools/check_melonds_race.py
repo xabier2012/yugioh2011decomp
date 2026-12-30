@@ -351,6 +351,7 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
          loaner_side=None, hands_free=None, slow_road=False):
     outline, start_x = ROADS[course]
     phase, last = "Continue", 0
+    timed_run = launch or (compare_patch and samples is not None)
     left = right = 0
     distance = 0
     stop_at = 36 if finish is False else 16
@@ -393,10 +394,10 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
             if crc(NOTICE) in notices:
                 advance(0.7)
             elif crc(STORY) == STEPS[4][2] and crc((55, 197, 196, 211)) == title:
-                advance(2.0 if launch else 1.5)
+                advance(2.0 if timed_run else 1.5)
                 phase = "resume hom01" if resume else "Crash Town"
         elif phase == "Crash Town":
-            if (launch and time.monotonic() - last > 3 and crc(STORY) == STEPS[4][2]
+            if (timed_run and time.monotonic() - last > 3 and crc(STORY) == STEPS[4][2]
                     and crc((55, 197, 196, 211)) == title):
                 advance(0)
             elif crc((0, 0, WIDTH, 110)) == 0x43F0B934:

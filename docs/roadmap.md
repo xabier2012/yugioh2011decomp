@@ -1038,7 +1038,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     links from C. The Quick Chip test covers the phase 3 counter
     and the load penalty on two frames. [Slow roads](formats/race.md#slow-the-opening-road)
     and type 4 patches share a penalty and [contact costs](formats/race.md#change-contact-costs).
-    Separate the patch handler from the road rule. Trace the Rapid Chip flags.
+    [Type 4, 5 and 6 handlers](formats/race.md#disable-only-the-type-4-slowdown)
+    link from C. The patch can now leave speed unchanged while the
+    road still slows the rider. Recover types 7 and 8 and trace the Rapid Chip flags.
     [Road effects](formats/race.md#boost-the-opening-road)
     now link from C. Trace the route choices on courses 3 and 4.
     Trace the slowdown after Over Boost, course multipliers and other steering penalties.

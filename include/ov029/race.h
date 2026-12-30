@@ -128,11 +128,13 @@ typedef struct {
     /* 0x74C */ union {
         u32 raw;
         struct {
-            u32 unk_0 : 5;
+            u32 slowSurface : 1;
+            u32 unk_1 : 4;
             u32 type9 : 1;
         } bits;
     } contacts;
-    /* 0x750 */ u8 unk_750[8];
+    /* 0x750 */ u8 unk_750[4];
+    /* 0x754 */ s32 type6Timer;
     /* 0x758 */ s32 contactBoostTimer;
     /* 0x75C */ u8 unk_75C[4];
     /* 0x760 */ u32 crashReported : 1;

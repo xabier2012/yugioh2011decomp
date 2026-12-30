@@ -447,6 +447,16 @@ python tools/rename_symbol.py data_ov029_02177744 gRaceContactIntervals
 python tools/rename_symbol.py data_ov029_021778f0 gRaceContactEntryCosts
 ```
 
+The [type 4 to 6 handlers](formats/race.md#disable-only-the-type-4-slowdown)
+use the existing call relocations from the dispatcher. The last
+literal at 0x0217660C belongs to the type 6 handler.
+
+```sh
+python tools/rename_symbol.py func_ov029_02176484 Race_CheckType4Contact --also tools/check_race_edge.py
+python tools/rename_symbol.py func_ov029_02176534 Race_CheckType5Contact
+python tools/rename_symbol.py func_ov029_021765a0 Race_CheckType6Contact
+```
+
 The type 9 handler and road dispatcher load the same
 [Turbo Jet table](formats/race.md#change-turbo-jet-duration) through
 the relocations at 0x02176904 and 0x021776FC.

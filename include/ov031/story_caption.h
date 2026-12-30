@@ -32,7 +32,10 @@ extern char gCaptionNameText[256];
 
 typedef struct {
     /* 0x00 */ s32 mode;
-    /* 0x04 */ u8 unk_04[0x10];
+    /* 0x04 */ const char *speaker;
+    /* 0x08 */ u8 *body;
+    /* 0x0C */ s32 unk_0C;
+    /* 0x10 */ s32 unk_10;
     /* 0x14 */ u8 *cursor;
     /* 0x18 */ s32 column;
     /* 0x1C */ s32 line;
@@ -42,9 +45,13 @@ typedef struct {
     /* 0x2C */ s32 elapsed;
     /* 0x30 */ s32 wait;
     /* 0x34 */ s32 skipLocked;
-    /* 0x38 */ u8 unk_38[0x48 - 0x38];
+    /* 0x38 */ u8 unk_38[0x44 - 0x38];
+    /* 0x44 */ s32 unk_44;
     /* 0x48 */ u8 *insertCursor;
-    /* 0x4C */ u8 unk_4C[0xA4 - 0x4C];
+    /* 0x4C */ s32 unk_4C;
+    /* 0x50 */ char unk_50[0x80 - 0x50];
+    /* 0x80 */ s32 unk_80;
+    /* 0x84 */ u8 unk_84[0xA4 - 0x84];
     /* 0xA4 */ TextPage page;
     /* 0xFC */ s32 language;
     /* 0x100 */ BOOL visible;
@@ -56,6 +63,8 @@ typedef struct {
     /* 0x124 */ char group[];
 } StoryCaption; // Known prefix of the field message box.
 
+void StoryCaption_OpenMessage(StoryCaption *box);
+void StoryCaption_DrawSpeakerFrame(s32 length);
 void StoryCaption_GetPosition(StoryCaption *box, s32 *x, s32 *y);
 void StoryCaption_DrawGlyph(StoryCaption *box, s32 x, s32 y, char *text, s32 color, BOOL wide);
 void StoryCaption_DrawSpeaker(StoryCaption *box, s32 x, s32 y, const char *text, s32 color);
@@ -72,8 +81,8 @@ void StoryCaption_ReadCommand(StoryCaption *box);
 const char *StoryCaption_LookupInsertion(StoryCaption *box);
 void StoryCaption_Update(StoryCaption *box);
 void StoryCaption_Confirm(StoryCaption *box);
-void StoryCaption_ClearPanel(void);
-void StoryCaption_ClearPage(void);
+void StoryCaption_ClearPanel(StoryCaption *box);
+void StoryCaption_ClearPage(StoryCaption *box);
 void StoryCaption_ClearRows(StoryCaption *box, s32 firstRow);
 void Story_Clear16(s32 channel, void *dest, u16 fill, u32 size);
 u8 StoryCaption_ReadTag(StoryCaption *box, BOOL insertion);

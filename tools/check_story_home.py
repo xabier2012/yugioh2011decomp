@@ -54,9 +54,10 @@ def home_choice(files, rom, table=None, message=HOME.first):
 
 class Home(StoryReplay):
     def __init__(self, root, files, *, message=None, original_language=None, interval=None, followup=False,
-                 insert_cap=None, b_advances=True):
+                 insert_cap=None, b_advances=True, title_52=None):
         super().__init__(root, files)
         self.message = message
+        self.title_52 = title_52
         self.original_language = original_language
         self.interval = interval
         self.insert_cap = insert_cap
@@ -109,7 +110,8 @@ class Home(StoryReplay):
                     if self.interval is not None:
                         # Supply the default from 0x021742D8 before the VM opens the box.
                         self.cpu.mem_write(self.state + 0x3DC + 0x24, struct.pack("<I", 3))
-                    text = check_dialogue(b, language, caption=(stem, 201, args[1]))
+                    text = check_dialogue(b, language, caption=(stem, 201, args[1]),
+                                          title_id=self.title_52 if args[1] == 52 else None)
                     lang = rpg_text.LANGUAGES[language]
                     if self.followup:
                         if twice:
@@ -121,7 +123,7 @@ class Home(StoryReplay):
                     elif self.insert_cap is not None:
                         # Keep the real box, font and continuation. Replace only the in-memory line.
                         text = b"A\\Na0001BC"
-                        self.cpu.mem_write(self.addr["data_ov031_021c9cac"], text.ljust(rpg_text.BUFFER_SIZE, b"\0"))
+                        self.cpu.mem_write(self.addr["gCaptionBodyText"], text.ljust(rpg_text.BUFFER_SIZE, b"\0"))
                         play_caption(b, lang, text, profile_bit=0, interval=3, insert_cap=self.insert_cap,
                                      expected_updates=19 if self.insert_cap else 25, b_advances=self.b_advances,
                                      continuation=(CALL + 3, *HOME.continuation))

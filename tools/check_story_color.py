@@ -29,7 +29,7 @@ class ColorHome(Home):
         expect("Klaus message", message, 52)
         if self.packed:
             expect("packed color", text, LINE)
-        body = self.addr["data_ov031_021c9cac"]
+        body = self.addr["gCaptionBodyText"]
         saved = self.cpu.context_save()
         for sample in SAMPLES:
             for bit in (0, 1):
@@ -49,7 +49,7 @@ class ColorHome(Home):
 
     def check_commands(self):
         box = self.state + 0x3DC
-        stream = self.addr["data_ov031_021c9cac"]
+        stream = self.addr["gCaptionBodyText"]
         lookup = self.addr["gCaptionLookupText"]
         profile = self.addr["gSaveProfile"]
 

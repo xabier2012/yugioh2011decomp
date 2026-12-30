@@ -815,6 +815,14 @@ six fewer updates and both surrounding letters retain their spacing.
 Use the Helio trade in `tools/check_exchange_entry.py --melonds`
 for the return to dialogue after the card award.
 
+For a [speaker override](formats/rpg_text.md#hide-one-speaker-label),
+run `tools/check_story_speaker.py` on the affected links. Add
+`--hidden` for the unknown label. This checks five script calls per
+language, including another map and an empty label. Use `--melonds`
+to compare the English name pixels, body and return to the map.
+If the override is active during a card insertion test, also pass
+`--hidden` to `tools/check_story_card.py`.
+
 For a [localized card reference](formats/rpg_text.md#cite-a-specific-card-in-dialogue), run
 `tools/check_story_card.py` with the original switch and add
 `--solidarity` for CID 0x2098. The Spanish and English ARM checks

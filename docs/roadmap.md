@@ -228,6 +228,7 @@ the speaker name in place. [Choose either dialogue alternative](formats/rpg_text
 without changing the player's appearance.
 [Speed up story dialogue](formats/rpg_ws.md#speed-up-story-dialogue)
 and compare the updates to confirmation on the same line. The caption update now links from C.
+[Replace the speaker label](formats/rpg_text.md#hide-one-speaker-label) for a single message without changing its script arguments.
 [Cite a card by ID](formats/rpg_text.md#cite-a-specific-card-in-dialogue) in a field message while retaining the scripted reward.
 The field reader supports a [player alias in dialogue](formats/rpg_text.md#use-a-player-alias-in-dialogue) without editing the save.
 The command reader lets you [change a dialogue color](formats/rpg_text.md#change-one-dialogue-color).

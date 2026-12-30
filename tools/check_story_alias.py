@@ -31,7 +31,7 @@ class AliasHome(Home):
         expect("Klaus message", message, 52)
         if self.packed:
             expect("packed player line", text, LINE)
-        body = self.addr["data_ov031_021c9cac"]
+        body = self.addr["gCaptionBodyText"]
         saved = self.cpu.context_save()
         for profile in (("e", b"MAX"), ("j", b"X\x82\xa0")):
             for sample in SAMPLES:
@@ -48,7 +48,7 @@ class AliasHome(Home):
 
     def check_names(self):
         box = self.state + 0x3DC
-        stream = self.addr["data_ov031_021c9cac"]
+        stream = self.addr["gCaptionBodyText"]
         identity = self.addr["gSaveProfile"] + 0x0C
         buffer = self.addr["gCaptionNameText"]
 

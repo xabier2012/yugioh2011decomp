@@ -102,7 +102,7 @@ def check_page_breaks(branch, lang, example, name_example):
     """Replay extra messages from the suspended 0x882 command without changing the PAC."""
     cpu = branch.cpu
     addr = branch.story.addr
-    body = addr["data_ov031_021c9cac"]
+    body = addr["gCaptionBodyText"]
     full = b"\\co03" + b"A" * (60 if lang == "k" else 120)
     samples = [
         (full, 1, 0),
@@ -195,7 +195,7 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
     addr, word = story.addr, story.word
     state = story.state
     box = state + 0x3DC
-    body = addr["data_ov031_021c9cac"]
+    body = addr["gCaptionBodyText"]
     expansion = addr["gCaptionNameText"]
     lookup = addr["gCaptionLookupText"]
     identity = addr["gSaveProfile"] + 0x0C

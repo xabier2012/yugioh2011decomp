@@ -71,13 +71,13 @@ static inline void WaitForFrame(void)
     gGameState.unk_38++;
 }
 
-void StoryCaption_ClearPanel(void)
+void StoryCaption_ClearPanel(StoryCaption *box)
 {
     WaitForFrame();
     Story_Clear16(gGxDmaChannel, SUB_BG_TILES + 14 * ROW_BYTES, 0, 3 * ROW_BYTES);
 }
 
-void StoryCaption_ClearPage(void)
+void StoryCaption_ClearPage(StoryCaption *box)
 {
     WaitForFrame();
     Story_Clear16(gGxDmaChannel, SUB_BG_TILES, 0, PAGE_ROWS * ROW_BYTES);

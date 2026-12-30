@@ -28,7 +28,7 @@ class WaitHome(Home):
         expect("Klaus message", message, 52)
         if self.packed:
             expect("packed wait", text, LINE)
-        body = self.addr["data_ov031_021c9cac"]
+        body = self.addr["gCaptionBodyText"]
         saved = self.cpu.context_save()
         for sample in SAMPLES:
             with self.maps.saved_allocations():

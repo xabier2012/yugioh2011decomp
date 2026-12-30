@@ -57,7 +57,7 @@ class TaggedHome(Home):
         expect("Klaus message", message, 52)
         if self.packed:
             expect("packed alternatives", text, LINE)
-        body = self.addr["data_ov031_021c9cac"]
+        body = self.addr["gCaptionBodyText"]
         saved = self.cpu.context_save()
         for bit in (0, 1):
             selected = bit if self.selection == "profile" else int(self.selection == "F")

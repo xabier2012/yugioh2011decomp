@@ -230,7 +230,7 @@ class ExchangeSave(StorySave):
             self.tick()
         else:
             raise SystemExit("save confirmation did not appear")
-        body = self.addr["data_ov031_021c9cac"]
+        body = self.addr["gCaptionBodyText"]
         expect("save confirmation", self.cpu.mem_read(body, len(text) + 1), text + b"\0")
         self.tick(A)
         self.tick()

@@ -663,7 +663,7 @@ StoryCaption_CommandError kind:function(arm,size=0xc) addr:0x02174408
 StoryCaption_DrawGlyph kind:function(arm,size=0x108) addr:0x02174414
 StoryCaption_DrawSpeaker kind:function(arm,size=0x7c) addr:0x0217451c
 func_ov031_02174598 kind:function(arm,size=0x4c) addr:0x02174598
-func_ov031_021745e4 kind:function(arm,size=0x154) addr:0x021745e4
+StoryCaption_DrawSpeakerFrame kind:function(arm,size=0x154) addr:0x021745e4
 StoryCaption_PrintInsertion kind:function(arm,size=0x230) addr:0x02174738
 StoryCaption_NewLine kind:function(arm,size=0x24) addr:0x02174968
 StoryCaption_Close kind:function(arm,size=0xc) addr:0x0217498c
@@ -687,7 +687,7 @@ StoryCaption_ReadFourDigits kind:function(arm,size=0x78) addr:0x02175b74
 StoryCaption_PreparePlayerName kind:function(arm,size=0x74) addr:0x02175bec
 StoryCaption_LookupInsertion kind:function(arm,size=0x1c8) addr:0x02175c60
 func_ov031_02175e28 kind:function(arm,size=0x1d0) addr:0x02175e28
-func_ov031_02175ff8 kind:function(arm,size=0x244) addr:0x02175ff8
+StoryCaption_OpenMessage kind:function(arm,size=0x244) addr:0x02175ff8
 func_ov031_0217623c kind:function(arm,size=0x14) addr:0x0217623c
 func_ov031_02176250 kind:function(arm,size=0xc0) addr:0x02176250
 func_ov031_02176310 kind:function(arm,size=0xc4) addr:0x02176310
@@ -911,7 +911,7 @@ data_ov031_02180ee0 kind:data(any) addr:0x02180ee0
 data_ov031_02180ee4 kind:data(any) addr:0x02180ee4
 data_ov031_02180f90 kind:data(any) addr:0x02180f90
 data_ov031_02180f9c kind:data(any) addr:0x02180f9c
-@701 kind:data(any) addr:0x02181008 local
+@705 kind:data(any) addr:0x02181008 local
 data_ov031_02181018 kind:data(any) addr:0x02181018
 data_ov031_02181028 kind:data(any) addr:0x02181028
 data_ov031_02181050 kind:data(any) addr:0x02181050
@@ -1243,16 +1243,16 @@ data_ov031_021874a0 kind:data(any) addr:0x021874a0
 gCaptionGlyphBuffer kind:data(any) addr:0x021874bc
 data_ov031_021874c4 kind:data(any) addr:0x021874c4
 gCaptionCommandError kind:data(any) addr:0x021874c8
-@665 kind:data(any) addr:0x021874e8 local
-@666 kind:data(any) addr:0x021874ec local
-@667 kind:data(any) addr:0x021874f0 local
-@769 kind:data(any) addr:0x021874f4 local
-@770 kind:data(any) addr:0x02187508 local
-@771 kind:data(any) addr:0x02187510 local
-@772 kind:data(any) addr:0x02187520 local
-@773 kind:data(any) addr:0x02187534 local
+@669 kind:data(any) addr:0x021874e8 local
+@670 kind:data(any) addr:0x021874ec local
+@671 kind:data(any) addr:0x021874f0 local
+@773 kind:data(any) addr:0x021874f4 local
+@774 kind:data(any) addr:0x02187508 local
+@775 kind:data(any) addr:0x02187510 local
+@776 kind:data(any) addr:0x02187520 local
+@777 kind:data(any) addr:0x02187534 local
 data_ov031_02187544 kind:data(any) addr:0x02187544
-data_ov031_02187548 kind:data(any) addr:0x02187548
+gCaptionEmptyText kind:data(any) addr:0x02187548
 data_ov031_02187550 kind:data(any) addr:0x02187550
 data_ov031_0218757c kind:data(any) addr:0x0218757c
 data_ov031_021875f4 kind:data(any) addr:0x021875f4
@@ -1577,7 +1577,7 @@ gCaptionScratch kind:bss addr:0x021c9a40
 gCaptionCards kind:bss addr:0x021c9a68
 gCaptionNameText kind:bss addr:0x021c9aac
 gCaptionLookupText kind:bss addr:0x021c9bac
-data_ov031_021c9cac kind:bss addr:0x021c9cac
+gCaptionBodyText kind:bss addr:0x021c9cac
 sCaptionEntry kind:bss addr:0x021c9dac local
 data_ov031_021c9eac kind:bss addr:0x021c9eac
 data_ov031_021c9eb0 kind:bss addr:0x021c9eb0

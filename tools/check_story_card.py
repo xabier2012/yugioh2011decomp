@@ -20,8 +20,8 @@ SOLIDARITY = 0x2098
 
 
 class CardHome(Home):
-    def __init__(self, link, files, lang, override, packed):
-        super().__init__(link, files, original_language=lang)
+    def __init__(self, link, files, lang, override, packed, hidden):
+        super().__init__(link, files, original_language=lang, title_52=204 if hidden else None)
         self.override = override
         self.packed = packed
 
@@ -29,7 +29,7 @@ class CardHome(Home):
         expect("Klaus message", message, 52)
         if self.packed:
             expect("packed card line", text, LINE)
-        body = self.addr["data_ov031_021c9cac"]
+        body = self.addr["gCaptionBodyText"]
         selector = self.state + 0x4E8
         saved = self.cpu.context_save()
         resume = (HOME.call + 3, *HOME.continuation)
@@ -64,6 +64,7 @@ class CardHome(Home):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", nargs="+", type=Path)
+    parser.add_argument("--hidden", action="store_true", help="expect the unknown speaker for Klaus's home message 52")
     parser.add_argument("--solidarity", action="store_true", help="expect CAPTION_CARD_01 set to 0x2098")
     parser.add_argument("--packed", type=Path, help="require the marked line in English hom01 message 52")
     parser.add_argument("--melonds", type=Path, help="check the glyphs and shadow in a temporary home save")
@@ -79,7 +80,7 @@ def main():
         files = pac.nitrofs_files(data)
         del data
         for lang in ("s", "e"):
-            story = CardHome(link, files, lang, args.solidarity, bool(args.packed) and lang == "e")
+            story = CardHome(link, files, lang, args.solidarity, bool(args.packed) and lang == "e", args.hidden)
             story.story_requests("hom01", False)
         print(f"{link} OK: Nd01 override={args.solidarity}, Nd00, Nd99, selector, tables and system text", flush=True)
         if args.melonds:

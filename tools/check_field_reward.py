@@ -107,7 +107,7 @@ class FieldReward:
             path for stem in ("system", group) for path in
             (f"RPG_SCRIPT_MES_IDX/{stem}_Idx_{m.lang}.bin", f"RPG_SCRIPT_MES_TXT/{stem}_Txt_{m.lang}.bin")
         ])
-        body = m.addr["data_ov031_021c9cac"]
+        body = m.addr["gCaptionBodyText"]
         expect("caption body", m.cpu.mem_read(body, len(text) + 1), text + b"\0")
         if index == 1:
             if edited:

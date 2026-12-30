@@ -115,14 +115,14 @@ def dialogue_reads(story, lang, parts, buffer):
             raise SystemExit(f"missing dialogue range {expected}")
 
 
-def check_dialogue(branch, language, *, alternate=None, caption=None, return_pc=None):
+def check_dialogue(branch, language, *, alternate=None, caption=None, return_pc=None, title_id=None):
     """Run the pending 0x882 command or an isolated 0x883 call with the same stack."""
     story, cpu = branch.story, branch.cpu
     state = story.state
     sp = cpu.reg_read(UC_ARM_REG_SP)
     stack = bytes(cpu.mem_read(sp, branch.maps.stack - sp))
     name = story.addr["gCaptionScratch"] + 6
-    body = story.addr["data_ov031_021c9cac"]
+    body = story.addr["gCaptionBodyText"]
     group = "system"
     if caption:
         group, stored, second = caption
@@ -135,7 +135,7 @@ def check_dialogue(branch, language, *, alternate=None, caption=None, return_pc=
     else:
         speaker, second, stored = 300, 451, 0x812C
     lang = LANGUAGES[language]
-    title, index_reads = message(story.archives, lang, speaker)
+    title, index_reads = message(story.archives, lang, speaker if title_id is None else title_id)
     text, text_reads = message(story.archives, lang, second, group)
     added = group in rpg_text.EXTRA_START and second >= rpg_text.EXTRA_START[group]
     if added:
@@ -225,7 +225,7 @@ def check_lookup_defaults(branch, lang):
             with branch.maps.saved_allocations():
                 try:
                     cpu.mem_write(story.state + 0x4E8, struct.pack("<i", selector))
-                    cpu.mem_write(story.addr["data_ov031_021c9cac"], sample.ljust(rpg_text.BUFFER_SIZE, b"\0"))
+                    cpu.mem_write(story.addr["gCaptionBodyText"], sample.ljust(rpg_text.BUFFER_SIZE, b"\0"))
                     play_lookup(branch, lang, sample, bit, selector)
                 finally:
                     cpu.context_restore(saved)

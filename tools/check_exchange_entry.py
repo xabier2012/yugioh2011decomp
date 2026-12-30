@@ -269,7 +269,7 @@ class TradeEntry(ExchangeSave):
         text, _ = message(self.graphics.pacs, "e", 9, "car02")
         if self.edited:
             expect("edited trade question", text, QUESTION.encode())
-        body = self.addr["data_ov031_021c9cac"]
+        body = self.addr["gCaptionBodyText"]
         expect("question bytes", self.cpu.mem_read(body, len(text) + 1), text + b"\0")
         expect("no early request", (self.requests, self.word(self.selector)), ([], 0))
         self.check_state(1, 1, 0)

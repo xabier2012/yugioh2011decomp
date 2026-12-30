@@ -372,7 +372,8 @@ with bit 15 removed. Value 1 has a separate path at 0x02175BEC. At
 0x0216480C, command 0x883 removes bit 14 and adds 4,000 if the result
 is below 4,000. For example, 0x400B becomes 4,011. For the second
 lookup, a set bit 15 on the stored value or a message ID from 5,000
-through 5,006 selects the system table. The [dae05 replay](rpg_ws.md#minimap-and-dialogue-in-dae05)
+through 5,006 selects the system table. IDs of 7,011 or higher also
+select that table in the initializer. This does not imply a valid entry. The [dae05 replay](rpg_ws.md#minimap-and-dialogue-in-dae05)
 checks both conditions. Other group selection paths remain open.
 
 **Editing rule.** At 0x02176018 the game clears 31 bytes starting at
@@ -777,6 +778,46 @@ the linked code writes `:000`. The model rejects this value.
 Both profiles parse all 92 messages with the localized name for CID
 0x2044, `number=10` and `player=("e", b"MAX")`. This checks the
 syntax with sample inputs. The caller determines the actual values.
+
+## Hide one speaker label
+
+Set `CAPTION_HIDE_KLAUS_52` to 1 in
+[story_caption_open.c](../../src/ov031/story_caption_open.c). This
+changes the name above Klaus's home message 52 to the localized
+unknown speaker (system entry 204). The English and Spanish entries
+both read `???`. The original speaker is 201. This edit leaves the
+portrait and text in place and needs no PAC or save changes.
+
+The [initializer](../../src/ov031/story_caption_open.c) uses the
+replacement only for the name lookup. It restores the original ID
+before selecting the body, measuring the label and drawing the frame.
+The player profile and names inserted into the body use separate paths.
+Keep the map check. Another script uses the same two IDs.
+
+| Script | Call offsets | Expected result with the edit |
+| --- | --- | --- |
+| hom01 | 0x3BAF, 0x3BE5 | Unknown speaker, original message 52 |
+| hom01 | 0x3DC6 | Klaus, original message 120 |
+| man10 | 0x3F6C | Klaus, original message 52 from man10 |
+| dae05 | 0x59E1 | Empty label, system message 451 |
+
+From the stock configuration, check the original links before enabling
+the switch. Use melonDS 1.1 on Windows for the screen check.
+
+```sh
+ninja sha1 shift-ov031
+python tools/check_story_speaker.py build/eur build/eur/shift-ov031
+# Enable CAPTION_HIDE_KLAUS_52.
+ninja mod
+python tools/check_story_speaker.py build/eur/mod --hidden --melonds C:/tools/melonDS.exe
+```
+
+The ARM replay supplies map and file access, checks both localized
+reads and compares the stored IDs and profile name. The screen check
+compares the English label and shadow with ARM output and checks the
+original body before returning to the map. In this example the
+initializer grows from 580 to 616 bytes and adds a six-byte map
+string. Restore the switch to zero and run `ninja sha1 mod`.
 
 ## Cite a specific card in dialogue
 

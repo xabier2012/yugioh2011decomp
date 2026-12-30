@@ -2267,7 +2267,8 @@ cartridge reads, scratch allocations and cache operations. The linked
 PAC lookup, LZ decoder and [NTBG transfers](formats/ntbg.md#bgdt-tiles-and-dfpl)
 run with the CPU copy path. The test compares tiles and palettes before
 release, checks the extra icon's full map and intercepts OAM submission.
-It uses main BG2/BG3 and sub BG2/BG3. Final composition in play remains open.
+It uses main BG2/BG3 and sub BG2/BG3. The [duel check](#move-the-atk-and-def-icons-in-a-duel)
+confirms the two stat icons on screen. Other icon groups still need visual checks.
 
 ```sh
 python tools/check_card_info.py build/eur build/eur/shift
@@ -2277,6 +2278,41 @@ Ten individual memory changes were rejected on the base, `shift` and
 `shift-ov003` links. They replaced the first pointer in each suffix
 table, changed a Y coordinate, the key bias, the genre limit or the
 extra map tile, or skipped one of three graphics transfers.
+
+#### Move the ATK and DEF icons in a duel
+
+Set `CARD_INFO_STAT_ICON_Y` in
+[card_info_animation.c](../src/main/card_info_animation.c) to 136 to
+raise both icons by two pixels. Their X positions stay at 0 and 48.
+The two 16 × 16 cells only use the upper left 8 × 8 tile. For the
+original graphics the range 136–144 keeps the ink in rows 136–151,
+above the LP bar. Changing the graphics may change those bounds.
+This setting leaves the numbers, card name, third position (76, 40)
+and [background statistics](#card-panel-statistics) alone.
+
+```sh
+ninja sha1 mod
+python tools/check_card_info.py build/eur/mod --stat-icon-y 138
+# Set CARD_INFO_STAT_ICON_Y to 136.
+ninja mod
+python tools/check_card_info.py build/eur/mod --stat-icon-y 136
+python tools/check_melonds_replays.py /path/to/melonDS.exe build/eur/mod --servant --stat-icon-y 136
+# Restore 138.
+ninja sha1 mod
+```
+
+The focused ARM test checks the three sprite submissions directly.
+It also runs the monster heading in both rendering modes, with
+68 combinations of card type, race availability, text and mode.
+Only the sprite path submits the pair. Asking for 138 on the edited
+build fails on the first OAM entry. Both endpoints pass in ARM.
+
+The [Windows replay](../tools/check_melonds_replays.py) uses a temporary
+English save. On turn 2 it checks Reptilianne Servant's title and both
+100 values in their original positions. It compares all 94 opaque pixels
+of the two icons to the first sheet using the second sheet's palette.
+The replay continues to the Graveyard and returns to Records. The
+original and raised positions were checked in melonDS 1.1.
 
 ### Card panel statistics
 

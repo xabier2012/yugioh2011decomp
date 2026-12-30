@@ -380,6 +380,12 @@ also checks the saved replay in melonDS 1.1. Both commands accept
 `--friendly-only` for the edited rule. The emulator command includes
 the ARM recording and playback checks.
 
+For the [two stat icons](arm9_main.md#move-the-atk-and-def-icons-in-a-duel),
+use `python tools/check_card_info.py build/eur/mod --stat-icon-y 136`
+for just the sprite and heading checks. Add `--stat-icon-y 136` to
+the melonDS `--servant` command above to inspect both icons and
+the two numbers on the same frame. Use 138 for the original positions.
+
 For the [Axe of Despair exception](shift.md#keep-axe-of-despair-on-reptilianne-servant),
 run `python tools/check_servant_equip.py build/eur/mod`. It tests two
 equipment choices from the same hand for each target side. Add

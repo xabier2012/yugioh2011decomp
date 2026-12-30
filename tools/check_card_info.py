@@ -7,8 +7,8 @@ from pathlib import Path
 import lz
 import pac
 from check_card_fragments import check_fragments
-from check_card_info_draw import check_draw
-from check_card_info_icons import check_panel_icons
+from check_card_info_draw import MonsterPanel, check_draw
+from check_card_info_icons import PanelIcons, check_panel_icons
 from check_card_info_pages import check_panel_updates
 from check_card_info_stats import check_panel_stats
 from check_card_info_text import check_panel_text
@@ -425,7 +425,16 @@ def run(root, all_cards=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("roots", type=Path, nargs="+", help="linked BYYP builds to check")
-    parser.add_argument("--all-cards", action="store_true", help="check BG statistics for every card")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--stat-icon-y", type=int, choices=range(136, 145), metavar="Y",
+                       help="only check the duel stat icons and monster headings at Y=136..144")
+    group.add_argument("--all-cards", action="store_true", help="check BG statistics for every card")
     args = parser.parse_args()
     for root in args.roots:
-        run(root, args.all_cards)
+        if args.stat_icon_y is None:
+            run(root, args.all_cards)
+        else:
+            files = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
+            PanelIcons(root, files).info_sprites(args.stat_icon_y)
+            headings = MonsterPanel(root, files).check(args.stat_icon_y)
+            print(f"{root}: ATK/DEF icons at y={args.stat_icon_y}, third icon unchanged, {headings} headings OK")

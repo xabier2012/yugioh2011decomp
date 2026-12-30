@@ -185,12 +185,12 @@ class PanelIcons(Machine):
             self.background("CardInfo_LoadExtraIcon", stem, 0x2620, 352)
             expect("extra icon map", self.cpu.mem_read(tilemap, 2048) == expected, True)
 
-    def info_sprites(self):
+    def info_sprites(self, stat_y=138):
         self.layers(1)
         self.request("info_icons_3", OBJ + 0x200, PALETTE + 0x7C0, 3)
         self.request("info_icons_31", OBJ + 0x380, PALETTE + 0x7C0, 31)
         self.run("CardInfo_LoadInfoSprites")
-        for index, (x, y) in enumerate(((0, 138), (48, 138), (76, 40))):
+        for index, (x, y) in enumerate(((0, stat_y), (48, stat_y), (76, 40))):
             self.expected.append((MANAGER, y, 0x4000 | x, 0xE004 + index, 1))
             self.run("CardInfo_DrawInfoSprite", index)
 

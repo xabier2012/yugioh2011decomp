@@ -14,6 +14,12 @@
 #define CARD_INFO_OPAQUE       31
 #define CARD_INFO_PATH_SIZE    40
 
+// The two stat icons use the top eight rows of their cells above the LP bar.
+#define CARD_INFO_STAT_ICON_Y 138
+#if CARD_INFO_STAT_ICON_Y < 136 || CARD_INFO_STAT_ICON_Y > 144
+#error Keep the ATK and DEF icons within the 16-pixel stat strip
+#endif
+
 typedef struct {
     /* 0x00 */ fx32 position[2];
     /* 0x08 */ s32 sequence;
@@ -35,8 +41,8 @@ static struct {
 // With file IPA off the linker sees the positions before the texture sizes.
 s32 sCardInfoTextureSizes[8] = { 8, 16, 32, 64, 128, 256, 512, 1024 };
 CardInfoPosition sCardInfoPositions[3] = {
-    { 0, 138 },
-    { 48, 138 },
+    { 0, CARD_INFO_STAT_ICON_Y },
+    { 48, CARD_INFO_STAT_ICON_Y },
     { 76, 40 },
 };
 

@@ -3,6 +3,7 @@
 import argparse
 import ctypes as ct
 import shutil
+import struct
 import tempfile
 import time
 import zlib
@@ -10,6 +11,8 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 
+import ntbg
+import pac
 from check_display_cells import Machine, expect
 from check_last_turn_battle import (
     NO_DEFENDER,
@@ -19,7 +22,7 @@ from check_last_turn_battle import (
     record_battle,
 )
 from check_melonds_exchange import STEPS as CONTINUE
-from check_melonds_title import FIRMWARE, HEIGHT, WIDTH, run_window
+from check_melonds_title import FIRMWARE, HEIGHT, WIDTH, rgb5, run_window
 from check_replay_choice import READBACK, TAG, seed_replays
 from check_replay_decks import Recorder, read_slots, save_record
 from check_story_save import (
@@ -171,6 +174,7 @@ DROP_OFF = (
 class ServantReplay:
     friendly_only: bool
     return_entry: bytes | None = None
+    stat_icon_y: int | None = None
 
     @property
     def stays(self):
@@ -293,7 +297,41 @@ class CoinReplay:
         return f"turns 1-5, Fiend Comedian, {call}, {effect}, YOU LOSE and replay list"
 
 
+def stat_icon_pixels(rom, y):
+    """Read the opaque pixels of the two icons and the palette loaded last."""
+    files = pac.nitrofs_files(rom.read_bytes())
+    sprites = dict(pac.parse_pac(files["Data_arc_pac/duel2d.pac"]))
+    sheet = ntbg.decode(sprites["info_icons_3.lz5bg"])
+    start, size = ntbg.blocks(sheet)[b"OBJD"]
+    tiles = sheet[start + size - 3 * 128:start + size]
+    colors = ntbg.decode(sprites["info_icons_31.lz5bg"])
+    palette = struct.unpack_from("<16H", colors, ntbg.blocks(colors)[b"PALT"][0] + 4)
+    expected = {}
+    for index, left in enumerate((0, 48)):
+        # Only the top left tile in each 16x16 cell contains ink.
+        cell = tiles[index * 128:(index + 1) * 128]
+        expect("unused icon tiles", cell[32:], bytes(96))
+        for pixel in range(64):
+            color = cell[pixel // 2] >> (4 * (pixel % 2)) & 15
+            if color:
+                expected[left + pixel % 8, y + pixel // 8] = palette[color]
+    expect("opaque ATK and DEF pixels", len(expected), 94)
+    return expected
+
+
+def stat_icons_visible(screen, expected):
+    # Servant has 100 ATK and 100 DEF. The numbers must stay put.
+    for rect, crc in (((8, 136, 48, 152), 0x0923D0C6), ((56, 136, 96, 152), 0x299E167B)):
+        if zlib.crc32(screen.crop(rect).tobytes()) != crc:
+            return False
+    pixels = screen.load()
+    return all(rgb5(pixels[pos]) == value for pos, value in expected.items())
+
+
 def play(root, count, playback=None):
+    icons = None
+    if isinstance(playback, ServantReplay) and playback.stat_icon_y is not None:
+        icons = stat_icon_pixels(root / "test.nds", playback.stat_icon_y)
     if isinstance(playback, CoinReplay):
         actions = playback.steps()
         row = EIGHT_BLOCK_ROW
@@ -324,6 +362,8 @@ def play(root, count, playback=None):
             label, box, expected, button = steps[index]
             if zlib.crc32(screen.crop(box).tobytes()) != expected:
                 return False
+            if label == "Servant title" and icons is not None:
+                return stat_icons_visible(screen, icons)
             if box == ATTACKER_ATK:
                 return zlib.crc32(screen.crop(DEFENDER_ATK).tobytes()) == 0x013101FA
             if label in HAND_CHECKS:
@@ -548,6 +588,8 @@ def check_replays(emulator, link, count=0, *, playback=None, lp=1000, rom=None):
         zone = "center slot" if playback.stays else "graveyard"
         move = f" to {playback.destination}" if playback.return_entry is not None else ""
         result = f"turns 1-2, Laquari{move}, Servant in {zone}, YOU WIN and replay list"
+        if playback.stat_icon_y is not None:
+            result += f", ATK/DEF icons at y={playback.stat_icon_y}, both stats 100"
     elif playback == "drop":
         result = "turns 1-2, Drop Off, six to five cards, YOU WIN and replay list"
     elif isinstance(playback, CoinReplay):
@@ -575,6 +617,8 @@ def main():
     parser.add_argument("--allow-rival-axe", action="store_true", help="expect the edited rule with --rival-equip")
     parser.add_argument("--allow-axe", action="store_true", help="expect the edited rule with --servant-equip")
     group.add_argument("--servant", action="store_true", help="summon Laquari followed by Reptilianne Servant")
+    parser.add_argument("--stat-icon-y", type=int, choices=range(136, 145), metavar="Y",
+                        help="check the ATK and DEF icons at Y=136..144 with --servant")
     parser.add_argument("--return-entry", type=Path, help="replay an inserted Laquari return with --servant")
     parser.add_argument("--friendly-only", action="store_true", help="expect the edited rule with --servant")
     group.add_argument("--dna-transplant", action="store_true", help="play the WATER declaration and surrender")
@@ -620,13 +664,15 @@ def main():
         args.playback = EquipReplay(args.allow_rival_axe, rival=True)
     if args.servant_equip:
         args.playback = EquipReplay(args.allow_axe)
+    if args.stat_icon_y is not None and not args.servant:
+        parser.error("--stat-icon-y requires --servant")
     if args.friendly_only and not args.servant:
         parser.error("--friendly-only requires --servant")
     if args.return_entry and (not args.servant or args.friendly_only):
         parser.error("--return-entry requires --servant with the original field rule")
     if args.servant:
         entry = args.return_entry.read_bytes() if args.return_entry else None
-        args.playback = ServantReplay(args.friendly_only, entry)
+        args.playback = ServantReplay(args.friendly_only, entry, args.stat_icon_y)
     if args.dna_transplant:
         args.playback = DnaReplay(transplant=True, water_wind=args.water_wind, record_root=args.exclude_water)
     if args.dna_surgery:

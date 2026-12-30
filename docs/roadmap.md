@@ -269,7 +269,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    compare Japanese reading pixels, [description palette indices](arm9_main.md#description-palette-indices),
    line breaks, background tiles and sprite attributes. The [icon replay](arm9_main.md#card-panel-icons)
    follows 74 Duel2D paths through the PAC lookup, LZ decoder and CPU
-   transfers. The [statistics check](arm9_main.md#card-panel-statistics)
+   transfers. [Move both stat icons](arm9_main.md#move-the-atk-and-def-icons-in-a-duel)
+   and check their pixels alongside the unchanged numbers in melonDS.
+   The [statistics check](arm9_main.md#card-panel-statistics)
    follows all three calls from the card update and checks the background
    tiles and [text pixels](formats/fw_font.md#itcm-glyph-drawing) for all 4,305 cards.
    The [fragment check](arm9_main.md#description-fragments) follows

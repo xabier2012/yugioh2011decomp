@@ -221,7 +221,7 @@ class MonsterPanel(DrawPanel):
             self.write(SCRATCH + 0x14, 0x0230C000, 0x0230D000)
         return [data[a:b].split(b"\0", 1)[0] for a, b in pairwise(offsets)]
 
-    def check(self):
+    def check(self, stat_y=138):
         ids = self.files["bin2/card_intid.bin"]
         records = {}
         for record, (props,) in enumerate(card_prop.PROPERTIES.record.iter_unpack(self.props)):
@@ -251,7 +251,7 @@ class MonsterPanel(DrawPanel):
                         expect("heading draw", self.call(DRAW, limit=2000000), 1)
                         expect("heading phase", self.word(self.panel + 0x18), phase)
                         objects = [event for event in self.events if len(event) == 5]
-                        pair = [(MANAGER, 138, 0x4000, 0xE004, 1), (MANAGER, 138, 0x4030, 0xE005, 1)]
+                        pair = [(MANAGER, stat_y, 0x4000, 0xE004, 1), (MANAGER, stat_y, 0x4030, 0xE005, 1)]
                         expect("info sprites", objects, pair if sprites else [])
                     expect(f"{table} heading for record {record}", self.headers, [(settings, expected)])
                     expect("restored language", self.word(self.addr["gSaveProfile"] + 0x2438), settings)

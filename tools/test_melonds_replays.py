@@ -43,6 +43,7 @@ def test_last_turn_passes_defender_lp(monkeypatch, extra, expected):
     ["--exclude-water", "base"], ["--dna-transplant", "--exclude-water", "base", "--water-wind"],
     ["--water-wind"], ["--dna-transplant", "--dna-surgery"], ["--dna-transplant", "--machine-zombie"],
     ["--machine-zombie"], ["--dna-surgery", "--drop-off"],
+    ["--stat-icon-y", "138"], ["--servant", "--stat-icon-y", "135"], ["--servant", "--stat-icon-y", "145"],
     ["--allow-axe"], ["--servant", "--allow-axe"], ["--servant-equip", "--friendly-only"],
     ["--servant", "--servant-equip"], ["--rival-equip", "--servant-equip"], ["--allow-rival-axe"],
     ["--servant-equip", "--allow-rival-axe"], ["--rival-equip", "--allow-axe"],
@@ -82,6 +83,33 @@ def test_transplant_replays_water(monkeypatch, edited):
     assert playback == replays.DnaReplay(transplant=True, water_wind=edited)
     assert playback.steps()[4][0] == "DNA Transplant activated"
     assert playback.steps()[5:] == replays.DnaReplay().steps()[5:]
+
+
+@pytest.mark.parametrize("y", [136, 138, 144])
+def test_servant_icon_position_keeps_the_replay(monkeypatch, y):
+    run = Mock()
+    monkeypatch.setattr(replays, "check_replays", run)
+    monkeypatch.setattr("sys.argv", ["check", "emu", "link", "--servant", "--stat-icon-y", str(y)])
+    replays.main()
+    playback = run.call_args.kwargs["playback"]
+    assert playback.stat_icon_y == y
+    assert playback.steps() == replays.ServantReplay(False).steps()
+
+
+def test_servant_requires_both_icons_and_both_numbers(monkeypatch):
+    screen = Mock()
+    fields = {(8, 136, 48, 152): 0x0923D0C6, (56, 136, 96, 152): 0x299E167B}
+    screen.crop.side_effect = lambda rect: Mock(tobytes=lambda: fields[rect])
+    monkeypatch.setattr(replays, "zlib", SimpleNamespace(crc32=lambda value: value))
+    pixels = {(1, 136): (248, 0, 0), (50, 138): (0, 248, 0)}
+    screen.load.return_value = pixels
+    expected = {(1, 136): 31, (50, 138): 31 << 5}
+    assert replays.stat_icons_visible(screen, expected)
+    for values in (fields, expected):
+        for key in values:
+            values[key] ^= 1
+            assert not replays.stat_icons_visible(screen, expected)
+            values[key] ^= 1
 
 
 @pytest.mark.parametrize("edited", [False, True])

@@ -110,7 +110,7 @@ void Link_CopyAdHocParentData(void *dest, u32 size, u32 index)
     }
 }
 
-s32 Link_AdvertiseAdHocParentData(const void *data, u32 size)
+s32 Link_AdvertiseAdHocParentData(const void *data, u32 size, s32 unused)
 {
     Link_SetAdHocParentData(data, size);
     return 0;

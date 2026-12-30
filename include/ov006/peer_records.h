@@ -17,15 +17,19 @@ typedef struct {
 } PeerRecordContext;
 
 typedef struct {
+    /* 0x00 */ char text[21];
+} PeerProfileName;
+
+typedef struct {
     /* 0x00 */ u32 state;
-    /* 0x04 */ u8 unk_04[4];
+    /* 0x04 */ u32 unk_04;
     /* 0x08 */ u32 appearance;
     /* 0x0C */ u16 facePartColor;
     /* 0x0E */ u16 thirdPartColor;
-    /* 0x10 */ u8 unk_10[4];
+    /* 0x10 */ u32 unk_10;
     /* 0x14 */ s8 nameLanguage;
-    /* 0x15 */ u8 unk_15;
-    /* 0x16 */ char name[21];
+    /* 0x15 */ s8 unk_15;
+    /* 0x16 */ PeerProfileName name;
     /* 0x2B */ u8 options[4];
     /* 0x2F */ u8 unk_2F;
 } PeerProfile;

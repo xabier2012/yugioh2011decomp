@@ -31,7 +31,7 @@ BOOL Link_RecoverAdHocError(void);
 s32 Link_StartAdHocScan(void);
 BOOL Link_IsAdHocParentAvailable(u32 index);
 void Link_CopyAdHocParentData(void *dest, u32 size, u32 index);
-s32 Link_AdvertiseAdHocParentData(const void *data, u32 size);
+s32 Link_AdvertiseAdHocParentData(const void *data, u32 size, s32 unused);
 s32 Link_GetAdHocListSize(void);
 s32 Link_CountAdHocPeers(void);
 s32 Link_ConnectToAdHocParent(u32 index);

@@ -35,7 +35,7 @@ SaveRecord3 *PeerRecords_ApplyProfile(PeerRecords *state, s32 slot, PeerProfileM
 #if PEER_SAVE_RENAMES
         // Do not copy a name that runs into the following options.
         u32 length = 0;
-        while (length < sizeof(profile->name) && profile->name[length]) {
+        while (length < sizeof(profile->name) && profile->name.text[length]) {
             length++;
         }
         if (length == sizeof(profile->name)) {
@@ -45,7 +45,7 @@ SaveRecord3 *PeerRecords_ApplyProfile(PeerRecords *state, s32 slot, PeerProfileM
         if (profile->appearance != state->records[slot].appearance ||
             profile->facePartColor != state->records[slot].facePartColor ||
             profile->thirdPartColor != state->records[slot].thirdPartColor ||
-            (PEER_SAVE_RENAMES && strncmp(profile->name, state->records[slot].name, sizeof(profile->name)))) {
+            (PEER_SAVE_RENAMES && strncmp(profile->name.text, state->records[slot].name, sizeof(profile->name)))) {
             if (func_0200cf4c()) {
                 PeerRecordContext *context = func_0200cf4c();
                 u32 mask = OS_DisableInterrupts();
@@ -59,7 +59,7 @@ SaveRecord3 *PeerRecords_ApplyProfile(PeerRecords *state, s32 slot, PeerProfileM
         state->records[slot].appearance = profile->appearance;
         state->records[slot].facePartColor = profile->facePartColor;
         state->records[slot].thirdPartColor = profile->thirdPartColor;
-        strcpy(state->records[slot].name, profile->name);
+        strcpy(state->records[slot].name, profile->name.text);
         return &state->records[slot];
     }
     return NULL;

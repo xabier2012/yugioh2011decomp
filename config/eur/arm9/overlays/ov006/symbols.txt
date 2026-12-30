@@ -213,7 +213,7 @@ func_ov006_02156f54 kind:function(arm,size=0x24) addr:0x02156f54
 func_ov006_02156f78 kind:function(arm,size=0x10) addr:0x02156f78
 func_ov006_02156f88 kind:function(arm,size=0x10) addr:0x02156f88
 func_ov006_02156f98 kind:function(arm,size=0x1c) addr:0x02156f98
-func_ov006_02156fb4 kind:function(arm,size=0x184) addr:0x02156fb4
+Peer_PublishProfile kind:function(arm,size=0x184) addr:0x02156fb4
 func_ov006_02157138 kind:function(arm,size=0x54) addr:0x02157138
 func_ov006_0215718c kind:function(arm,size=0x50) addr:0x0215718c
 func_ov006_021571dc kind:function(arm,size=0x14) addr:0x021571dc
@@ -4472,8 +4472,7 @@ data_ov006_02255e8e kind:bss addr:0x02255e8e
 data_ov006_02255e90 kind:bss addr:0x02255e90
 data_ov006_02255e91 kind:bss addr:0x02255e91
 data_ov006_02255e94 kind:bss addr:0x02255e94
-data_ov006_022561e8 kind:bss addr:0x022561e8
-data_ov006_022561fe kind:bss addr:0x022561fe
+gPeerProfiles kind:bss addr:0x022561e8
 data_ov006_022567e8 kind:bss addr:0x022567e8
 data_ov006_022567ec kind:bss addr:0x022567ec
 data_ov006_022567f7 kind:bss addr:0x022567f7

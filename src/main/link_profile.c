@@ -88,7 +88,7 @@ BOOL Link_ReadPeerProfile(s32 index, PeerProfile *out)
             out->options[2] = record->options[2];
             out->options[3] = record->options[3];
         }
-        strcpy(out->name, record->name);
+        strcpy(out->name.text, record->name);
         out->unk_2F = record->unk_62;
     }
     return TRUE;

@@ -862,6 +862,20 @@ python tools/rename_symbol.py func_02014588 Link_GetProfileSpan
 python tools/rename_symbol.py func_ov006_0215527c PeerRecords_GetState --also tools/check_peer_records.py
 ```
 
+Overlay 6 holds 32 profiles of 48 bytes at 0x022561E8. The
+[profile publisher](arm9_main.md#clear-outgoing-profile-options)
+copies all 21 bytes of the name into the first entry. Its literal
+at 0x02157134 now targets `gPeerProfiles + 0x16`. The table ends
+at 0x022567E8. The scan at 0x02158748 clears 32 entries at the same
+stride. The literal at 0x0215712C still uses the original profile
+subregion at 0x0212706C for the byte at +0x318.
+
+```sh
+python tools/dsd_fix.py fold-symbol ov006 data_ov006_022561fe data_ov006_022561e8
+python tools/rename_symbol.py data_ov006_022561e8 gPeerProfiles
+python tools/rename_symbol.py func_ov006_02156fb4 Peer_PublishProfile
+```
+
 ## 18. Player slot fields
 
 The [slot setters](code_progress.md#player-slots) index the same fields

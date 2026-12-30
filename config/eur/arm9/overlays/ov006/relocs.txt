@@ -575,7 +575,7 @@ from:0x02157124 kind:load to:0x0212406c module:main
 from:0x02157128 kind:load to:0x020b7c8c add:0x1000 module:main
 from:0x0215712c kind:load to:0x0212706c module:main
 from:0x02157130 kind:load to:0x022561e8 module:overlay(6)
-from:0x02157134 kind:load to:0x022561fe module:overlay(6)
+from:0x02157134 kind:load to:0x022561e8 add:0x16 module:overlay(6)
 from:0x02157154 kind:arm_call to:0x0215718c module:overlay(6)
 from:0x02157164 kind:arm_call_thumb to:0x0209adf0 module:main
 from:0x0215717c kind:load to:0x02257108 module:overlay(6)

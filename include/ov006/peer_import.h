@@ -13,7 +13,9 @@ typedef struct {
 struct PeerExchange {
     /* 0x00 */ u8 unk_00[0x10];
     /* 0x10 */ s32 slot;
-    /* 0x14 */ u8 unk_14[0x38 - 0x14];
+    /* 0x14 */ s32 mode;
+    /* 0x18 */ u32 unk_18;
+    /* 0x1C */ u8 unk_1C[0x38 - 0x1C];
     /* 0x38 */ PeerStep step;
     /* 0x40 */ u8 unk_40[4];
     /* 0x44 */ u16 limitListId;
@@ -21,6 +23,7 @@ struct PeerExchange {
     /* 0x48 */ u32 limitListCrc;
 };
 
+void Peer_PublishProfile(PeerExchange *exchange, u32 state, u32 value);
 BOOL Duelist_PrepareLocalPeer(PeerExchange *exchange);
 s32 Duelist_ImportPeer(s32 unused, const Duelist *duelist, const NamedDeck *deck, s32 unused3, s32 unused4);
 BOOL Duelist_CommitPeerProfile(void);

@@ -800,6 +800,43 @@ The reader consumes 32 bytes. Target 1 is ignored after reset. Target
 pointer. The [unmatched function](#ad-hoc-game-code-in-c) then returns
 −1. Whether normal play can generate this sequence remains open.
 
+#### Clear outgoing profile options
+
+Set `PEER_CLEAR_SENT_OPTIONS` to 1 in
+[peer_profile.c](../src/ov006/peer_profile.c) to send zeros for
+player options 0, 7, 8 and 9. The original value is 0. Both modes
+send these four bytes at +0x2B through +0x2E. The byte at +0x2F
+comes from the saved profile at +0x3318 and stays unchanged.
+
+```sh
+python tools/check_peer_profile.py build/eur
+ninja mod
+python tools/check_peer_profile.py build/eur/mod --clear-options
+```
+
+`Peer_PublishProfile` first copies all 48 bytes to the first local
+entry. The edit then clears the four options in the outgoing copy.
+The [ARM test](../tools/check_peer_profile.py) supplies options
+1, 8, 9 and 10 and checks that the saved profile, local entry and
+next entry remain intact. It also checks all 21 name bytes, including
+padding after the terminator.
+
+| Mode | Destination | What the test checks |
+| --- | --- | --- |
+| 0 | Local table only | No advertisement update or transport call |
+| 1 | Ad-hoc parent data | Length 48 and 64 untouched bytes after the payload |
+| 2 | `Link_SendProfile` | State 6 caller, captured payload and received list entry |
+
+Mode 1 passes a third argument of 1 to `Link_AdvertiseAdHocParentData`.
+The current implementation ignores it. For mode 2 the test intercepts
+the transport and supplies the captured message to the reader with no
+saved peer table. A [mapped receiver](#keep-received-peer-options) can
+still replace the four bytes. The test skips the UI notification and
+does not exercise wireless delivery.
+
+Restore 0, run `ninja sha1 mod` and repeat the mod check without
+`--clear-options`.
+
 #### Keep received peer options
 
 Set `PEER_KEEP_RECEIVED_OPTIONS` to 1 in

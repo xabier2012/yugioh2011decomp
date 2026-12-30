@@ -846,7 +846,7 @@ class Wireless(Machine):
             # The halfword copy also transfers the last padding byte for odd lengths.
             self.cpu.mem_write(data, b"-" * 112)
             self.cpu.mem_write(BUFFER, bytes(range(114)))
-            expect("advertise", self.call("Link_AdvertiseAdHocParentData", BUFFER, size), 0)
+            expect("advertise", self.call("Link_AdvertiseAdHocParentData", BUFFER, size, 1), 0)
             end = (size + 1) & ~1
             expect("user data", self.cpu.mem_read(data, 112), bytes(range(end)).ljust(112, b"-"))
             struct.pack_into("<H", expected, 4, size)

@@ -399,7 +399,7 @@ def check_fossil_resolution(duel, level, defense_first, bonus_200, priority_stau
     expect("recorded row", duel.cpu.mem_read(duel.cursor + 35, 2), bytes((0x89, index)))
     expect("selected target", duel.call("Duel_GetSelectedTarget"), info + 12 + index * 4)
     for row in range(count):
-        expect("only one rank", duel.call("func_ov003_0219c8b8", row), int(row == index))
+        expect("only one rank", duel.call("Duel_GetTargetRank", row), int(row == index))
     expect("transfer and shuffle", duel.advance(134 + delay), [
         (128 + delay, (26, instance(selected), source, 343)),
         (131 + delay, (19, 1, 5, 0)), (133 + delay, (21, 1, 0, 0)), (134 + delay, (22, 1, 13, 0)),

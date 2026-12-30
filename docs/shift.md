@@ -5522,6 +5522,39 @@ ARM test with supplied inputs.
 Restore minimum 0, retry 1 and both story reads. Run `ninja sha1 mod`
 and `python tools/check_salida.py build/eur/mod`.
 
+#### Skip duplicate picks for Dreadmaster
+
+Set `AI_DREADMASTER_DISTINCT_TARGETS` to 1 in
+[duel_ai_selection.c](../src/ov005/duel_ai_selection.c). Keep
+`AI_FLEXIBLE_TARGET_CAP` at 0 and use the original card rules.
+Build the edit and check the new behavior.
+
+```sh
+ninja mod
+python tools/check_salida.py build/eur/mod --copies distinct
+```
+
+Use `--copies stock` for the default setting of 0. The ARM check
+puts two Diamond Dudes with different serials in a prepared graveyard
+after Salida's opening. Both stay on the list. When the AI has another
+optional pick, it blocks rows with the same card ID as any previous
+pick. This runs after exclusions are refreshed and also on retry.
+
+| Candidates in order | Mode | Stock ranks | Distinct ranks |
+| --- | --- | --- | --- |
+| Two Diamond Dudes | 41 or 72 | 1, 2 | 1, 0 |
+| Two Diamond Dudes | 8 (exact pair) | 1, 2 | 1, 2 |
+| Two Diamond Dudes, Doom Lord | 41 | 1, 2, 0 | 1, 0, 2 |
+
+Rank zero means unselected. The last case distinguishes skipping a
+duplicate from [capping the count](#cap-optional-ai-selections).
+The controller check follows the selected copies onto the field.
+It supplies the effect request, so it does not demonstrate the Clock
+Tower Prison trigger in a live duel.
+
+Restore the switch to 0, run `ninja sha1 mod` and repeat with
+`--copies stock`.
+
 #### Fix Dreadmaster's summon position
 
 Change `DREADMASTER_POSITION` in

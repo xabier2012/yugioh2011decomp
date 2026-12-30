@@ -845,6 +845,15 @@ disabled. Check list playback separately with
 `python tools/check_replay_turns.py build/eur build/eur/shift-ov003`
 when the shared limit changes.
 
+For [Dreadmaster's duplicate picks](shift.md#skip-duplicate-picks-for-dreadmaster),
+run `python tools/check_salida.py build/eur/mod --copies stock` or
+`--copies distinct` to match the build. Check the original list, ranks,
+exclusions and field transfers with two different serials for the same
+card. The retry control supplies chooser replies and checks the exclusion
+on the second row for Dreadmaster and an unrelated source. The last-row
+test packs all four fields at index 299 and checks that writing rank
+at index 300 leaves the following halfword intact.
+
 For [Dreadmaster's summon position](shift.md#fix-dreadmasters-summon-position),
 run `python tools/check_salida.py build/eur/mod --summon-position 1`
 after fixing the position to 1. The test checks both handler pointers,

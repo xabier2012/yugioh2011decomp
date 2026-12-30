@@ -246,7 +246,7 @@ def answer(m, kind, choices):
         expect("selected card", m.call("Duel_GetSelectedTarget"), rows + choices[0] * 4)
     for row in range(len(m.rows[m.first])):
         rank = choices.index(row) + 1 if row in choices else 0
-        expect("selection rank", m.call("func_ov003_0219c8b8", row), rank)
+        expect("selection rank", m.call("Duel_GetTargetRank", row), rank)
         if rank:
             expect("rank lookup", m.call("func_ov003_0219c908", rank), row)
 

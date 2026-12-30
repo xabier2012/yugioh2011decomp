@@ -29,6 +29,17 @@ typedef struct {
     /* 0x0 */ u32 unk_0_31 : 1;
 } DuelTargetRow; // size 4
 
+#define DUEL_TARGET_CAPACITY 300
+
+typedef struct {
+    u16 side : 1;
+    u16 zone : 5;
+    u16 rank : 9;
+    u16 blocked : 1;
+} DuelTargetMark;
+
+extern DuelTargetMark gDuelTargetMarks[DUEL_TARGET_CAPACITY];
+
 typedef BOOL DuelTargetPredicate(s32 side, s32 zone, s32 index, s32 sourceCid,
                                  const DuelTargetRow *row, const void *context);
 DuelTargetPredicate Duel_MatchesTargetArchetype;
@@ -59,7 +70,10 @@ s32 Duel_GetTargetSide(s32 index);
 s32 Duel_GetTargetCount(void);
 s32 Duel_GetTargetSelectionLimit(void);
 void Duel_SetTargetIndex(s32 index);
+BOOL Duel_IsTargetBlocked(s32 index);
+void Duel_SetTargetBlocked(s32 index, BOOL blocked);
 void Duel_SetTargetRank(s32 index, s32 rank);
+s32 Duel_GetTargetRank(s32 index);
 void Duel_DispatchTargetList(s32 side, s32 cid, s32 argument, s32 index);
 s32 Duel_BuildTargetList(s32 side, s32 cid, s32 argument);
 s32 Duel_CountListTargets(s32 side, s32 cid, s32 argument);

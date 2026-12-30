@@ -9,11 +9,14 @@
 // Zero keeps the original limit. Exact-count effects always use their own requirement.
 #define AI_FLEXIBLE_TARGET_CAP 0
 
+// Skip further copies of a selected card only for Dreadmaster's optional picks.
+#define AI_DREADMASTER_DISTINCT_TARGETS 0
+
 #if AI_FLEXIBLE_TARGET_CAP < 0 || AI_FLEXIBLE_TARGET_CAP > 128
 #error AI_FLEXIBLE_TARGET_CAP must be between 0 and 128
 #endif
 
-enum { INFERNAL_FLAME_EMPEROR = 6368 };
+enum { INFERNAL_FLAME_EMPEROR = 6368, DREADMASTER = 6661 };
 
 enum {
     TARGET_PENDING = -2,
@@ -24,8 +27,6 @@ extern s32 func_ov003_021ae4ac(s32 side);
 extern void func_ov005_0235b43c(DuelAITargetWork *work, s32 side, s32 cid, s32 argument);
 extern BOOL func_ov005_02368b40(s32 side, s32 cid, s32 index, s32 flags, s32 argument,
                                 DuelAITargetWork *work, EffectRequest *request);
-extern void func_ov003_0219c628(s32 index, BOOL blocked);
-extern s32 func_ov003_0219c8b8(s32 index);
 extern s32 func_ov005_02363aac(s32 side, s32 cid, s32 argument, s32 flags, DuelAITargetSearch *search);
 
 s32 DuelAI_ChooseTarget(s32 side, s32 cid, s32 argument, s32 flags, DuelAITargetSearch *search)
@@ -114,12 +115,23 @@ s32 DuelAI_SelectMultipleTargets(s32 side, s32 cid, s32 argument, s32 limit, s32
                         BOOL blocked = func_ov005_02368b40(side, cid, i, 0, argument, &work,
                                                           data_ov003_022c432c.current);
 
-                        func_ov003_0219c628(i, blocked);
+                        Duel_SetTargetBlocked(i, blocked);
                     }
                 }
                 for (i = 0; i < count; i++) {
-                    if (func_ov003_0219c8b8(i)) {
-                        func_ov003_0219c628(i, TRUE);
+                    if (Duel_GetTargetRank(i)) {
+                        Duel_SetTargetBlocked(i, TRUE);
+                        if (AI_DREADMASTER_DISTINCT_TARGETS && flexible && cid == DREADMASTER) {
+                            s32 picked = DuelAI_GetTargetCid(i);
+                            s32 j;
+
+                            // The refresh can clear exclusions from an earlier pick.
+                            for (j = 0; j < count; j++) {
+                                if (DuelAI_GetTargetCid(j) == picked) {
+                                    Duel_SetTargetBlocked(j, TRUE);
+                                }
+                            }
+                        }
                     }
                 }
                 return TARGET_PENDING;

@@ -890,11 +890,11 @@ func_ov003_0219c5b0 kind:function(thumb,size=0x20) addr:0x0219c5b0
 func_ov003_0219c5d0 kind:function(thumb,size=0x28) addr:0x0219c5d0
 Duel_GetTargetZone kind:function(thumb,size=0x10) addr:0x0219c5f8
 Duel_GetTargetSide kind:function(thumb,size=0x10) addr:0x0219c608
-func_ov003_0219c618 kind:function(thumb,size=0x10) addr:0x0219c618
-func_ov003_0219c628 kind:function(thumb,size=0x24) addr:0x0219c628
+Duel_IsTargetBlocked kind:function(thumb,size=0x10) addr:0x0219c618
+Duel_SetTargetBlocked kind:function(thumb,size=0x24) addr:0x0219c628
 func_ov003_0219c64c kind:function(thumb,size=0x240) addr:0x0219c64c
 Duel_SetTargetRank kind:function(thumb,size=0x2c) addr:0x0219c88c
-func_ov003_0219c8b8 kind:function(thumb,size=0x10) addr:0x0219c8b8
+Duel_GetTargetRank kind:function(thumb,size=0x10) addr:0x0219c8b8
 func_ov003_0219c8c8 kind:function(thumb,size=0x40) addr:0x0219c8c8
 func_ov003_0219c908 kind:function(thumb,size=0x34) addr:0x0219c908
 func_ov003_0219c93c kind:function(thumb,size=0x10) addr:0x0219c93c
@@ -6797,7 +6797,7 @@ data_ov003_02299200 kind:bss addr:0x02299200
 data_ov003_02299414 kind:bss addr:0x02299414
 gDuelTargetList kind:bss addr:0x0229944c
 data_ov003_02299458 kind:bss addr:0x02299458
-data_ov003_02299908 kind:bss addr:0x02299908
+gDuelTargetMarks kind:bss addr:0x02299908
 data_ov003_02299b60 kind:bss addr:0x02299b60
 data_ov003_02299b68 kind:bss addr:0x02299b68
 data_ov003_02299b6a kind:bss addr:0x02299b6a

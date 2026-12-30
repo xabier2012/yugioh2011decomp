@@ -42,7 +42,9 @@ leaves the main rules intact. The linked multi-target loop can
 [cap optional selections](shift.md#cap-optional-ai-selections).
 [Dreadmaster's graveyard filter](shift.md#change-dreadmasters-graveyard-targets)
 and [summon limit](shift.md#set-dreadmasters-summon-limit) now link
-from C and can change independently of the AI cap. The ARM check
+from C and can change independently of the AI cap. The AI can also
+[skip a second copy](shift.md#skip-duplicate-picks-for-dreadmaster)
+without changing the list of legal targets. The ARM check
 follows each chosen instance onto the field with a
 [fixed or automatic position](shift.md#fix-dreadmasters-summon-position).
 Reproduce the Clock Tower Prison trigger in a duel and recover group

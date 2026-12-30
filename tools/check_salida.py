@@ -6,6 +6,7 @@ The test fixes the seed and first side and supplies no hand choice.
 """
 
 import argparse
+import re
 import struct
 from pathlib import Path
 
@@ -289,7 +290,7 @@ def check_modes(duel, wait_for_fusion, require_materials, avoid_field):
         duel.cpu.hook_del(hook)
 
 
-def check_target_calls(root, rom, addr, moved, cap):
+def check_target_calls(root, rom, addr, moved, cap, distinct):
     """Cover both effect passes and the separate caller immediately before the step."""
     image = (root / "build/arm9_ov005.bin").read_bytes()
     start = overlays(rom)["ov005"][1]
@@ -297,12 +298,19 @@ def check_target_calls(root, rom, addr, moved, cap):
     target = addr["DuelAI_SearchEffectTargets"]
     tail = 0x023914B8 + delta
     search_start = tail + (0x200 if cap else 0)
+    if distinct:
+        # The selector grows by a different amount from the optional count cap.
+        symbols = (root / "arm9.o.xMAP").read_text()
+        match = re.search(r"^\s*([0-9A-F]{8}) ([0-9A-F]{8}) \.text\s+DuelAI_SelectMultipleTargets\s", symbols, re.MULTILINE)
+        if not match:
+            raise SystemExit("missing multi-target selector")
+        search_start = sum(int(value, 16) for value in match.groups())
     expect("search entry point", target, search_start if moved else 0x023681DC + delta)
     for site in (0x023683D8, 0x023684F4, 0x02368522):
         pair = word(image, site + delta - start)
         expect(f"search call at {site:#x}", pair & 0xF800F800, 0xF800F000)
         expect(f"search destination at {site:#x}", destination("thumb_call", site + delta, pair), target)
-    first = tail if cap else 0x02367A0C + delta
+    first = tail if cap or distinct else 0x02367A0C + delta
     one = addr["DuelAI_SelectOneTarget"]
     many = addr["DuelAI_SelectMultipleTargets"]
     expect("selector entries", (addr["DuelAI_ChooseTarget"], one, many), (first, first + 0x64, first + 0xCC))
@@ -318,7 +326,30 @@ def check_target_calls(root, rom, addr, moved, cap):
     expect("single, exact, flexible and zero-allowed calls", calls, [one, many, many, many])
 
 
-def check_target_counts(duel, minimum, strict, cap):
+def check_target_marks(duel):
+    """Exercise all fields of the last row and the rank setter's upper bound."""
+    cpu = duel.cpu
+    last = duel.addr["gDuelTargetMarks"] + 2 * 299
+    saved = bytes(cpu.mem_read(last, 4))
+    try:
+        duel.store(last, 0xABCD001D)
+        duel.call("Duel_SetTargetRank", 299, 511)
+        duel.call("Duel_SetTargetBlocked", 299, 1)
+        expect("packed mark", duel.word(last), 0xABCDFFDD)
+        expect("mark side", duel.call("Duel_GetTargetSide", 299), 1)
+        expect("mark zone", duel.call("Duel_GetTargetZone", 299), 14)
+        expect("mark rank", duel.call("Duel_GetTargetRank", 299), 511)
+        expect("mark blocked", duel.call("Duel_IsTargetBlocked", 299), 1)
+        duel.call("Duel_SetTargetBlocked", 299, 0)
+        expect("rank preserved", duel.word(last), 0xABCD7FDD)
+        duel.call("Duel_SetTargetRank", 299, 512)
+        duel.call("Duel_SetTargetRank", 300, 0)
+        expect("rank truncated and next word intact", duel.word(last), 0xABCD001D)
+    finally:
+        cpu.mem_write(last, saved)
+
+
+def check_target_counts(duel, minimum, strict, cap, distinct):
     """Supply candidate counts and chooser replies. Keep the selection loops and rank writes."""
     cpu = duel.cpu
     header = duel.addr["gDuelTargetList"]
@@ -337,6 +368,8 @@ def check_target_counts(duel, minimum, strict, cap):
         if name == "func_ov005_0235b374":
             expect("list request", tuple(uc.reg_read(r) for r in ARGS), (1, cid, 17, mode))
             uc.mem_write(header, struct.pack("<Hhhh", 1, mode, 0, rows))
+            if retry and mode == 41:
+                uc.mem_write(header + 12, struct.pack("<II", 6660, 6660 | 1 << 23))
         elif name == "DuelAI_ChooseTarget":
             value = replies.pop(0)
         uc.reg_write(ARGS[0], value & 0xFFFFFFFF)
@@ -370,6 +403,10 @@ def check_target_counts(duel, minimum, strict, cap):
             cases.append((6661, mode, 2, 0, [-2, 0], [-2, 1], 1))
         else:
             cases.append((6661, mode, 2, 0, [-2, 0, -1], [-2, -2, 1], 1))
+    if cap != 1:
+        for source in (6661, 5328):
+            skip = distinct and source == 6661
+            cases.append((source, 41, 2, 1, [0, -1 if skip else 1], [-2, 1], 1 if skip else 2))
     take = min(cap or 3, 3)
     cases.append((6661, 72, 3, 1, list(range(take)), [-2] * (take - 1) + [1], take))
     for count in (1, 2, 12, 13):
@@ -382,11 +419,13 @@ def check_target_counts(duel, minimum, strict, cap):
         for status in statuses:
             value = duel.call("DuelAI_SearchEffectTargets", 1, mode, cid, 17, retry, state)
             expect(f"mode {mode}, rows {rows}, retry {retry}", value, status & 0xFFFFFFFF)
+        if retry and mode == 41:
+            expect("retry duplicate exclusion", duel.call("Duel_IsTargetBlocked", 1), int(distinct and cid == 6661))
         expect("chooser replies consumed", replies, [])
         expect("selected count", duel.word(answer), selected)
         expect("completed search", cpu.mem_read(state + 2, 2), bytes(2))
         for index in range(selected):
-            expect("target rank", duel.call("func_ov003_0219c8b8", index), index + 1)
+            expect("target rank", duel.call("Duel_GetTargetRank", index), index + 1)
     for hook in hooks:
         cpu.hook_del(hook)
 
@@ -513,7 +552,7 @@ def check_fusion(duel):
 
 
 def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, mode=0, minimum=0, strict=False,
-                     cap=0, elemental=False, maximum=2, position=2, fusion_first=False,
+                     cap=0, elemental=False, maximum=2, position=2, copies=None, fusion_first=False,
                      wait_for_fusion=False, require_materials=False, avoid_field=False, field_queen=False,
                      first_material=5503, mixed=False, prefer_dragon=False, missing=False, summon_turn=None,
                      cancel=False, reply=None, ai_placement=False):
@@ -607,14 +646,15 @@ def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, m
                 if summon_turn:
                     check_summon(duel, prefer_dragon and not missing, 5 if missing else summon_turn, cancel=cancel)
         if cid == 5328 and not (mode or wait_for_fusion or minimum):
-            check_dreadmaster(duel, cap, elemental, maximum, position)
+            check_dreadmaster(duel, cap, elemental, maximum, position, copies)
         check_turtle(duel)
         check_materials(duel, first_material)
         check_deck_counts(duel)
         check_modes(duel, wait_for_fusion, require_materials, avoid_field)
         check_fusion(duel)
-        check_target_calls(root, rom, duel.addr, minimum or strict, cap)
-        check_target_counts(duel, minimum, strict, cap)
+        check_target_calls(root, rom, duel.addr, minimum or strict, cap, copies == "distinct")
+        check_target_marks(duel)
+        check_target_counts(duel, minimum, strict, cap, copies == "distinct")
         check_effect_steps(duel)
 
 
@@ -626,6 +666,7 @@ def main():
     parser.add_argument("--summon-position", type=int, choices=(0, 1, 2), help="0 or 1 for fixed, 2 for controller")
     parser.add_argument("--max-summons", type=int, choices=range(1, 6), help="expected Dreadmaster summon limit")
     parser.add_argument("--elemental-heroes", action="store_true", help="expect Dreadmaster to target Elemental Heroes")
+    edit.add_argument("--copies", choices=("stock", "distinct"), help="supply two copies of Diamond Dude")
     edit.add_argument("--flexible-cap", type=int, choices=(0, 1, 2), default=0,
                       help="expected cap on the number of optional targets, zero for stock")
     edit.add_argument("--minimum-rows", type=int, choices=(0, 13, 14), default=0,
@@ -668,7 +709,9 @@ def main():
         parser.error("--avoid-field-materials needs the original Queen's Knight recipe")
     require_materials = args.require_materials or args.avoid_field_materials
     wait_for_fusion = args.wait_for_fusion or require_materials
-    if (args.elemental_heroes or args.max_summons or args.summon_position is not None) and (
+    if args.copies and (args.elemental_heroes or args.max_summons or args.summon_position is not None):
+        parser.error("--copies uses the original Dreadmaster rule, limit and position")
+    if (args.copies or args.elemental_heroes or args.max_summons or args.summon_position is not None) and (
             args.mode or args.fusion_first or args.minimum_rows or wait_for_fusion):
         parser.error("Dreadmaster checks require the original Reinforcement opening")
     if args.strict_retry and wait_for_fusion:
@@ -724,7 +767,7 @@ def main():
                          elemental=args.elemental_heroes, maximum=args.max_summons or 2,
                          position=2 if args.summon_position is None else args.summon_position,
                          fusion_first=args.fusion_first, wait_for_fusion=wait_for_fusion,
-                         minimum=args.minimum_rows, strict=args.strict_retry, cap=args.flexible_cap,
+                         minimum=args.minimum_rows, strict=args.strict_retry, cap=args.flexible_cap, copies=args.copies,
                          require_materials=require_materials, avoid_field=args.avoid_field_materials,
                          first_material=5582 if args.missing_material else 5581 if args.dark_blade else 5503)
         if args.avoid_field_materials:
@@ -746,6 +789,8 @@ def main():
         print(f"Dreadmaster OK: maximum {args.max_summons}, full field, lost zone, cancellation and AI requests")
     if args.elemental_heroes:
         print("Dreadmaster OK: Elemental Heroes, Fear Monger still selects Destiny Heroes")
+    if args.copies:
+        print(f"Dreadmaster copies OK: {args.copies}, both legal, exact count preserved")
     if args.flexible_cap:
         print(f"Dreadmaster probe OK: {args.flexible_cap} of two optional targets, both mandatory targets")
     spell = "Future Fusion" if slot == 0 else "Reinforcement of the Army"

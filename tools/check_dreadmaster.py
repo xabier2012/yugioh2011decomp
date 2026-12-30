@@ -45,12 +45,12 @@ def place_target(duel, summon, card, graveyard, field, position):
     return slot, position
 
 
-def check_dreadmaster(duel, cap, elemental, maximum, position):
+def check_dreadmaster(duel, cap, elemental, maximum, position, copies):
     """Supply graveyard cards after the deal. Run the linked filter, chooser and effect loop."""
     cpu = duel.cpu
     player = duel.players + 0xB3C
     header = duel.addr["gDuelTargetList"]
-    marks = duel.addr["data_ov003_02299908"]
+    marks = duel.addr["gDuelTargetMarks"]
     answer = duel.addr["gDuelState"] + 0x3134
     saved = bytes(cpu.mem_read(player, 0xB3C))
     expect("before target probe", struct.unpack_from("<2I", saved, 16), (34, 0))
@@ -78,14 +78,46 @@ def check_dreadmaster(duel, cap, elemental, maximum, position):
                (1, mode, max(0, selected - 1), len(rows)))
         expect("eligible instances", tuple(duel.word(header + 12 + 4 * i) for i in range(len(rows))), rows)
         expect("number chosen", duel.word(answer), selected)
-        ranks = tuple(duel.call("func_ov003_0219c8b8", i) for i in range(2))
+        ranks = tuple(duel.call("Duel_GetTargetRank", i) for i in range(2))
         expect("selection order", ranks, (int(selected > 0), 2 if selected == 2 else 0))
         expect("exclude first row before second", duel.word(marks) & 0x80008000, 0x8000 if selected == 2 else 0)
     cpu.mem_write(player, saved)
-    check_graveyard_rules(duel, elemental, cap, maximum, position)
+    if copies:
+        check_copies(duel, player, saved, header, answer, copies == "distinct")
+    check_graveyard_rules(duel, elemental, cap, maximum, position, copies)
 
 
-def check_graveyard_rules(duel, elemental, cap, maximum, position):
+def check_copies(duel, player, saved, header, answer, distinct):
+    """Keep both instances legal and test the optional, mandatory and alternate choices."""
+    cpu = duel.cpu
+    for mode, cids in ((41, (6660, 6660)), (72, (6660, 6660)), (8, (6660, 6660)), (41, (6660, 6660, 6658))):
+        cpu.mem_write(player, saved)
+        count = len(cids)
+        tail = 0x304 + (34 - count) * 4
+        cards = tuple((duel.word(player + tail + 4 * i) & ~0x3FFF) | cid for i, cid in enumerate(cids))
+        expect("distinct instances", len({instance(card) for card in cards}), count)
+        duel.store(player + 16, 34 - count)
+        duel.store(player + 20, count)
+        cpu.mem_write(player + tail, bytes(count * 4))
+        cpu.mem_write(player + 0x55C, struct.pack(f"<{count}I", *cards))
+        result = duel.call("DuelAI_RunEffectCheck", 1, mode, 6661, 0, 0, 0, 0, limit=8000000)
+        expect("accepted duplicate list", result, 1)
+        expect("all copies legal", struct.unpack("<h", cpu.mem_read(header + 6, 2))[0], count)
+        expect("ordered instances", tuple(duel.word(header + 12 + i * 4) for i in range(count)), cards)
+        ranks = [duel.call("Duel_GetTargetRank", i) for i in range(count)]
+        blocked = [duel.call("Duel_IsTargetBlocked", i) for i in range(count)]
+        print(f"Mode {mode} {cids}: {ranks}, blocked {blocked}, count {duel.word(answer)}")
+        filtered = distinct and mode != 8
+        expected = [1, 0] if filtered else [1, 2]
+        if count == 3:
+            expected.append(2 if filtered else 0)
+        expect("ranked copies", ranks, expected)
+        expect("blocked copies", blocked, [1, int(filtered)] + [0] * (count - 2))
+        expect("chosen copies", duel.word(answer), 1 if filtered and count == 2 else 2)
+    cpu.mem_write(player, saved)
+
+
+def check_graveyard_rules(duel, elemental, cap, maximum, position, copies):
     """Use two mixed graveyards and follow ranked instances onto the field."""
     cpu = duel.cpu
     header = duel.addr["gDuelTargetList"]
@@ -122,7 +154,7 @@ def check_graveyard_rules(duel, elemental, cap, maximum, position):
 
     # Both sides have Burstinatrix, with a different owner and serial.
     other = supply(0, (6659, 6311))
-    own = supply(1, (6660, 5503, 6658, 6310, 6311))
+    own = supply(1, (6660, 5503, 6660 if copies else 6658, 6310, 6311))
     for side, cards, destiny, heroes in (
         (0, other, other[:1], other[1:]),
         (1, own, [own[0], own[2]], own[3:]),
@@ -227,9 +259,9 @@ def check_graveyard_rules(duel, elemental, cap, maximum, position):
     expect("AI completed", result, 1)
     expect("request consumed", duel.word(work), 0)
     rows("AI list", eligible)
-    count = min(maximum, cap or maximum)
+    count = 1 if copies == "distinct" else min(maximum, cap or maximum)
     expect("AI count", duel.word(answer), count)
-    ranks = [duel.call("func_ov003_0219c8b8", i) for i in range(len(eligible))]
+    ranks = [duel.call("Duel_GetTargetRank", i) for i in range(len(eligible))]
     expect("distinct ranks", sorted(rank for rank in ranks if rank), list(range(1, count + 1)))
     chosen = [eligible[ranks.index(rank)] for rank in range(1, count + 1)]
     if maximum <= 2:
@@ -247,7 +279,7 @@ def check_graveyard_rules(duel, elemental, cap, maximum, position):
         expect("opposing graveyard size", duel.word(players[0] + 20), len(other))
         expect("opposing graveyard", [duel.word(players[0] + 0x55C + j * 4) for j in range(len(other))], other)
     advance(0x7C, 0)
-    if maximum <= 2 and not elemental:
+    if maximum <= 2 and not elemental and not copies:
         expected = [(2, 0), (3, 1)] if position == 2 else [(2, position), (3, position)]
         expect("Salida's zones and positions", choices, expected[:count])
     for addr, value in originals.items():

@@ -2936,6 +2936,26 @@ python tools/dsd_fix.py fold-symbol ov031 data_ov031_021c9a46 data_ov031_021c9a4
 The unit owns 0x021C9A40–0x021C9A68. Three references retain their
 addends. Check the next symbol at 0x021C9A68 and run `ninja sha1`.
 
+### Duel target marks and card ID selection
+
+The 300 [target marks](../include/ov003/duel_target_list.h) occupy
+0x02299908–0x02299B60 in overlay 3. Keep the four accessors together
+at 0x0219C5F8 and the two rank functions at 0x0219C88C. Use these
+symbol names without changing either boundary.
+
+| Original | Current |
+| --- | --- |
+| `data_ov003_02299908` | `gDuelTargetMarks` |
+| `func_ov003_0219c618` | `Duel_IsTargetBlocked` |
+| `func_ov003_0219c628` | `Duel_SetTargetBlocked` |
+| `func_ov003_0219c8b8` | `Duel_GetTargetRank` |
+| `func_ov005_02367c00` | `DuelAI_ChooseEffectCid` |
+
+The last function stays in the original object. For modes 76 and
+above, the [search](../src/ov005/duel_ai_effect_targets.c) tests
+its return value for a positive card ID. The write at 0x02368194
+sets the query answer directly, bypassing the ranked selection loop.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

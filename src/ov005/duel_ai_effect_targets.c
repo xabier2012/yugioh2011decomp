@@ -20,13 +20,12 @@
 enum { REINFORCEMENT_OF_THE_ARMY = 5328 };
 
 extern u8 data_ov003_02299458[0x4B0];
-extern u8 data_ov003_02299908[0x258];
 
 extern void Duel_ClearMemory(void *dest, u32 size);
 extern s32 func_ov005_022dc070(s32 slot);
 extern void func_ov005_022dc134(s32 slot);
 extern void func_ov005_0235b374(s32 side, s32 cid, s32 argument, s32 mode);
-extern s32 func_ov005_02367c00(s32 side, s32 mode, s32 cid, s32 retry);
+extern s32 DuelAI_ChooseEffectCid(s32 side, s32 mode, s32 cid, s32 retry);
 
 s32 DuelAI_SearchEffectTargets(s32 side, s32 mode, s32 cid, s32 argument, s32 retry, DuelAIEffectState *state)
 {
@@ -34,7 +33,7 @@ s32 DuelAI_SearchEffectTargets(s32 side, s32 mode, s32 cid, s32 argument, s32 re
 
     if (state->subphase == 0) {
         Duel_ClearMemory(data_ov003_02299458, sizeof(data_ov003_02299458));
-        Duel_ClearMemory(data_ov003_02299908, sizeof(data_ov003_02299908));
+        Duel_ClearMemory(gDuelTargetMarks, sizeof(gDuelTargetMarks));
         if (mode == 6 || mode == 74 || (mode > 6 && mode <= 38) || (mode > 39 && mode <= 71) || mode == 72) {
             gDuelState.queryAnswer = 0;
         }
@@ -89,7 +88,7 @@ s32 DuelAI_SearchEffectTargets(s32 side, s32 mode, s32 cid, s32 argument, s32 re
                 status = status >= 0;
             }
         } else if (mode >= 76) {
-            status = func_ov005_02367c00(side, mode, cid, retry) > 0;
+            status = DuelAI_ChooseEffectCid(side, mode, cid, retry) > 0;
         }
     }
     func_ov005_022dc070(state->targetSlot);

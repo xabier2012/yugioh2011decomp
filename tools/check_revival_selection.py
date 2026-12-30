@@ -97,7 +97,7 @@ def check_request(m, entry, response, job, source, cards, scores, bonus):
     expect(f"{source:#x} scores for {cards}", scores, expected)
     winner = expected.index(max(expected))
     expect("answer count", m.word(m.players + 0x3134), 1)
-    ranks = [m.call("func_ov003_0219c8b8", i) for i in range(len(cards))]
+    ranks = [m.call("Duel_GetTargetRank", i) for i in range(len(cards))]
     expect("ranks", ranks, [int(i == winner) for i in range(len(cards))])
     return winner
 

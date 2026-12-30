@@ -74,8 +74,15 @@ def check_profiles(cpu, addr, files, events, expected_deck, languages):
             cpu.mem_write(profile + 0x2438, struct.pack("<I", language << 8))
             cpu.reg_write(UC_ARM_REG_SP, 0x023F0000)
             start = addr["Save_InitProfile"]
-            cpu.emu_start(start | 1, start + 0xBA, count=200000)
-            check("starter return", cpu.reg_read(UC_ARM_REG_PC), start + 0xBA)
+            # The initial DP constant can change the length of the caller.
+            entry = addr["Save_InitStarterDecks"]
+            # Drop the previous translation so Unicorn stops at the entry again.
+            cpu.ctl_remove_cache(entry, entry + 2)
+            cpu.emu_start(start | 1, entry, count=200000)
+            check("starter entry", cpu.reg_read(UC_ARM_REG_PC), entry)
+            resume = cpu.reg_read(UC_ARM_REG_LR) & ~1
+            cpu.emu_start(entry | 1, resume, count=200000)
+            check("starter return", cpu.reg_read(UC_ARM_REG_PC), resume)
             selected = 1 if language == 6 else language
             trace = [("Card_LoadAll", selected)]
             for index, (path, deck) in enumerate(zip(STARTERS, decks, strict=True)):

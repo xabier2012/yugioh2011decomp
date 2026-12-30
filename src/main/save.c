@@ -74,6 +74,12 @@ void MATH_InitCRC32TableRev(u32 *table, u32 polynomial);
 u32 MATH_CalcCRC32(u32 *table, const void *buf, u32 size);
 u16 GetCRC16(u32 seed, const void *buf, u32 size);
 
+// Initial balance on profile creation or reset. Valid saves supply their own DP.
+#define SAVE_INITIAL_DP 1500
+#if SAVE_INITIAL_DP < 0 || SAVE_INITIAL_DP > 9999999
+#error SAVE_INITIAL_DP must be between 0 and 9999999
+#endif
+
 #define EVENT_UNSET 0x3FF
 #define SAVE_TRANSFER_READ 6
 #define SAVE_TRANSFER_WRITE 8
@@ -1890,7 +1896,7 @@ void Save_InitProfile(void) {
     for (i = 0; i < 8; i++) {
         SAVE_PROFILE->unk_3327[i] = 0;
     }
-    SAVE_PROFILE->duelPoints = 1500;
+    SAVE_PROFILE->duelPoints = SAVE_INITIAL_DP;
     SAVE_PROFILE->language = language;
     SAVE_PROFILE->playerName[0] = 0;
     SaveProfile *profile = SAVE_PROFILE;

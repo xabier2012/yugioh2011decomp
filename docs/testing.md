@@ -39,6 +39,10 @@ listed script directly, for example
 [edit-specific flags](shift.md#change-the-fossil-dig-level-limit) when
 testing a modified build. The ordinary shop job uses the original turn
 selection. Use the fixed-deal shop test to compare the first spell.
+For [starting DP](formats/save.md#change-starting-duel-points), pass
+`--initial-dp` to `check_story_save.py` on the edited link, then check
+the starter decks and the New Game and Continue paths. The boot test
+alone stops before the profile is saved.
 For a [story price edit](formats/rpg_ws.md#change-a-price-in-one-place),
 use `--script bik01` or the affected script in `check_story_prices.py`
 and `check_story_save_menu.py` with `--rom` pointing to the rebuilt PAC ROM.

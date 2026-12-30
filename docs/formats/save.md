@@ -376,6 +376,46 @@ from 2000 and a 10-bit order in bits 14-23. `Save_InitProfile` sets the order
 to 0x3FF for unused entries. These short histories are separate from the two
 `HIST` sections on the cartridge.
 
+### Change starting Duel Points
+
+Set `SAVE_INITIAL_DP` in [save.c](../../src/main/save.c) to an integer
+from 0 to 9,999,999. The original amount is 1,500. This sets the balance
+at profile initialization, including a reset or recovery when neither
+profile can be loaded. A valid profile supplies its own balance. A
+[retry](#duel-points-across-saves-and-retries) keeps the live balance.
+The edit leaves transaction limits, prices and rewards alone.
+
+Build the original first. Keep that ROM for the comparison.
+
+```sh
+ninja sha1
+python tools/check_story_save.py build/eur
+# Change SAVE_INITIAL_DP to 5000.
+ninja mod
+python tools/check_story_save.py build/eur/mod --initial-dp 5000
+python tools/check_deck_index.py build/eur/mod
+python tools/check_melonds_new_game.py C:/tools/melonDS.exe build/eur build/eur/mod
+# Restore SAVE_INITIAL_DP to 1500.
+ninja sha1 mod
+```
+
+The ARM test starts with both directories erased and a sentinel in the
+balance field. It runs `Save_Load`, `Save_Reset` and `Save_InitProfile`,
+commits the story and reloads it. It skips starter deck setup, limit
+selection and the call at 0x02010134 during reset. The separate deck
+check follows the actual return address from `Save_InitStarterDecks`.
+With zero DP the return moves two bytes earlier.
+
+The [Windows melonDS 1.1 test](../../tools/check_melonds_new_game.py)
+uses three temporary directories. New Game creates English profiles
+with GBR, no region, the first avatar and the name `a`. The test reads
+the four digits on the main menu and checks the first directory,
+profile copy, name, CRC and saved DP. The original shows 1,500 and the
+edit shows 5,000. Continue in the edited ROM with the original profile
+still shows 1,500 and leaves the entire 64 KiB save unchanged. The
+screen check covers this pair of amounts. Use `--initial-dp` in the
+ARM test for other amounts.
+
 ### Duel Points across saves and retries
 
 Run the [save check](../../tools/check_story_save.py) with Unicorn.
@@ -384,8 +424,9 @@ Run the [save check](../../tools/check_story_save.py) with Unicorn.
 python tools/check_story_save.py build/eur build/eur/shift-ov031 build/eur/shift-handoff
 ```
 
-[Save_InitProfile](../../src/main/save.c) initializes `duelPoints` to
-1,500. Starting with that balance and an empty directory, the test
+After checking the [initial balance](#change-starting-duel-points),
+the test starts a separate cartridge with a fixed 1,500 DP, independent
+of the edited default. Starting with an empty directory, it
 dispatches [0x601](rpg_ws.md#card-and-dp-rewards) in overlay 31, calls
 `Save_CommitStory`, then loads the result twice. Each normal load supplies
 the starting balance for the next operation.

@@ -59,7 +59,8 @@ particular, objdiff infers sizes for newly identified Thumb entry points in over
 
 The [ARM9 code map](docs/arm9_main.md) covers cartridge and archive reads, decks, the
 script interpreter, [card data and archetypes](docs/formats/cards.md) and
-[cartridge saves](docs/formats/save.md). The long-term goal is a fully editable project in
+[cartridge saves](docs/formats/save.md). For example, [change the starting Duel Points](docs/formats/save.md#change-starting-duel-points)
+and verify that Continue preserves an existing balance. The long-term goal is a fully editable project in
 the style of pokeemerald: all game code in readable C, a *shiftable* build, and the game data
 as editable files that the build packs back into the ROM. The phases are in
 [docs/roadmap.md](docs/roadmap.md).

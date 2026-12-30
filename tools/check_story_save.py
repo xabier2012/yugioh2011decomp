@@ -187,9 +187,41 @@ class StorySave:
         check("preserved halfword", self.word(self.profile + 0xD6) & 0xFFFF, 3333 if retry else 800 + step)
         check("story marker", self.word(self.story + 0x24), 456 if retry else (100 + step) | (variable1 << 16))
 
+    def verify_initial(self, amount):
+        """Load a blank cartridge, then publish the reset profile without awarding DP."""
+        calls = []
+
+        def skip(cpu, pc, size, name):
+            calls.append(name)
+            cpu.reg_write(UC_ARM_REG_R0, 0)
+            cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+        self.store(self.addr["gSaveLockId"], LOCK)
+        self.call("Save_ResetDirectory")
+        self.store(self.profile + DUEL_POINTS, 0xDEADBEEF)
+        self.store(self.profile + 0x2438, 1 << 8)
+        # Keep Save_Load, Save_Reset and Save_InitProfile. Skip external card
+        # and list setup and the extra call between profile and list resets.
+        skipped = ("Save_InitStarterDecks", "LimitList_Select", "func_02010134")
+        with ExitStack() as hooks:
+            for name in skipped:
+                pc = self.addr[name]
+                hooks.callback(self.cpu.hook_del, self.cpu.hook_add(UC_HOOK_CODE, skip, name, begin=pc, end=pc))
+            check("blank load", self.call("Save_Load"), 1)
+        expect("reset calls", calls, list(skipped))
+        expect("blank reads", self.transfers, [("read", offset, DIR_SIZE) for offset in DIRECTORIES])
+        check("no saved profile", self.word(self.addr["gSaveLoadState"]), 0xFFFFFFFF)
+        check("initial DP", self.word(self.profile + DUEL_POINTS), amount)
+        self.mark(0)
+        before = self.backup.copy()
+        check("first story commit", self.call("Save_CommitStory"), 0)
+        self.check_commit(0, amount, before)
+        self.load(0, amount, False)
+
     def verify(self):
         self.store(self.addr["gSaveLockId"], LOCK)
         self.call("Save_ResetDirectory")
+        # An existing balance independent of the profile default.
         self.store(self.profile + DUEL_POINTS, 1500)
         cases = ((10, 1510), (-100, 1410), (MAX_DP, MAX_DP), (-MAX_DP, 0))
         for step, (delta, amount) in enumerate(cases):
@@ -210,7 +242,14 @@ class StorySave:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
-    for link in parser.parse_args().links:
+    parser.add_argument("--initial-dp", type=int, default=1500, help="expected DP after a blank cartridge reset")
+    args = parser.parse_args()
+    if not 0 <= args.initial_dp <= MAX_DP:
+        parser.error(f"--initial-dp must be between 0 and {MAX_DP}")
+    for link in args.links:
+        with ExitStack() as hooks:
+            StorySave(Replay(link), hooks).verify_initial(args.initial_dp)
+        print(f"{link} blank cartridge OK: {args.initial_dp} DP after reset, commit and reload")
         with ExitStack() as hooks:
             StorySave(Replay(link), hooks).verify()
         print(f"{link} DP saves OK: 4 story commits, 4 retries, 4 normal loads and 3 interrupted commits")

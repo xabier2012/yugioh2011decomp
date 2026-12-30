@@ -349,6 +349,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    from 600 updates to 300 and check simultaneous replies.
    [Shorten confirmation](arm9_main.md#shorten-the-choice-confirmation)
    from 40 updates to 24 while preserving B and single-button notices.
+   [Set starting DP](formats/save.md#change-starting-duel-points) and
+   compare New Game with Continue from an earlier save in melonDS.
    [Cap download counters](formats/save.md#limit-downloaded-duel-results)
    in overlay 7 and reload two records from a simulated cartridge.
    [Change the main menu limit](formats/save.md#change-only-the-main-menu-limit)

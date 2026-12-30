@@ -68,8 +68,8 @@ TRADE_STEPS = (
 KEYS = {"A": (88, 0x2D), "B": (90, 0x2C), "Down": (83, 0x1F), "Right": (68, 0x20), "Left": (74, 0x24), "Up": (87, 0x11)}
 
 
-def press(user, hwnd, button, duration):
-    key, scan = KEYS[button]
+def press(user, hwnd, button, duration, *, keys=KEYS):
+    key, scan = keys[button]
     if not user.PostMessageW(hwnd, 0x100, key, (scan << 16) | 1):
         raise ct.WinError(ct.get_last_error())
     time.sleep(duration)

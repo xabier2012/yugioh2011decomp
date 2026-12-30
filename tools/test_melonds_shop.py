@@ -85,6 +85,38 @@ def test_charity_menu(minimum, label, icons):
             shop.check_charity_menu((fields | {rect: 0}).get, minimum)
 
 
+@pytest.mark.parametrize("target", [1, 2])
+def test_sanctity(tmp_path, monkeypatch, target):
+    start, check = Mock(return_value=b"save"), Mock()
+    monkeypatch.setattr(shop, "start", start)
+    monkeypatch.setattr(shop, "check", check)
+    args = ["check", "emu", str(tmp_path), "--sanctity-hand", str(target)]
+    monkeypatch.setattr("sys.argv", args)
+    shop.main()
+    start.assert_called_once_with(tmp_path, struct.pack("<3I40H100x", 40, 0, 0, *([0x1567] * 40)))
+    check.assert_called_once()
+    assert check.call_args.kwargs == {"sanctity_hand": target}
+    for extra in (["--charity-min", "34"], ["--charity-draw", "3"], ["--salida"]):
+        monkeypatch.setattr("sys.argv", args + extra)
+        with pytest.raises(SystemExit):
+            shop.main()
+    start.assert_called_once()
+
+    fields = {
+        (244, 314, 254, 323): 0x816BDA5A,
+        (224, 313, 235, 323): 0xC0E2E432,
+        (225, 348, 234, 355): 0xF67F2D6E if target == 1 else 0xA623A048,
+    }
+    for x in ((122,) if target == 1 else (110, 134)):
+        fields[x, 363, x + 12, 379] = 0xBB4FFE53
+    shop.check_sanctity_result(fields.get, target)
+    with pytest.raises(SystemExit, match="cards left in Deck"):
+        shop.check_sanctity_result(fields.get, 3 - target)
+    for rect in fields:
+        with pytest.raises(SystemExit):
+            shop.check_sanctity_result((fields | {rect: 0}).get, target)
+
+
 def test_charity_packed_rom(tmp_path, monkeypatch):
     (tmp_path / "yugioh2011_eur.nds").write_bytes(b"mod")
     packed = tmp_path / "packed.nds"

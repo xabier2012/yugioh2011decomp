@@ -17,12 +17,17 @@ typedef struct {
     /* 0x11 */ u8 hasFieldChoice;
     /* 0x12 */ u16 choiceCount;
     /* 0x14 */ u16 choices[6];
-    /* 0x20 */ struct {
-        u32 instance : 9;
-        u32 side : 1;
-        u32 unk_10 : 1;
-        u32 unk_11 : 21;
-    } eventData;
+    /* 0x20 */ union {
+        u32 eventWord;
+        struct {
+            u32 instance : 9;
+            u32 side : 1;
+            u32 unk_10 : 1;
+            u32 unk_11 : 7;
+            u32 otherSide : 1;
+            u32 unk_19 : 13;
+        } eventData;
+    };
 } DuelEffectSource; // size 0x24
 
 s32 Duel_CheckDropOffActivation(const DuelEffectSource *source, const void *context);

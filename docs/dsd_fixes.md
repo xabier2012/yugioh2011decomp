@@ -2996,6 +2996,33 @@ callers and the resolver's outgoing calls. On mod links only, move the
 [resized resolver](shift.md#keep-two-of-graceful-charitys-three-draws) to the end of the code so
 other calls across its original position keep their displacements.
 
+### Dynamic draw count and resolution
+
+Run `python tools/dsd_fix.py merge-function ov003 0x022065b8 0x022065f8`
+to size the resolver after the 692-byte draw count lookup. Use
+`python tools/rename_symbol.py --map` with these pairs. Preview
+both operations with `-n` before applying them.
+
+```text
+func_ov003_022065b8 Duel_ResolveDraw
+func_ov003_021b13e0 Duel_CountGraveyardName
+func_ov003_021acf28 Duel_CountOccupiedFieldSlots
+func_ov003_021ad100 Duel_CountDistinctFieldMatches
+```
+
+Repeat the [Thumb call scan](#draw-activation-and-count-table)
+for both entries. Keep the existing three calls to 0x02206304 and
+restore the ones at 0x021F2810 and 0x022065C4. Restore all 28
+calls to 0x022065B8 and the calls from 0x022065CC and 0x022065EC
+to 0x021D2D40 and 0x021D12F4. Preserve the Thumb pointers to
+0x022065B9. At 0x022065A4 and 0x022065B4 replace the aliases
+0x0229ACA0 and 0x0229B794 with `gDuelState` plus 0xC and 0xB00.
+The latter addresses the second player's LP with a further 0x3C.
+
+Keep the count lookup and resolver in separate units. Only the
+[resized count lookup](shift.md#refill-to-one-card-with-card-of-sanctity)
+moves to the end of the code in the mod example.
+
 ### Draw permission
 
 Link 0x021BAE30–0x021BAEDC as one Thumb function including its

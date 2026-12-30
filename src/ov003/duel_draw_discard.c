@@ -18,8 +18,6 @@
 #error "Choose one or two cards to keep for Graceful Charity"
 #endif
 
-extern s32 Duel_GetLinkedEffectCid(const DuelEffectSource *source);
-extern s32 Duel_QueueEffectDraw(s32 side, s32 count);
 extern void DuelSelection_StartOwnHand(s32 side, s32 cid);
 
 s32 Duel_ResolveDrawDiscard(DuelEffectSource *source, const void *context)

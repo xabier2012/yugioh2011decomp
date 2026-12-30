@@ -5753,7 +5753,7 @@ deck. Cards missing from the table may have a dynamic count.
 The [activation check](../src/ov003/duel_draw_check.c) rejects zero,
 combines the source side with the target flip and calls `Duel_CanDraw`.
 The [permission check](#require-more-cards-to-activate-graceful-charity)
-links from C. `Duel_GetDrawCount` still uses the original object.
+and the [dynamic count lookup](#refill-to-one-card-with-card-of-sanctity) link from C.
 Only the values 2 and 3 have been tested here for Charity. The positive
 halfword guard checks storage limits, not the safety of a larger hand.
 
@@ -5786,6 +5786,59 @@ The check stops before selecting any cards. The resolver calculates the
 discard request separately and other cards in hand can affect it. The
 printed effect still describes the original rule. To update the card
 panel and follow the discard, use the combined example below.
+
+#### Refill to one card with Card of Sanctity
+
+Set `SANCTITY_HAND_SIZE` to 1 in
+[duel_draw_count.c](../src/ov003/duel_draw_count.c). Card of Sanctity
+(0x1567) now draws one card if the hand is empty after paying the cost.
+It draws nothing if a card remains. Fabled Ragin (0x20DF) shares the
+same branch and still refills to two. The edit leaves the card text
+and the activation check unchanged. The latter requires two cards
+left in the deck before paying the cost even with the smaller refill.
+
+The [fixed table](../src/ov003/duel_draw_counts.c) is searched first.
+A missing entry falls through to a switch with 20 card IDs. For hand
+refills, start with the source side, apply the target flip and check
+Mystical Refpanel. Subtract the current hand size from the target and
+clamp the result at zero. Sasuke Samurai #3 uses the other hand and
+negates the result. The [resolver](../src/ov003/duel_draw_resolve.c)
+sends a negative count to the opposite player and queues its magnitude.
+A zero count queues nothing.
+
+| Effect | Input to the count |
+| --- | --- |
+| Card of Sanctity, Fabled Ragin, Yamata Dragon | Recipient's hand, normally refilled to two, two or five |
+| Sasuke Samurai #3 | Opposite hand, refilled to seven |
+| Good Goblin Housekeeping | Cards with the same name in the recipient's Graveyard, plus one |
+| Hope for Escape | Absolute LP difference divided by 2,000, rounded down |
+| Six Samurai United, Arcane Barrier, Karakuri Anatomy | Halfword at source offset 0x1E |
+| Super Rejuvenation, Vylon Vanguard | Full event word at 0x20 or its high byte, respectively |
+
+```sh
+ninja sha1 shift-ov003
+python tools/check_draw_counts.py build/eur build/eur/shift-ov003
+# Temporarily set gDuelSetup.firstTurn = 0; in src/main/story_duel.c.
+ninja mod
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --sanctity-hand 2
+# Set SANCTITY_HAND_SIZE to 1.
+ninja mod
+python tools/check_draw_counts.py build/eur/mod --sanctity-hand 1
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --sanctity-hand 1
+# Restore 2 and gDuelSetup.firstTurn = Bytes_ReadLE16(record + 0x12);
+ninja sha1 mod
+```
+
+The Windows driver uses a temporary save and 40 copies of Card of
+Sanctity. With an empty field the first copy only offers Set. Set it
+and activate another copy from the hand. The game banishes four cards
+from the hand and the face-down spell. The activated spell goes to
+the Graveyard. With the original setting the hand holds two cards
+and the deck holds 32. With the edit the hand holds one and the deck
+holds 33. The check stops after the refill.
+
+The edited count function grows from 692 to 704 bytes. On this mod
+link it moves to 0x0226C210. The 64-byte resolver remains at 0x022065B8.
 
 #### Require more cards to activate Graceful Charity
 

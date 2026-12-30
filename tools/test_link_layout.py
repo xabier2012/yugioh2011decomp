@@ -18,6 +18,7 @@ LAYOUT = """        OV003_TEXT_START = .;
         duel_destruction_callbacks.o(.text)
         duel_choice_queue.o(.text)
         duel_choice_effect.o(.text)
+        duel_draw_count.o(.text)
         duel_draw_check.o(.text)
         duel_draw_discard.o(.text)
         duel_effect_choice.o(.text)

@@ -182,6 +182,14 @@ src/ov003/duel_destruction_callbacks.c:
     complete
     .text       start:0x02204898 end:0x022048b0
 
+src/ov003/duel_draw_count.c:
+    complete
+    .text       start:0x02206304 end:0x022065b8
+
+src/ov003/duel_draw_resolve.c:
+    complete
+    .text       start:0x022065b8 end:0x022065f8
+
 src/ov003/duel_choice_queue.c:
     complete
     .text       start:0x022078fc end:0x02207a08

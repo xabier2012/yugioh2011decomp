@@ -12,6 +12,9 @@ typedef struct {
 
 extern const DuelDrawCount gDuelDrawCounts[DUEL_DRAW_COUNT_ROWS];
 
+s32 Duel_GetLinkedEffectCid(const DuelEffectSource *source);
+s32 Duel_QueueEffectDraw(s32 side, s32 count);
+s32 Duel_ResolveDraw(const DuelEffectSource *source, const void *context);
 s32 Duel_GetDrawCount(const DuelEffectSource *source);
 BOOL Duel_CanDraw(s32 side, s32 count);
 BOOL Duel_CheckDrawActivation(const DuelEffectSource *source, const void *context);

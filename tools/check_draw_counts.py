@@ -13,6 +13,8 @@ from check_replay_turns import WINDOW
 
 CHARITY = 0x12CC
 GREED = 0x12EC
+SANCTITY = 0x1567
+RAGIN = 0x20DF
 PROTECTOR = 0x178B
 CHECK = "Duel_CheckDrawActivation"
 COUNT = "Duel_GetDrawCount"
@@ -59,6 +61,89 @@ def check_counts(m, draw):
         previous = cid
         source(m, cid, 0)
         expect(f"draw count {cid:#x}", m.call(COUNT, WINDOW), value & 0xFFFFFFFF)
+
+
+def check_dynamic_counts(m, sanctity):
+    """Check all twenty dynamic card IDs without invoking their activation conditions."""
+    m.store(m.addr["data_ov003_0229a9fc"] + 0x50, WINDOW)
+    for side in (0, 1):
+        for flip in (0, 1):
+            for reflected in (0, 1):
+                player = side ^ flip ^ reflected
+                for cid, target in ((SANCTITY, sanctity), (RAGIN, 2), (0x1501, 5), (0x16BD, 7)):
+                    source(m, cid, side, flip)
+                    if reflected:
+                        m.cpu.mem_write(WINDOW + 0x0F, b"\x01")
+                        m.store(WINDOW + 0x24, 0x12DA)
+                    opposite = cid == 0x16BD
+                    recipient = player ^ opposite
+                    m.store(m.players + STRIDE * (1 - recipient) + 12, 8)
+                    for n in sorted({0, 1, target - 1, target, target + 1}):
+                        m.store(m.players + STRIDE * recipient + 12, n)
+                        count = max(0, target - n)
+                        expected = -count if opposite else count
+                        expect(f"{cid:#x} hand {n} side {side} flip {flip} reflected {reflected}",
+                               m.call(COUNT, WINDOW), expected & 0xFFFFFFFF)
+
+    # Effect-dependent fields in the request, including both sides packed in Broww's event.
+    for cid, offset, cases in (
+        (0x14E2, 0x20, ((0, 0), (4, 4))),
+        (0x1776, 0x18, ((1, 1), (2, 2))),
+        (0x1966, 0x20, ((0, 1), (1 << 18, 2), (1 << 18 | 1 << 9, 1))),
+        (0x1BF9, 0x1E, ((0, 2), (1, 3))),
+        (0x1CE9, 4, ((6, 1), (7, 2))),
+        (0x1CF5, 5, ((2, 1), (3, 2))),
+        (0x1E96, 4, ((21, 0), (22, 1))),
+        (0x22CC, 0x20, ((0xFFFFFF, 0), (3 << 24, 3))),
+        *((cid, 0x1E, ((0, 0), (2, 2))) for cid in (0x1D22, 0x1F78, 0x23A5)),
+    ):
+        for value, expected in cases:
+            source(m, cid, 0)
+            size = 1 if offset < 6 else 2 if offset < 0x20 else 4
+            m.cpu.mem_write(WINDOW + offset, value.to_bytes(size, "little"))
+            expect(f"{cid:#x} parameter {value}", m.call(COUNT, WINDOW), expected)
+
+    source(m, 0x248A, 0)
+    for difference in (-4000, -1999, 0, 1999, 2000, 3999):
+        m.store(m.players, 8000)
+        m.store(m.players + STRIDE, 8000 + difference)
+        expect("Hope for Escape", m.call(COUNT, WINDOW), abs(difference) // 2000)
+    m.store(m.players + 12, 0)
+    for cid, expected in ((0x17D6, 1), (0x1888, 1), (0x1DC3, 0), (0x18F9, 2)):
+        source(m, cid, 0)
+        m.cpu.mem_write(WINDOW + 12, b"\x01\x00")
+        expect(f"{cid:#x} empty field and graveyard", m.call(COUNT, WINDOW), expected)
+    m.store(m.players + 12, 1)
+    expect("Bubbleman with a card in hand", m.call(COUNT, WINDOW), 0)
+
+
+def check_sanctity(m, decks, side, target):
+    """Use the original activation check, then enter the resolver with the cost already paid."""
+    m.start_deal(decks, side, side, 74, False, MODE)
+    for _ in range(25):
+        m.run_arm(m.frame + 0xE8, m.frame + 0x114, limit=2000000)
+    source(m, SANCTITY, side)
+    base = m.players + STRIDE * side
+    row = m.call("func_ov003_0224a118", WINDOW)
+    expect("Sanctity resolver", m.word(row + 4), m.addr["Duel_ResolveDraw"] | 1)
+    # Sanctity needs another card to banish on the field as well as a nonempty hand.
+    activate = "Duel_CheckEffectActivation"
+    expect("no field cost", m.call(activate, WINDOW, 0), 0)
+    slot = base + 0x34 + 5 * 20
+    m.cpu.mem_write(slot, struct.pack("<5I", GREED | (60 << 23), 1, 2, 0, 0))
+    for n in (1, 2, 35):
+        m.store(base + 16, n)
+        expect(f"Sanctity activation with {n} left", m.call(activate, WINDOW, 0), int(n >= 2))
+    m.cpu.mem_write(slot, bytes(20))
+    m.store(base + 12, 0)
+    cards = bytes(m.cpu.mem_read(base + 0x304, target * 4))
+    m.store(m.addr["data_ov003_0229a9fc"] + 0x50, WINDOW)
+    expect("finish Sanctity", m.call("Duel_ResolveDraw", WINDOW, 0), 0)
+    expect("refill commands", m.word(m.queue + 8), target)
+    for _ in range(3 * target + 1):
+        m.run_arm(m.frame + 0xE8, m.frame + 0x114, limit=2000000)
+    expect("refilled hand", (m.word(base + 12), m.word(base + 16)), (target, 35 - target))
+    expect("refilled instances", m.cpu.mem_read(base + 0x124, len(cards)), cards)
 
 
 def check_negative(m):
@@ -201,7 +286,7 @@ def check_resolution(m, decks, cid, draw, side, charity_keep):
     top = bytes(m.cpu.mem_read(base + 0x304, draw * 4))
     source(m, cid, side)
     row = m.call("func_ov003_0224a118", WINDOW)
-    resolver = "Duel_ResolveDrawDiscard" if cid == CHARITY else "func_ov003_022065b9_unk"
+    resolver = "Duel_ResolveDrawDiscard" if cid == CHARITY else "Duel_ResolveDraw"
     expect("effect CID", m.word(row), cid)
     expect("resolver", m.word(row + 4), m.addr[resolver] | 1)
     expect("activation", m.word(row + 12), m.addr[CHECK] | 1)
@@ -284,6 +369,8 @@ def check_deck_return(m, decks, side, cid, robo_top):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
+    parser.add_argument("--sanctity-hand", type=int, choices=(1, 2), default=2,
+                        help="hand size after resolving Card of Sanctity")
     parser.add_argument("--charity-draw", type=int, choices=(2, 3), default=3)
     parser.add_argument("--charity-keep", type=int, choices=(1, 2), default=1)
     parser.add_argument("--charity-min", type=int, default=0, metavar="N",
@@ -296,6 +383,7 @@ def main():
     for root in args.links:
         m = Opening(root, cards)
         check_counts(m, args.charity_draw)
+        check_dynamic_counts(Opening(root, cards), args.sanctity_hand)
         check_draw_callbacks(m)
         check_permission(m)
         check_negative(m)
@@ -304,13 +392,15 @@ def main():
         check_discard_requests(selection, args.charity_keep)
         check_transfer_commands(Opening(root, cards))
         for side in (0, 1):
+            check_sanctity(Opening(root, cards), decks, side, args.sanctity_hand)
             for cid in (0x15DC, 0x1888):
                 check_deck_return(Opening(root, cards), decks, side, cid, args.robo_top)
         for cid, draw in ((CHARITY, args.charity_draw), (GREED, 2)):
             check_activation(m, cid, draw, args.charity_min)
             for side in (0, 1):
                 check_resolution(Opening(root, cards), decks, cid, draw, side, args.charity_keep)
-        print(f"{root} draw counts OK: 189 rows, both sides, three draw restrictions, six discard effects, "
+        print(f"{root} draw counts OK: 189 rows, 20 dynamic IDs, both sides, "
+              f"Sanctity to {args.sanctity_hand}, Ragin to 2, three draw restrictions, six discard effects, "
               f"Charity needs {max(args.charity_draw, args.charity_min)}, draws {args.charity_draw} and keeps {args.charity_keep}, Greed draws 2, "
               f"Robo {'top' if args.robo_top else 'bottom'}, Housekeeping bottom")
 

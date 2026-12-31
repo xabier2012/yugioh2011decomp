@@ -158,7 +158,7 @@ class StorySave:
             raise SystemExit(f"unexpected cartridge contents after commit {step}")
         check("stored DP", struct.unpack_from("<I", self.backup, PROFILES[index] + DUEL_POINTS)[0], amount)
 
-    def load_copy(self, index, amount, retry, *, language=0):
+    def load_copy(self, index, amount, retry, *, language=0, story_index=None):
         """Check the selected cartridge copy without requiring synthetic story markers."""
         self.store(self.addr["gSaveMode"], int(retry))
         self.store(self.addr["gSaveLoadState"], 0)
@@ -173,7 +173,8 @@ class StorySave:
         reads = [("read", offset, DIR_SIZE) for offset in DIRECTORIES]
         reads.append(("read", PROFILES[index], PROFILE_SIZE))
         if not retry:
-            reads.append(("read", STORIES[index], STORY_SIZE))
+            # A profile-only commit can leave the other story copy active.
+            reads.append(("read", STORIES[index if story_index is None else story_index], STORY_SIZE))
         expect("load", self.transfers, reads)
         check("load state", self.word(self.addr["gSaveLoadState"]), 1)
         check("retry cleared", self.word(self.addr["gSaveRetry"]), 0)

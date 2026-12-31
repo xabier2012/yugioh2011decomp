@@ -290,6 +290,56 @@ least four distinct commons and at least one candidate for each tier
 that can occur. Otherwise the draw can retry indefinitely or divide
 by zero.
 
+## Discount a booster as the collection grows
+
+In [shop_list.c](../../src/ov010/shop_list.c), set `SHOP_PACK_6_PRICE`
+to 100 and `SHOP_PACK_6_MIN_PERCENT` to 9. Leave both tier overrides
+at zero. RISE OF DESTINY costs 150 DP until the player has acquired
+five different cards from its pool of 53. The shop rounds down to a
+whole percent. Four cards give 7%, five give 9% and six give 11%.
+Extra copies of the same card do not increase the percentage.
+
+The threshold accepts 0 to 100. Zero applies the chosen price at any
+coverage. The check runs on the newly computed percentage when the
+shop builds the rows and after it charges the current order. A discount
+earned by that order applies to later purchases. The conditional price
+adds 28 bytes to `ShopList_UpdateCompletion` and uses the existing save
+format.
+
+```sh
+# Start with price 150 and minimum 0.
+python tools/check_shop_list.py build/eur
+python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur --split --reopen-price 150
+# Set price 100 and minimum 9.
+ninja mod
+python tools/check_shop_list.py build/eur/mod --price 100 --min-percent 9
+python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod --split --reopen-price 100
+# Restore price 150 and minimum 0.
+ninja sha1 mod
+```
+
+Buy [one booster from each box and Dragon's Roar](#set-different-rarities-for-two-boxes).
+Start the game again with the same save. Choose Continue, Duelist Menu
+and Get Cards. Both boxes refill from 49 to 50. Dragon's Roar stays
+sold out, the cart is empty and the player still has 700 DP. Select
+the first booster from each box and pay with X.
+
+| Second purchase | Original | Edited |
+| --- | ---: | ---: |
+| RISE OF DESTINY | 150 DP | 100 DP |
+| Synchro Awaken!! | 150 DP | 150 DP |
+| Cart | 300 DP | 250 DP |
+| Saved balance | 400 DP | 450 DP |
+
+The [melonDS check](../../tools/check_melonds_purchase.py) starts a
+second emulator process. It checks the unit prices and cart, opens both
+boosters and verifies 49 remain in each box. The save advances from
+generation 3 to 4, with profile 0 and story 1. Both story slots and the
+previous profile stay intact. The linked ARM loader reads this pair.
+The verifier counts ten additional copies, including duplicates, and
+checks coverage against the whole collection. The deck selection byte
+at +0x2815 returns to 1 while stock at +0x3326 stays zero.
+
 ## Change the price of RISE OF DESTINY
 
 In [shop_list.c](../../src/ov010/shop_list.c), change `SHOP_PACK_6_PRICE`

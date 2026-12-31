@@ -189,6 +189,35 @@ class ShopList(Shop):
             expect(f"saved percent {pack}", self.read(self.profile + PACKS + 4 * (pack - 1) + 2, 1), 100)
         expect("locked pack 5", self.read(self.profile + PACKS + 4 * 4 + 2, 1), 0)
 
+    def coverage_price(self, price, minimum, deck_price):
+        """Cross the threshold in both directions with one booster from each box selected."""
+        packs = self.build_rows(50, False, 150 if minimum else price, deck_price)
+        first = ROWS + STRIDE * packs.index(6)
+        second = ROWS + STRIDE * packs.index(32)
+        for row in (first, second):
+            self.cpu.mem_write(row + 0x10, b"\x01")
+        count = self.call("Card_ListPackCards", 6, self.allocation, 4306, limit=3000000)
+        expect("RISE card pool", count, 53)
+        cards = struct.unpack("<53I", self.cpu.mem_read(self.allocation, 53 * 4))
+        indices = [self.call("Card_GetPropIndex", cid) for cid in cards]
+        boundary = (count * minimum + 99) // 100 if minimum else 5
+        for owned in (boundary - 1, boundary, min(count, boundary + 1), boundary - 1):
+            flags = bytearray(4306)
+            for index in indices[:owned]:
+                flags[index] = 1
+            self.cpu.mem_write(self.profile + 0x116F, bytes(flags))
+            self.call("ShopList_UpdateCompletion", WORK, thumb=False, limit=12000000)
+            percent = owned * 100 // count
+            unit = price if percent >= minimum else 150
+            expect("displayed coverage", self.read(first + 4), percent)
+            expect("saved coverage", self.read(self.profile + PACKS + 22, 1), percent)
+            expect(f"RISE at {percent}%", self.read(first + 8, 2), unit)
+            expect("Synchro price", self.read(second + 8, 2), 150)
+            self.call("ShopList_UpdateTotal", WORK, thumb=False)
+            expect("repeat cart", self.read(WORK + 0x10A8), unit + 150)
+            self.checkout(unit + 149, False)
+            self.checkout(unit + 150, True)
+
     def random(self):
         seed = 0xFFFFFFFF
         self.cpu.mem_write(WORK + 0x10BC, struct.pack("<I", seed))
@@ -204,19 +233,25 @@ def main():
     parser.add_argument("--rom", type=Path, help="read deck.pac from this rebuilt ROM")
     parser.add_argument("--price", type=int, choices=(150, 100), default=150)
     parser.add_argument("--deck-price", type=int, choices=(2000, 1000), default=2000)
+    parser.add_argument("--min-percent", type=int, default=0, help="minimum pack 6 coverage for --price")
     args = parser.parse_args()
+    if not 0 <= args.min_percent <= 100:
+        parser.error("--min-percent must be between 0 and 100")
+    initial = 150 if args.min_percent else args.price
     for link in args.links:
         shop = ShopList(link)
-        shop.build_rows(49, False, args.price, args.deck_price)
-        shop.build_rows(50, False, args.price, args.deck_price, age=10)
+        shop.build_rows(49, False, initial, args.deck_price)
+        shop.build_rows(50, False, initial, args.deck_price, age=10)
         for fifth in (False, True):
-            packs = shop.build_rows(50, fifth, args.price, args.deck_price, age=9)
-            shop.cart(packs, args.price, args.deck_price)
+            packs = shop.build_rows(50, fifth, initial, args.deck_price, age=9)
+            shop.cart(packs, initial, args.deck_price)
             if not fifth:
                 shop.collection(packs)
+        shop.coverage_price(args.price, args.min_percent, args.deck_price)
         shop.random()
         shop.structure_decks(args.rom)
-        print(f"{link} OK: 21 deck loads, pack 6 at {args.price} DP, Dragon's Roar at {args.deck_price} DP, "
+        print(f"{link} OK: 21 deck loads, pack 6 at {args.price} DP from {args.min_percent}%, "
+              f"Dragon's Roar at {args.deck_price} DP, "
               "rotation, collection, mixed cart, checkout and RNG")
 
 

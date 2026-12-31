@@ -915,6 +915,13 @@ and `python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod -
 The first checks both draws with a shared seed. The second verifies
 stock, payment and each box's coverage through a profile reload.
 
+For the [collection discount](formats/save.md#discount-a-booster-as-the-collection-grows),
+run `python tools/check_shop_list.py build/eur/mod --price 100 --min-percent 9`
+and `python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod --split --reopen-price 100`.
+The first crosses the threshold in both directions. The second keeps
+the initial price at 150 DP and checks 100 DP on the next boot. On the
+original link use `--split --reopen-price 150`.
+
 For [two boosters and a deck](formats/save.md#keep-booster-slots-in-box-order),
 append `--boosters 2` to the melonDS deck purchase command above.
 Run `python tools/check_shop_draw.py build/eur/mod --booster-only` for

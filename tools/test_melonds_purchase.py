@@ -186,6 +186,58 @@ def test_split_cart_uses_secondary_pack_and_rarity(purchase, shared):
         shop.check_cards(before, after, packs, deck, 2, split=True)
 
 
+@pytest.mark.parametrize("price", [100, 150])
+def test_second_boot_buys_only_the_refilled_boosters(purchase, price):
+    cart, first, packs = purchase
+    for i in range(60, 110):
+        packs[8 * i + 4] = 32
+    # Retain the deck card and two sets of five. Each new draw repeats one card.
+    before = bytearray(PROFILE_SIZE)
+    before[:4] = b"SYS_"
+    struct.pack_into("<I", before, DUEL_POINTS, 700)
+    before[0x2354] = before[0x3324] = 1
+
+    def add(profile, indices):
+        for i in indices:
+            profile[COLLECTION + i // 2] += 1 << (4 * (i % 2))
+            profile[COLLECTION + FLAGS + i] = 0x19
+
+    add(before, [*range(1, 6), *range(60, 65), 120])
+    first[PROFILES[1]:PROFILES[1] + PROFILE_SIZE] = before
+    output = first.copy()
+    after = before.copy()
+    struct.pack_into("<I", after, DUEL_POINTS, 550 - price)
+    add(after, [*range(5, 10), *range(64, 69)])
+    after[0x2278:0x227C] = bytes([1, 0, 16, 0])
+    after[0x22E0:0x22E4] = bytes([1, 0, 18, 0])
+    after[0x2815] = 1
+    struct.pack_into("<I", output, DIRECTORIES[0] + 4, (4 << 20) | (1 << 27))
+    directory = DIRECTORIES[0]
+    struct.pack_into("<I", output, directory + 0x3CC, zlib.crc32(output[directory:directory + 0x3CC]))
+
+    def run():
+        cart.backup[:] = first
+        struct.pack_into("<I", after, PROFILE_SIZE - 4, zlib.crc32(after[:-4]))
+        output[PROFILES[0]:PROFILES[0] + PROFILE_SIZE] = after
+        cart.cpu.mem_read.return_value = after
+        return shop.check_repeat(cart, output, packs, price)
+
+    assert run() == dict.fromkeys([*range(5, 10), *range(64, 69)], 1)
+    cart.load_copy.assert_called_once_with(0, 550 - price, False, language=1, story_index=1)
+    for offset, message in ((DUEL_POINTS, "payment"), (0x3326, "sold out"), (0x227A, "pack 6"),
+                            (COLLECTION + 60, "retained copies")):
+        after[offset] ^= 1
+        with pytest.raises(SystemExit, match=message):
+            run()
+        after[offset] ^= 1
+    for offset, message in ((STORIES[1], "only directory"), (PROFILES[1], "only directory"),
+                            (directory + 0x3CC, "repeat CRC")):
+        output[offset] ^= 1
+        with pytest.raises(SystemExit, match=message):
+            run()
+        output[offset] ^= 1
+
+
 def test_two_boosters_can_share_commons_and_the_fifth_card():
     packs = bytearray(8 * 7)
     packs[8 * 5] = 3
@@ -223,6 +275,69 @@ def test_two_boosters_and_deck_reload(purchase):
     loaded[0x3326] = 1
     with pytest.raises(SystemExit, match="reloaded deck state"):
         check_purchase(cart, output, packs, 150, **options)
+
+
+@pytest.mark.parametrize("price", [100, 150])
+def test_reopen_checks_the_two_visible_boxes_and_empty_cart(monkeypatch, price):
+    press = Mock()
+    monkeypatch.setattr(shop, "press", press)
+    monkeypatch.setattr(shop, "time", Mock(monotonic=Mock(return_value=10)))
+    monkeypatch.setattr(shop, "zlib", Mock(crc32=lambda value: value))
+    image = Mock(height=384)
+    screen = image.crop.return_value.convert.return_value
+
+    def window(root, seconds, inspect):
+        def show(fields):
+            screen.crop.side_effect = lambda rect: Mock(tobytes=lambda: fields.get(rect))
+            press.reset_mock()
+            inspect(None, 1, image)
+            return [call.args[2] for call in press.call_args_list]
+
+        title = (55, 197, 196, 211)
+        assert show({shop.STEPS[0][1]: shop.STEPS[0][2]}) == ["A"]
+        assert show({shop.STORY: shop.STEPS[4][2], title: 0x515D3645}) == ["Down"]
+        assert show({title: 0x738047C9}) == ["A"]
+        for help_crc, key in ((0x3B6241BA, "Down"), (0xB6134BEB, "Down"), (0x5763B792, "A")):
+            assert show({shop.HELP: help_crc}) == [key]
+        for value in (0x22EAB1D8, 0x6D565ED5, 0x16DCA50A, 0x40901F13):
+            assert show({shop.TITLE: value}) == ["Right"]
+        rise = {shop.TITLE: shop.RISE, shop.BALANCE: 0xB5C18943, shop.TOTAL: shop.EMPTY,
+                (171, 176, 248, 190): 0xFA474109, (180, 313, 198, 324): 0x9C3B709B,
+                (220, 313, 238, 324): 0x9C3B709B}
+        for rect, message in ((shop.BALANCE, "balance"), (shop.TOTAL, "empty cart"),
+                              ((180, 313, 198, 324), "RISE"), ((220, 313, 238, 324), "Synchro")):
+            with pytest.raises(SystemExit, match=message):
+                show({**rise, rect: 0})
+        assert show(rise) == ["A"]
+        label = (52, 198, 98, 210)
+        box = {shop.TITLE: shop.RISE, shop.BALANCE: 0xB5C18943, label: shop.PRICES[price][0]}
+        assert show({**box, (15, 229, 60, 243): 0xDB78F314}) == ["A"]
+        box[shop.TOTAL] = shop.PRICES[price][1]
+        assert show(box) == ["B"]
+        assert show({shop.DECK_ICON: 0xB700C13E, shop.TITLE: shop.RISE}) == ["Right"]
+        box[shop.TITLE] = shop.SYNCHRO
+        assert show(box) == ["A"]
+        mark = (22, 240, 50, 268)
+        with pytest.raises(SystemExit, match="unit price"):
+            show({**box, label: shop.PRICES[100][0], mark: 0x31A96133})
+        box[label] = shop.PRICES[150][0]
+        assert show({**box, mark: 0x31A96133}) == ["A"]
+        assert show({**box, mark: 0x61898A9B, shop.TOTAL: 0x0F39CA1A if price == 100 else 0x21469BE5}) == ["B"]
+        assert show({shop.DECK_ICON: 0xB700C13E, shop.TITLE: shop.SYNCHRO}) == ["Right"]
+        for value in (0x9A25E165, 0xFEECBAF0):
+            assert show({shop.TITLE: value}) == ["Right"]
+        deck = {shop.TITLE: shop.DRAGON, shop.BALANCE: 0xB5C18943}
+        assert not show(deck)
+        deck[210, 312, 246, 325] = 0x1101C356
+        for i, digit in enumerate(str(price + 150)):
+            deck[63 + 11 * i, 365, 74 + 11 * i, 377] = shop.DIGITS[digit]
+        assert show(deck) == ["X"]
+        for action, button in ((0x64D00A80, "A"), (0x3D3710F9, "Down"), (0x64D00A80, "A"), (0xD7B0A9DA, "B")):
+            assert show({shop.ACTIONS: action}) == [button]
+        return True
+
+    monkeypatch.setattr(shop, "run_window", window)
+    shop.play(None, price, 2000, 2, split=True, reopen=True)
 
 
 @pytest.mark.parametrize(("price", "split"), [(100, False), (150, False), (150, True)])

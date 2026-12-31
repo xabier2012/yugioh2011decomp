@@ -10,6 +10,11 @@
 
 // The original row builder sets all booster prices before this pass.
 #define SHOP_PACK_6_PRICE 150
+// Apply the price once this share of the pack has been collected.
+#define SHOP_PACK_6_MIN_PERCENT 0
+#if SHOP_PACK_6_MIN_PERCENT < 0 || SHOP_PACK_6_MIN_PERCENT > 100
+#error SHOP_PACK_6_MIN_PERCENT must be between 0 and 100
+#endif
 #define SHOP_DRAGONS_ROAR_PRICE 2000
 
 typedef struct {
@@ -29,7 +34,7 @@ void ShopList_UpdateCompletion(ShopList *list)
         s32 pack = list->rows[i].pack;
         s32 owned = 0;
 
-#if SHOP_PACK_6_PRICE != 150
+#if SHOP_PACK_6_PRICE != 150 && SHOP_PACK_6_MIN_PERCENT == 0
         if (pack == 6) {
             list->rows[i].price = SHOP_PACK_6_PRICE;
         }
@@ -43,6 +48,11 @@ void ShopList_UpdateCompletion(ShopList *list)
             }
             list->rows[i].percent = j == 0 ? 0 : owned * 100 / j;
             SHOP_PROFILE->packs[list->rows[i].pack - 1][2] = list->rows[i].percent;
+#if SHOP_PACK_6_PRICE != 150 && SHOP_PACK_6_MIN_PERCENT > 0
+            if (pack == 6) {
+                list->rows[i].price = list->rows[i].percent >= SHOP_PACK_6_MIN_PERCENT ? SHOP_PACK_6_PRICE : 150;
+            }
+#endif
         } else {
 #if SHOP_DRAGONS_ROAR_PRICE != 2000
             if (pack == 61) {

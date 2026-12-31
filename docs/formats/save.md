@@ -97,10 +97,52 @@ stay at 1 and 0. The [rotation rule](#unlock-pack-6-earlier-in-the-shop)
 uses the age. An isolated ARM check of the duel exit at 0x02144BE8
 in overlay 3 increments it up to 255.
 
-The mixed purchase test covers one booster. With two boosters in row
-4 and a structure deck in row 8, `ShopDraw_GetRowIndex` skips the deck
-but `ShopDraw_GetRowOffset` counts it. In ARM the two offsets come back
-as 1 and 0. The price edit preserves this behavior.
+## Keep booster slots in box order
+
+Set `SHOP_BOOSTER_OFFSETS_ONLY` to `TRUE` in
+[shop_draw.c](../../src/ov010/shop_draw.c) to ignore structure decks
+when locating a booster within its row. The original game counts only
+boosters for the draw list and `ShopDraw_GetRowIndex`, but subtracts
+deck quantities too when `ShopDraw_GetRowOffset` walks backwards.
+Both lookups scan only the first 60 rows.
+
+With two RISE OF DESTINY boosters in row 4 and Dragon's Roar in row 8,
+both draws use row 4. The original offsets are 1 then 0. The edit
+selects offsets 0 then 1 in box order, regardless of button order.
+The [ARM test](../../tools/check_shop_draw.py) selects slots 1 and 50
+with tiers 2 and 1, an empty collection and seed 1. The first draw
+keeps commons 6196, 6218, 5803 and 6186. Its fifth card changes from
+6223 to 4823. The test checks both tiers as each slot clears, plus
+a single booster with a deck and a separate order without a deck.
+
+Try the order edit together with the [deck discount](#change-the-price-of-dragons-roar).
+
+```sh
+python tools/check_shop_draw.py build/eur
+python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur --deck-price 2000 --boosters 2
+# Set SHOP_BOOSTER_OFFSETS_ONLY to TRUE and SHOP_DRAGONS_ROAR_PRICE to 1000.
+ninja mod
+python tools/check_shop_draw.py build/eur/mod --booster-only
+python tools/check_shop_list.py build/eur/mod --deck-price 1000
+python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod --deck-price 1000 --boosters 2
+# Restore FALSE and 2000.
+ninja sha1 mod
+```
+
+The discount adds 8 bytes to `ShopList_UpdateCompletion` and the
+offset edit adds 20 bytes to `ShopDraw_GetRowOffset`. Together they
+move `ShopDraw_UpdateCursor` from 0x02157B5C to 0x02157B78.
+
+In the box, press Right and A after selecting the first booster.
+Add the deck as above. After opening the first booster, press Down
+and A to open the second. Inspect the deck and return to the list.
+The original cart costs 2,300 DP and leaves 700 DP. The discount
+reduces the total to 1,300 DP and leaves 1,700 DP. Both leave 48
+boosters and no deck in stock. The linked ARM loader checks the
+melonDS save again after purchase. Subtract the 40 deck copies
+before counting the ten booster cards. Repeats between boosters
+count twice for delivery and once for collection coverage. The save
+pools both draws, so use the fixed ARM case to check their order.
 
 ## Choose the fifth card rarity in RISE OF DESTINY
 

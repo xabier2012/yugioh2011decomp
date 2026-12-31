@@ -22,7 +22,10 @@ typedef struct {
     /* 0x88BC */ s32 packCards[CARD_RECORD_COUNT];
     /* 0xCC04 */ u8 unk_CC04[0xC];
     /* 0xCC10 */ s16 boosterCount;
-    /* 0xCC12 */ u8 unk_CC12[0xA];
+    /* 0xCC12 */ u16 firstBooster;
+    /* 0xCC14 */ u16 column;
+    /* 0xCC16 */ u16 cursorRow;
+    /* 0xCC18 */ u8 unk_CC18[4];
     /* 0xCC1C */ Deck structureDeck;
 } ShopDraw;
 
@@ -31,6 +34,10 @@ s32 ShopDraw_GetTier(ShopDraw *draw, s32 order, BOOL clear);
 s32 ShopDraw_FilterCards(ShopDraw *draw, s32 row, s32 *out, u16 mask);
 void ShopDraw_FillBooster(ShopDraw *draw, u16 *out, s32 order);
 s32 ShopDraw_GetRowIndex(ShopDraw *draw, s32 order);
+
+void ShopDraw_UpdateCursor(ShopDraw *draw, s32 row);
+void ShopDraw_ShowBoosterCursor(ShopDraw *draw, s32 x, s32 y);
+void ShopDraw_ShowCardCursor(ShopDraw *draw, s32 x, s32 y);
 
 void ShopDraw_LoadStructureDeck(ShopDraw *draw, s32 index);
 

@@ -223,6 +223,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 8 | 0x021615D0–0x021615FC | Game | [Trade reward generator](formats/rpg_ws.md#exclude-an-extra-trade-reward). The 44-byte function and 296 bytes of excluded CIDs link from C. |
 | Overlay 10 | 0x0214E488–0x0214E634 | Game | Five [shop functions](../src/ov010/shop_list.c) link 428 bytes from C. [Change a booster price](formats/save.md#change-the-price-of-rise-of-destiny) and check the cart. |
 | Overlay 10 | 0x021557F8–0x02155DD8 | Game | Five [booster draw functions](../src/ov010/shop_draw.c) link 1,504 bytes from C. [Choose the fifth card rarity](formats/save.md#choose-the-fifth-card-rarity-in-rise-of-destiny). |
+| Overlay 10 | 0x02157B5C–0x02157C4C | Game | Three [draw cursor functions](../src/ov010/shop_draw_cursor.c) link 240 bytes from C. The [ARM check](../tools/check_shop_draw.py) covers 54 positions and checks untouched cursor fields. |
 | Overlay 10 | 0x02157DC0–0x02157E04 | Game | The [structure deck loader](../src/ov010/shop_structure_deck.c) links 68 bytes of code and a 16-byte path format from C. [Change the deck price](formats/save.md#change-the-price-of-dragons-roar). |
 | Overlay 13 | 0x0214EA58–0x0214EB28, 0x02151688–0x02151798 | Game | Gender selection and four preview routines read [duelist colors](#duelist-colors) for the profile and overlay 1. |
 | Overlay 16 | 0x02151B00–0x02151B20 | Game | The [transition entry point](../src/ov016/transition.c) passes game-specific overlay IDs and an overlay 31 callback to main. |

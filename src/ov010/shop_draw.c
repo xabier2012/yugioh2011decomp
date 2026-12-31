@@ -5,6 +5,9 @@
 
 #include "ov010/shop_list.h"
 
+// Ignore structure deck quantities when locating the selected booster within its row.
+#define SHOP_BOOSTER_OFFSETS_ONLY FALSE
+
 // Zero keeps the box distribution. Tiers 1, 2 and 3 select masks 2, 4 and 8.
 #define SHOP_PACK_6_TIER 0
 #if SHOP_PACK_6_TIER < 0 || SHOP_PACK_6_TIER > 3
@@ -23,6 +26,11 @@ s32 ShopDraw_GetRowOffset(ShopDraw *draw, s32 order)
     for (i = 0; i < CARD_PACK_ALL; i++) {
         s32 row = CARD_PACK_ALL - 1 - i;
 
+#if SHOP_BOOSTER_OFFSETS_ONLY
+        if (gShopList.rows[row].pack > CARD_PACK_ALL) {
+            continue;
+        }
+#endif
         if (ShopList_CountSelected(&gShopList, row)) {
             remaining -= ShopList_CountSelected(&gShopList, row);
             if (order >= remaining) {

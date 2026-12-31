@@ -986,9 +986,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     now covers payment for one booster, delivery of five cards in
     melonDS and an ARM reload of the saved profile. The [booster draw](formats/save.md#choose-the-fifth-card-rarity-in-rise-of-destiny)
     selects four commons and a fifth card by tier. A [mixed order](formats/save.md#change-the-price-of-dragons-roar)
-    verifies one booster and one structure deck through reload. Trace
-    the box offsets with multiple boosters and a deck. Follow a story
-    pickup through save and reload.
+    verifies one or two boosters with a structure deck through reload.
+    [Keep box order](formats/save.md#keep-booster-slots-in-box-order)
+    for two boosters. Check orders spanning different booster rows
+    and the extra deck in ID 81. Follow a story pickup through save and reload.
     The [trade menu check](formats/rpg_ws.md#opening-the-trade-menu)
     follows [all 19 direct writes](formats/rpg_ws.md#routes-to-the-black01-roll)
     into the roll using the saved story record. It covers all four flag combinations in

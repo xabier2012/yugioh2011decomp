@@ -53,6 +53,59 @@ class Draw(Shop):
         expect("slot 1 intact", self.word(self.rows + 0x18), 2)
         expect("other row intact", self.word(second + 0x18), 2)
 
+    def mixed(self, override, booster_only):
+        """Draw from two known slots in a cart that also contains Dragon's Roar."""
+        groups = self.candidates(6)
+        self.cpu.mem_write(self.profile + 0x116F, bytes(4306))
+        self.cpu.mem_write(self.work, bytes(0x10E0))
+        row = self.rows + 4 * 0x34
+        deck = self.rows + 8 * 0x34
+        self.store(row, "H", 6)
+        self.store(row + 0x10, "II", 1, 1 << 17)
+        self.store(row + 0x18, "4I", 2, 0, 0, 1 << 2)
+        self.store(deck, "H", 61)
+        self.store(deck + 0x10, "I", 1)
+        self.store(DRAW + 0xCC10, "h", 2)
+        self.store(self.work + 0x10BC, "I", 1)
+        offsets = (0, 1) if booster_only else (1, 0)
+        for order, offset in enumerate(offsets):
+            expect("mixed row", self.draw("GetRowIndex", order), 4)
+            expect(f"mixed offset {order}", self.draw("GetRowOffset", order), offset)
+            tier = override or (2, 1)[offset]
+            expect("mixed tier", self.draw("GetTier", order, 0), tier)
+            self.draw("FillBooster", OUT + order * 10, order)
+            cards = struct.unpack("<5H", self.cpu.mem_read(OUT + order * 10, 10))
+            expect("mixed commons", len(set(cards[:4])), 4)
+            expect("mixed rarities", [groups[cid] for cid in cards], [0, 0, 0, 0, 5 - tier])
+            if order == 0:
+                expect("initial draw", cards, (*DRAWS[6][0], DRAWS[6][1][tier - 1]))
+        remaining = [2, 0, 0, 4]
+        for order, offset in enumerate(offsets):
+            expect("consume tier", self.draw("GetTier", order, 1), override or (2, 1)[offset])
+            remaining[3 * offset] = 0
+            expect("box after opening", self.cpu.mem_read(row + 0x18, 16), struct.pack("<4I", *remaining))
+        expect("deck selection intact", self.word(deck + 0x10), 1)
+        self.store(row + 0x14, "I", 0)
+        self.store(DRAW + 0xCC10, "h", 1)
+        expect("one booster and a deck", self.draw("GetRowOffset", 0), 0)
+
+    def cursors(self):
+        base = self.addr["gShopDrawCursors"]
+        for count, centers in ((1, (93,)), (2, (58, 126)), (3, (47, 93, 139)), (4, (47, 93, 139))):
+            for row, y in enumerate(centers):
+                for column in range(6):
+                    self.store(DRAW + 0xCC10, "h3H", count, 0, column, row)
+                    expected = bytearray([0xA5] * 0x48)
+                    self.cpu.mem_write(base, bytes(expected))
+                    if column:
+                        struct.pack_into("<I", expected, 0x2C, 0)
+                        struct.pack_into("<5I", expected, 0x10, 1, 0, 69 + (column - 1) * 26, y - 15, 1)
+                    else:
+                        struct.pack_into("<I", expected, 0x10, 0)
+                        struct.pack_into("<5I", expected, 0x2C, 1, 0, 36, y - 22, 1)
+                    self.draw("UpdateCursor", row)
+                    expect(f"cursor {count}/{row}/{column}", self.cpu.mem_read(base, 0x48), expected)
+
     def candidates(self, pack):
         self.reset(50)
         self.cpu.mem_write(self.work, bytes(0x10E0))
@@ -119,13 +172,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--tier", type=int, choices=(1, 2, 3), help="expect this pack 6 tier override")
+    parser.add_argument("--booster-only", action="store_true", help="ignore structure decks in box offsets")
     args = parser.parse_args()
     for link in args.links:
         shop = Draw(link)
+        shop.cursors()
         shop.orders(args.tier)
+        shop.mixed(args.tier, args.booster_only)
         shop.boosters(6, args.tier)
         shop.boosters(32, None)
-        print(f"{link} OK: slots 1 and 50, filters, pack 6 tier {args.tier or 'stock'}, pack 32, counters and RNG")
+        print(f"{link} OK: slots 1 and 50, mixed offsets {('0,1' if args.booster_only else '1,0')}, "
+              f"54 cursors, filters, pack 6 tier {args.tier or 'stock'}, pack 32, counters and RNG")
 
 
 if __name__ == "__main__":

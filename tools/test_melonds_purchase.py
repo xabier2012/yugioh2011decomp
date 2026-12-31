@@ -89,8 +89,8 @@ def test_fifth_rarity_is_independent_of_collection_order(tier):
     packs = bytearray(8 * 6)
     packs[8 * 2] = 5 - tier
     cards = dict.fromkeys(range(1, 6), 1)
-    assert shop.check_rarities(cards, packs, None) == 5 - tier
-    assert shop.check_rarities(cards, packs, tier) == 5 - tier
+    assert shop.check_rarities(cards, packs, None) == [5 - tier]
+    assert shop.check_rarities(cards, packs, tier) == [5 - tier]
     with pytest.raises(SystemExit, match="fifth rarity"):
         shop.check_rarities(cards, packs, tier % 3 + 1)
     packs[8 * 3] = 3
@@ -121,7 +121,47 @@ def test_mixed_order_subtracts_the_whole_deck_before_counting_boosters(purchase,
     cart.load_copy.assert_called_once_with(1, 2850 - price, False, language=1)
 
 
-def test_retry_only_when_the_same_pack_is_still_selected(monkeypatch):
+def test_two_boosters_can_share_commons_and_the_fifth_card():
+    packs = bytearray(8 * 7)
+    packs[8 * 5] = 3
+    packs[8 * 6] = 4
+    cards = dict.fromkeys(range(1, 6), 2)
+    assert shop.check_rarities(cards, packs, 2, 2) == [3, 3]
+    cards.update({5: 1, 6: 1})
+    assert shop.check_rarities(cards, packs, None, 2) == [3, 4]
+    with pytest.raises(SystemExit, match="fifth rarity"):
+        shop.check_rarities(cards, packs, 2, 2)
+    cards.update({1: 3, 2: 1})
+    with pytest.raises(SystemExit, match="copy limit"):
+        shop.check_rarities(cards, packs, None, 2)
+
+
+def test_two_boosters_and_deck_reload(purchase):
+    cart, output, packs = purchase
+    start = PROFILES[1] + COLLECTION
+    output[start:start + 3] = bytes([0x20, 0x22, 0x22])
+    output[start + FLAGS + 5] = 0x19
+    output[start + 30:start + 40] = bytes([0x22] * 10)
+    output[start + FLAGS + 60:start + FLAGS + 80] = bytes([0x19] * 20)
+    output[PROFILES[1] + 0x227A] = 9
+    output[PROFILES[1] + 0x3324] = 1
+    for i, offset in enumerate(PROFILES):
+        output[offset + 0x2354:offset + 0x2358] = bytes([1, 0, 0, 0] if i else [4, 0, 0, 1])
+        struct.pack_into("<I", output, offset + DUEL_POINTS, 3000 - 2300 * i)
+        end = offset + PROFILE_SIZE - 4
+        struct.pack_into("<I", output, end, zlib.crc32(output[offset:end]))
+    loaded = output[PROFILES[1]:PROFILES[1] + PROFILE_SIZE]
+    cart.cpu.mem_read.return_value = loaded
+    options = {"deck": dict.fromkeys(range(60, 80), 2), "deck_price": 2000, "boosters": 2}
+    assert check_purchase(cart, output, packs, 150, **options) == dict.fromkeys(range(1, 6), 2)
+    cart.load_copy.assert_called_once_with(1, 700, False, language=1)
+    loaded[0x3326] = 1
+    with pytest.raises(SystemExit, match="reloaded deck state"):
+        check_purchase(cart, output, packs, 150, **options)
+
+
+@pytest.mark.parametrize("price", [100, 150])
+def test_retry_only_on_the_same_pack_or_deck_preview(monkeypatch, price):
     clock = Mock()
     clock.monotonic.return_value = 10
     press = Mock()
@@ -153,8 +193,51 @@ def test_retry_only_when_the_same_pack_is_still_selected(monkeypatch):
         assert not show({**first, shop.TITLE: shop.RISE})
         assert show(first) == ["Right"]
         assert not show(first)
-        assert show({shop.TITLE: 0x6D565ED5}) == ["Right"]
+        for value in (0x6D565ED5, 0x16DCA50A, 0x40901F13):
+            assert show({shop.TITLE: value}) == ["Right"]
+        if price == 100:
+            return True
+        assert show({shop.TITLE: shop.RISE}) == ["A"]
+        box = {shop.TITLE: shop.RISE, shop.BALANCE: 0xAF48C460, (52, 198, 98, 210): shop.PRICES[150][0]}
+        assert show({**box, (15, 229, 60, 243): 0xDB78F314}) == ["A"]
+        one = {**box, shop.TOTAL: shop.PRICES[150][1]}
+        assert show(one) == ["Right"]
+        first_slot = {**one, (22, 240, 50, 268): 0x938A97AE, (64, 240, 89, 268): 0xE7B53421}
+        assert not show(first_slot)
+        clock.monotonic.return_value = 16
+        assert show({**first_slot, (19, 218, 20, 284): 0x85AA3ED3}) == ["Right"]
+        second_slot = {**first_slot, (59, 218, 60, 284): 0x85AA3ED3}
+        assert show(second_slot) == ["A"]
+        assert not show(second_slot)
+        clock.monotonic.return_value = 19
+        assert show(second_slot) == ["A"]
+        assert show({**box, shop.TOTAL: 0x21469BE5, (22, 240, 50, 268): 0x938A97AE,
+                     (64, 240, 89, 268): 0x6B7CAD32}) == ["B"]
+        assert show({shop.DECK_ICON: 0xB700C13E}) == ["Right"]
+        for value in (0x7E866FB0, 0x9A25E165, 0xFEECBAF0):
+            assert show({shop.TITLE: value}) == ["Right"]
+        assert show({shop.TITLE: shop.DRAGON}) == ["A"]
+        assert show({shop.DECK_ICON: 0xC7F72325}) == ["A"]
+        mixed = {shop.TITLE: shop.DRAGON, shop.DECK_ICON: 0x9C1FD6D6, (118, 360, 245, 380): 0x54113F1C}
+        for x, y, amount in ((40, 198, "2000"), (52, 365, "2300")):
+            for digit in amount:
+                mixed[x, y, x + 11, y + 12] = shop.DIGITS[digit]
+                x += 11
+        assert show(mixed) == ["X"]
+        for action, button in ((0x64D00A80, "A"), (0x3D3710F9, "Down"), (0x64D00A80, "A"), (0x88DA6DA5, "X")):
+            assert show({shop.ACTIONS: action}) == [button]
+        preview = {shop.TITLE: 0xB065EE7F, shop.ACTIONS: 0xD7B0A9DA}
+        assert show(preview) == ["B"]
+        assert not show(preview)
+        clock.monotonic.return_value = 22
+        assert not show({shop.ACTIONS: preview[shop.ACTIONS]})
+        assert not show({shop.TITLE: preview[shop.TITLE]})
+        assert show(preview) == ["B"]
+        assert not show(preview)
         return True
 
     monkeypatch.setattr(shop, "run_window", window)
-    shop.play(None, 100)
+    if price == 100:
+        shop.play(None, price)
+    else:
+        shop.play(None, price, 2000, 2)

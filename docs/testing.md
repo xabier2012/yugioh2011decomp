@@ -874,6 +874,12 @@ run `python tools/check_shop_list.py build/eur` and
 `python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur --deck-price 2000`.
 Use `build/eur/mod --deck-price 1000` for both commands after the price edit.
 
+For [two boosters and a deck](formats/save.md#keep-booster-slots-in-box-order),
+append `--boosters 2` to the melonDS deck purchase command above.
+Run `python tools/check_shop_draw.py build/eur/mod --booster-only` for
+the slot order edit. The ARM check also covers the booster cursor and
+five card columns across one to three visible rows.
+
 For the [booster draw](formats/save.md#choose-the-fifth-card-rarity-in-rise-of-destiny),
 run `python tools/check_shop_draw.py build/eur`. For tier 2, run
 `python tools/check_shop_draw.py build/eur/mod --tier 2` and

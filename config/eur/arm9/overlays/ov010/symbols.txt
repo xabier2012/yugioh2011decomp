@@ -127,9 +127,9 @@ func_ov010_021572cc kind:function(arm,size=0x1ec) addr:0x021572cc
 func_ov010_021574b8 kind:function(arm,size=0x1dc) addr:0x021574b8
 func_ov010_02157694 kind:function(arm,size=0x88) addr:0x02157694
 func_ov010_0215771c kind:function(arm,size=0x440) addr:0x0215771c
-func_ov010_02157b5c kind:function(arm,size=0x98) addr:0x02157b5c
-func_ov010_02157bf4 kind:function(arm,size=0x28) addr:0x02157bf4
-func_ov010_02157c1c kind:function(arm,size=0x30) addr:0x02157c1c
+ShopDraw_UpdateCursor kind:function(arm,size=0x98) addr:0x02157b5c
+ShopDraw_ShowBoosterCursor kind:function(arm,size=0x28) addr:0x02157bf4
+ShopDraw_ShowCardCursor kind:function(arm,size=0x30) addr:0x02157c1c
 func_ov010_02157c4c kind:function(arm,size=0x174) addr:0x02157c4c
 ShopDraw_LoadStructureDeck kind:function(arm,size=0x44) addr:0x02157dc0
 func_ov010_02157e04 kind:function(arm,size=0x12c) addr:0x02157e04
@@ -228,7 +228,7 @@ data_ov010_02159dfc kind:bss addr:0x02159dfc
 data_ov010_02159e18 kind:bss addr:0x02159e18
 data_ov010_02159e38 kind:bss addr:0x02159e38
 data_ov010_02159e44 kind:bss addr:0x02159e44
-data_ov010_02159f00 kind:bss addr:0x02159f00
+gShopDrawCursors kind:bss addr:0x02159f00
 data_ov010_02159f04 kind:bss addr:0x02159f04
 data_ov010_02159f10 kind:bss addr:0x02159f10
 data_ov010_02159f2c kind:bss addr:0x02159f2c

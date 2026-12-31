@@ -125,6 +125,8 @@ class ShopList(Shop):
         self.checkout(2 * price, True)
         self.cpu.mem_write(ROWS + STRIDE * packs.index(61) + 0x10, b"\x01")
         total(2 * price + deck_price)
+        self.checkout(2 * price + deck_price - 1, False)
+        self.checkout(2 * price + deck_price, True)
         self.cpu.mem_write(ROWS + STRIDE * index + 0x14, bytes(4))
         total(price + deck_price)
         self.checkout(price + deck_price - 1, False)

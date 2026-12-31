@@ -75,6 +75,31 @@ def test_save_outline_tracks_only_the_expected_origin(monkeypatch):
     assert not menu.save_outline(pixels, 10)
 
 
+@pytest.mark.parametrize("minimum", [79, 80])
+def test_card_list_preserves_collection_and_pack(minimum):
+    before = bytes(0x10000)
+    staged = menu.stage_card_list(before)
+    profile = PROFILES[1]
+    end = profile + PROFILE_SIZE - 4
+    assert staged[profile + 0x2278:profile + 0x227C] == bytes([1, 16, 79, 0])
+    assert staged[profile + 0x2D48:profile + 0x2D4B] == b"\x00\xc0\xff"
+    assert struct.unpack_from("<I", staged, end)[0] == zlib.crc32(staged[profile:end])
+    after = bytearray(staged)
+    target = PROFILES[0]
+    after[target:target + PROFILE_SIZE] = staged[profile:profile + PROFILE_SIZE]
+    if minimum == 79:
+        after[target + 0x23A8] |= 32
+        after[target + 0x2D48] = 1
+    menu.check_card_list(staged, after, minimum)
+    with pytest.raises(SystemExit):
+        menu.check_card_list(staged, after, 80 if minimum == 79 else 79)
+    for offset in (0x906, 0x116F, 0x2278, 0x2279, 0x227A, 0x227B, 0x23A8, 0x2D48):
+        corrupt = after.copy()
+        corrupt[target + offset] ^= 1
+        with pytest.raises(SystemExit):
+            menu.check_card_list(staged, corrupt, minimum)
+
+
 def test_menu_uses_both_screens(monkeypatch, tmp_path):
     # The lower-screen coordinates include the height of the upper screen.
     screen = Image.new("RGB", (256, 384), (1, 2, 3))

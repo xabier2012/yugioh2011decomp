@@ -978,6 +978,14 @@ enabling the counter edit. Both test pack 5 locked and available in
 ARM. Use `--melonds C:/tools/melonDS.exe` only with the temporary
 seed and tier controls in the guide. It buys one booster per boot.
 
+For the [Card List threshold](formats/save.md#change-when-a-booster-gets-a-card-list),
+run `python tools/check_menu_unlocks.py build/eur`. For the edit use
+`build/eur/mod --card-list 79`. The ARM check includes the first and
+last regular boosters, multiple lists, repeat visits and a forced
+notice. In `tools/check_melonds_menu_save.py`, use `--card-list 80` for
+the original rule and `--card-list 79` for the edit. The saved row
+stays at 79% in both tests.
+
 For the [collection discount](formats/save.md#discount-a-booster-as-the-collection-grows),
 run `python tools/check_shop_list.py build/eur/mod --price 100 --min-percent 9`
 and `python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod --split --reopen-price 100`.

@@ -101,7 +101,7 @@ class Shop(Machine):
             for pack in ALWAYS:
                 self.cpu.mem_write(self.profile + PACKS + 4 * (pack - 1), b"\x01")
             if module == 18:
-                result = self.call("func_ov018_0215b4cc", thumb=False, limit=5000000)
+                result = self.call("MainMenu_RegisterPacks", thumb=False, limit=5000000)
                 expect("menu pack notice", result, int(minimum == 49))
             else:
                 # Stop after the shop has built its second mask, before filling the rows.

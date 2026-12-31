@@ -22,3 +22,7 @@ src/ov018/menu_palette.c:
     complete
     .text       start:0x021575bc end:0x02157838
     .rodata     start:0x0215bc5c end:0x0215bc60
+
+src/ov018/menu_unlocks.c:
+    complete
+    .text       start:0x0215b4cc end:0x0215b818

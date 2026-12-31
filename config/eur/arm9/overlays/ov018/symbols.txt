@@ -187,11 +187,11 @@ func_ov018_0215adc0 kind:function(arm,size=0x2d4) addr:0x0215adc0
 func_ov018_0215b094 kind:function(arm,size=0xb8) addr:0x0215b094
 func_ov018_0215b14c kind:function(arm,size=0xc8) addr:0x0215b14c
 func_ov018_0215b214 kind:function(arm,size=0x2b8) addr:0x0215b214
-func_ov018_0215b4cc kind:function(arm,size=0x7c) addr:0x0215b4cc
-func_ov018_0215b548 kind:function(arm,size=0x104) addr:0x0215b548
-func_ov018_0215b64c kind:function(arm,size=0x68) addr:0x0215b64c
-func_ov018_0215b6b4 kind:function(arm,size=0xe4) addr:0x0215b6b4
-func_ov018_0215b798 kind:function(arm,size=0x80) addr:0x0215b798
+MainMenu_RegisterPacks kind:function(arm,size=0x7c) addr:0x0215b4cc
+MainMenu_ApplyStoryUnlocks kind:function(arm,size=0x104) addr:0x0215b548
+MainMenu_UnlockCardLists kind:function(arm,size=0x68) addr:0x0215b64c
+MainMenu_HasDuelFlags kind:function(arm,size=0xe4) addr:0x0215b6b4
+MainMenu_HasDuelResults kind:function(arm,size=0x80) addr:0x0215b798
 data_ov018_0215b818 kind:data(any) addr:0x0215b818
 data_ov018_0215b824 kind:data(any) addr:0x0215b824
 data_ov018_0215b84c kind:data(any) addr:0x0215b84c

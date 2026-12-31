@@ -486,6 +486,51 @@ all copy counts and checks the profile with the linked ARM loader
 after each purchase. The save records quantities. Only the ARM draw
 check reads the five CIDs in order.
 
+## Change when a booster gets a Card List
+
+Set `CARD_LIST_MIN_PERCENT` to 79 instead of 80 in
+[menu_unlocks.c](../../src/ov018/menu_unlocks.c). Choose a whole
+percent from 1 to 100. This changes when packs 1 through 59 unlock
+their lists. [Shop availability](#unlock-pack-6-earlier-in-the-shop)
+and [prices](#discount-a-booster-as-the-collection-grows) are separate.
+
+For RISE OF DESTINY, 42 of 53 different cards give 79% and 43 give 81%.
+[ShopList_UpdateCompletion](../../src/ov010/shop_list.c) rounds down
+and writes byte 2 of each [pack row](#pack-records-and-the-rotating-slot).
+The main menu reads that saved byte without recounting the collection.
+
+```sh
+ninja sha1 shift-setup shift-menu
+python tools/check_menu_unlocks.py build/eur build/eur/shift-setup build/eur/shift-menu
+python tools/check_melonds_menu_save.py C:/tools/melonDS.exe build/eur --card-list 80
+# Set CARD_LIST_MIN_PERCENT to 79.
+ninja mod
+python tools/check_menu_unlocks.py build/eur/mod --card-list 79
+python tools/check_melonds_menu_save.py C:/tools/melonDS.exe build/eur/mod --card-list 79
+# Restore 80.
+ninja sha1 mod
+```
+
+The two melonDS runs use an isolated English save with pack 6 available
+and its percentage set to 79. Both keep the same card collection. With
+80 the structure deck notice appears alone. With 79 the Card List notice
+comes first. The new profile has bit 5 set at +0x23A8 and a stamp for
+event 212. The pack row, collection and story stay unchanged. The only
+changed byte in overlay 18 is the comparison at 0x0215B674.
+
+For a zero-based pack index `i`, the menu tests flag `i` and sets it
+through [Save_SetEventFlag](../../src/main/save.c), which requests
+event `207 + i`. The caller queues notice 16 once for any number of new
+lists, then notice 26 to save. The same rows produce neither on a
+repeat visit. Raising the threshold does not revoke a list. Pack 60
+and the structure decks do not qualify.
+
+Bit 14 of the word at profile +0x2444 can also request notice 16.
+The caller clears this bit even if no list changes. The ARM check
+exercises this path separately. It runs the relevant parts of menu
+initialization with prepared registers and a fixed date, skipping
+unrelated reward checks.
+
 ## Discount a booster as the collection grows
 
 In [shop_list.c](../../src/ov010/shop_list.c), set `SHOP_PACK_6_PRICE`

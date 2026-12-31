@@ -1020,8 +1020,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     covers a second boot in melonDS. Both boxes refill and the deck
     stays sold out. [Purchase writeback](formats/save.md#save-booster-counters-by-pack-id)
     now links from C. The [next purchase](formats/save.md#check-the-fifth-card-on-the-next-purchase)
-    can finish the RISE collection with 52 cards acquired. Check
-    display limits and the Card List notice threshold. The
+    can finish the RISE collection with 52 cards acquired. The
+    [Card List threshold](formats/save.md#change-when-a-booster-gets-a-card-list)
+    now links from C. Check the list contents after the unlock and
+    the shop display limits. The
     [shared card check](formats/save.md#change-one-rarity-for-a-card-in-two-boxes)
     covers a single overlapping card in packs 6 and 33. Test a pair
     with multiple shared cards and different initial rarities.

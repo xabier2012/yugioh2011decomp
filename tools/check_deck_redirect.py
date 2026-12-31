@@ -101,6 +101,8 @@ def change_value(files, edited=None):
 class StoryDuel(StoryReplay):
     """Run the two original scripts, including the 0xA81 handler and PAC lookups."""
 
+    field_script = "car01"
+    skip_window = True
     reading_decks = False
 
     def intercept(self, cpu, pc, size, name):
@@ -127,6 +129,9 @@ class StoryDuel(StoryReplay):
             return
         count = {"Story_PrepareDuel": 2, "DuelSetup_SetDeck": 2, "DuelSetup_SetOpponentFromRow": 3}[name]
         self.calls.append((name, *(cpu.reg_read(reg) for reg in ARGS[:count])))
+
+    def menu_variables(self):
+        return {0x27E0: 1, 3: 0}
 
     def menu(self, slots, cancel):
         """Enter the actor interaction and supply the menu reply, not the event ID."""
@@ -207,6 +212,8 @@ class StoryDuel(StoryReplay):
         stop = self.addr[LOADER] + 0x310
         waits = []
         writes = []
+        # duel01 enables the skip window only for selected event ranges.
+        initial_writes = [(0x2712, 1)] if self.skip_window else []
         for _ in range(32):
             command, _ = self.command(b.label, b.script.code, b.vm, b.data)
             arg = self.word(b.data + 4)
@@ -217,7 +224,7 @@ class StoryDuel(StoryReplay):
                     expect("before skip window", arg, 5)
                     self.skip_input(slots[18], 1, 2, skip=False)
                 if len(waits) == 2:
-                    expect("skip window", (arg, writes), (25, [(0x2712, 1)]))
+                    expect("skip window", (arg, writes), (25, initial_writes))
                     self.skip_input(slots[18], 0, 0, skip=False)
                     self.skip_input(slots[18], 2, 1, skip=False)
                     if skip:
@@ -234,7 +241,7 @@ class StoryDuel(StoryReplay):
                 if arg == 0x2728:
                     b.pending(0x3603, 0x900, 0x2728, 1)
                     expect("intro waits", waits, [5, 25, 30, 30, 60, 30, 35, 5])
-                    expect("skip window", writes, [(0x2712, 1), (0x2712, 0)])
+                    expect("skip window", writes, initial_writes + [(0x2712, 0)])
                     return
                 writes.append((arg, self.word(b.data + 8)))
                 b.finish()
@@ -255,16 +262,17 @@ class StoryDuel(StoryReplay):
         e = self.encounter
         b.bind(script)
         slots = {r.slot: r.target for r in rows}
-        if stem == "car01":
+        if stem == self.field_script:
             for cancel in (True, False):
-                with self.maps.isolated(), b.case(stem, {0x27E0: 1, 3: 0}):
+                with self.maps.isolated(), b.case(stem, self.menu_variables()):
                     self.menu(slots, cancel)
             return
 
         # Stop both shortcuts at the same dispatch as the unskipped scene.
         # Execute the full handler once after comparing the requests.
         expect("duel slots", (slots[3], slots[18]), (0x64A9, 0x6511))
-        for skip in ((1, 0), (0, 2), None):
+        cases = ((1, 0), (0, 2), None) if self.skip_window else (None,)
+        for skip in cases:
             with self.maps.isolated(), b.case(stem, {}):
                 self.cpu.mem_write(b.story_save, self.story)
                 self.intro(slots, skip)
@@ -292,7 +300,8 @@ class StoryDuel(StoryReplay):
             ("DuelSetup_SetDeck", 0, self.addr["gSaveProfile"] + 0xEC),
             ("DuelSetup_SetOpponentFromRow", 1, e.participant, e.row),
         ])
-        expect("return script", self.cpu.mem_read(b.story_save + 4, 14), b"data/car01.ws\0")
+        path = f"data/{self.field_script}.ws\0".encode("ascii")
+        expect("return script", self.cpu.mem_read(b.story_save + 4, len(path)), path)
         self.config = bytes(self.cpu.mem_read(self.addr["gDuelSetup"], SETUP_SIZE))
 
     def select(self, encounter, stem):
@@ -312,7 +321,7 @@ class StoryDuel(StoryReplay):
         enemy = members["deck"][stem.lower() + ".ydc"]
         decks = [player, bytes(expected_deck(enemy))]
         expect("required opponent main deck size", struct.unpack_from("<I", decks[1])[0], 40)
-        self.story_requests("car01", False)
+        self.story_requests(self.field_script, False)
         self.story_requests("duel01", False)
 
         status, index, names = "/Bin/EnemyStatus.bin", "/Bin/DECK_FileIdx.bin", "/Bin/DECK_FileName.bin"

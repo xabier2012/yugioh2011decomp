@@ -355,6 +355,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    with a fixed turn and shuffle seed in the shop script.
    [Borrow Narumi's deck](formats/cards.md#borrow-narumis-deck-for-one-duel)
    while preserving both player decks and Salida's setup.
+   [Change the opponent for one campaign invitation](formats/rpg_ws.md#change-the-opponent-after-wests-invitation)
+   without changing the map dialogue or the other duel.
    [Set starting DP](formats/save.md#change-starting-duel-points) and
    compare New Game with Continue from an earlier save in melonDS.
    [Cap download counters](formats/save.md#limit-downloaded-duel-results)

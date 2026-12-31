@@ -298,8 +298,8 @@ def verify_collection(link, data, board, multiplier=1, *, next_sheet=None, resum
         return copies
 
 
-def start(link, deck, *, salida=False, show_prizes=False, board=None, save_next=False):
-    """Return from shopping for Narumi or from event 770 for Salida Noula."""
+def start(link, deck, *, salida=False, show_prizes=False, board=None, save_next=False, campaign_event=None):
+    """Stage a shop visit or a pending duel in a temporary cartridge."""
     with ExitStack() as hooks:
         cart = StorySave(Replay(link), hooks)
         cart.store(cart.addr["gSaveLockId"], LOCK)
@@ -320,8 +320,12 @@ def start(link, deck, *, salida=False, show_prizes=False, board=None, save_next=
         marker, = struct.unpack_from("<H", deck, 12)
         named = struct.pack("<B21sHB3x", 1, b"My Deck", marker, 0) + deck
         cart.cpu.mem_write(cart.profile + 0xEC, named)
-        cart.cpu.mem_write(cart.story + 4, b"data/car01.ws\0")
-        flags = ((0x27E0, 1), (0x2797, int(not salida)), (3, SALIDA.event if salida else 0), (0x2728, int(salida)))
+        if campaign_event is None:
+            cart.cpu.mem_write(cart.story + 4, b"data/car01.ws\0")
+            flags = ((0x27E0, 1), (0x2797, int(not salida)), (3, SALIDA.event if salida else 0), (0x2728, int(salida)))
+        else:
+            cart.cpu.mem_write(cart.story + 4, b"data/duel01.ws\0")
+            flags = ((3, campaign_event),)
         for key, value in flags:
             if value:
                 cart.call("Save_SetVariable", key, value)
@@ -332,7 +336,7 @@ def start(link, deck, *, salida=False, show_prizes=False, board=None, save_next=
         cart.load_copy(1, 0, False, language=1)
         expect("saved deck", cart.cpu.mem_read(cart.profile + 0xEC, len(named)) == named, True)
         for key, value in flags:
-            expect("shop flags", cart.call("Save_GetVariable", key), value)
+            expect("story flags", cart.call("Save_GetVariable", key), value)
         return bytes(cart.backup)
 
 
@@ -555,7 +559,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
          hint_display=None, banish_target=False, summon_turn=None, deal_order=None, take_double=False, triple=False,
          marker_column=None, hand_repeat=None, marker_min=None, charity_draw=None, charity_text=False,
          charity_keep=1, robo_return=None, charity_min=None, sanctity_hand=None, sanctity_empty=False,
-         starter_card=None):
+         starter_card=None, versus=None):
     duel_row = 1 if salida else 2
     invitation = 0xC101821A if salida else 0xAC0C5A72
     spells = SALIDA_SPELLS if salida else SPELLS
@@ -601,8 +605,12 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
             elif crc(STORY) == STEPS[4][2] and crc((55, 197, 196, 211)) == 0x515D3645:
                 advance(1.5)
                 phase = "shop counter" if salida else "shop return"
+                if versus is not None:
+                    phase = "campaign duel"
                 if resume and not hint_display:
                     phase = "walk to counter"
+        elif phase == "campaign duel":
+            return versus(crc)
         elif phase == "walk to counter":
             if at_save_point(screen):
                 time.sleep(1.6)
@@ -1178,6 +1186,21 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
         raise SystemExit(f"timeout waiting for {phase} with {count} extra cards")
 
 
+@contextmanager
+def duel_session(emulator, rom, save, *, limit_fps=True):
+    with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
+        root = Path(tmp)
+        shutil.copyfile(emulator, root / "melonDS.exe")
+        shutil.copyfile(rom, root / "test.nds")
+        keyboard = "".join(f"{button} = {key}\n" for button, (key, _) in KEYS.items())
+        (root / "melonDS.toml").write_text(
+            f"LimitFPS = {str(limit_fps).lower()}\n[Instance0]\n[Instance0.Keyboard]\n{keyboard}"
+            f"[Instance0.Firmware]\nLanguage = {FIRMWARE.index('EN')}\n", encoding="ascii",
+        )
+        (root / "test.sav").write_bytes(save)
+        yield root
+
+
 def check(emulator, link, rom, save, count, value, first_spell=None, fossil_target=None, ravine_target=None, *,
           salida=False, after_win=None, memory_stars=1, prize_row=None, board=None, multiplier=1, clear_pairs=None, save_next=False,
           fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume_next=None,
@@ -1185,17 +1208,7 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
           double_factor=None, triple=False, marker_column=None, hand_repeat=None, marker_min=None, charity_draw=None, charity_text=False,
           charity_keep=1, robo_return=None, charity_min=None, sanctity_hand=None, sanctity_empty=False,
           starter_card=None):
-    with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
-        root = Path(tmp)
-        shutil.copyfile(emulator, root / "melonDS.exe")
-        shutil.copyfile(rom, root / "test.nds")
-        keyboard = "".join(f"{button} = {key}\n" for button, (key, _) in KEYS.items())
-        limit_fps = not after_win or board is not None
-        (root / "melonDS.toml").write_text(
-            f"LimitFPS = {str(limit_fps).lower()}\n[Instance0]\n[Instance0.Keyboard]\n{keyboard}"
-            f"[Instance0.Firmware]\nLanguage = {FIRMWARE.index('EN')}\n", encoding="ascii",
-        )
-        (root / "test.sav").write_bytes(save)
+    with duel_session(emulator, rom, save, limit_fps=not after_win or board is not None) as root:
         play(root, count, value, first_spell, fossil_target, ravine_target, salida=salida,
              after_win=after_win, memory_stars=memory_stars, prize_row=prize_row, collect=board is not None,
              clear_pairs=clear_pairs, save_next=save_next, fusion_top=fusion_top, prefer_dragon=prefer_dragon,

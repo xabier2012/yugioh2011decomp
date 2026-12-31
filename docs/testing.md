@@ -39,6 +39,9 @@ listed script directly, for example
 [edit-specific flags](shift.md#change-the-fossil-dig-level-limit) when
 testing a modified build. The ordinary shop job uses the original turn
 selection. Use the fixed-deal shop test to compare the first spell.
+For the [West to Nico edit](formats/rpg_ws.md#change-the-opponent-after-wests-invitation),
+run `check_campaign_duels.py` with the base and PAC directories. Add
+`--melonds` and the executable path to compare the event 10 panels.
 For a [starter card edit](formats/cards.md#change-a-starter-card),
 pass the main slot and CID to `check_starter_profile.py` with the base
 and PAC build directories. Add `--melonds` and the executable path to

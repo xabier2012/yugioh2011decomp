@@ -37,6 +37,8 @@ for recognized labels, backgrounds and race calls.
   but cannot check the meaning of individual data references.
 * [`paths.csv`](#edit-resource-paths) lets you redirect individual resource
   paths while keeping the binary data file intact.
+* [`campaign_duels.csv`](#change-the-opponent-after-wests-invitation) selects
+  West or Nico for the two `kch01` invitations.
 * [`shop_duels.csv`](#choose-who-starts-a-shop-duel) sets the opening turn,
   shuffle seed and [route after a win](#return-to-the-shop-after-a-win)
   for each shop opponent.
@@ -4263,6 +4265,64 @@ two participants. The return script is `data/car01.ws`.
 | --- | --- | --- | --- |
 | 0x4142 / 0x414B | 760 | 0x2A04 / 0x42BC | 22 / 31 |
 | 0x42E1 / 0x42EA | 770 | 0x2A40 / 0x42CA | 23 / 1031 |
+
+### Change the opponent after West's invitation
+
+To keep West's dialogue but face Nico in the duel, edit the opponent
+for event 10. Use a fresh directory and save your current configure
+options. The [script editor](../../tools/rpg_ws.py) exports this table
+for `duel01.lzws`. Older exports without it still build.
+
+```sh
+python tools/rpg_ws.py export extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/duel01.lzws ../campaign-test/RPG_SCRIPT_J/duel01.lzws
+python tools/configure.py eur --rpg-ws ../campaign-test
+ninja sha1 pac-sha1
+```
+
+In `../campaign-test/RPG_SCRIPT_J/duel01.lzws/campaign_duels.csv`,
+change `10,West` to `10,Nico`. Both rows now select Nico.
+
+```csv
+event,opponent
+10,Nico
+20,Nico
+```
+
+```sh
+ninja pac
+python tools/check_campaign_duels.py build/eur build/eur/pac --melonds C:/tools/melonDS.exe
+```
+
+Each event accepts either name. Keep one row per event. The editor
+rejects unknown opponents, changed duel calls and conflicting edits
+to the record key or participant rows in `data.bin`.
+
+| Event | Original invitation in kch01 | Record / return path in duel01 | Original opponent |
+| --- | --- | --- | --- |
+| 10 | Actor 3, speaker 219, line 14 | 0x2284 / 0x3FD2 | West, row 85, My Almighty Legend |
+| 20 | Actor 2, speaker 220, line 27 | 0x22C0 / 0x3FE0 | Nico, row 86, Pretty & Prettier |
+
+The [ARM check](../../tools/check_campaign_duels.py) enters the two
+actor interactions with flag `0x2976` clear. West reads `0x27E9` clear.
+Nico reads it set, with `0x27EB`, `0x2834` and `0x27EA` clear. The test
+supplies the menu choice, acknowledges presentation commands and checks
+cancellation. Choosing Duel writes the event to variable 3 and requests
+`data/duel01.ws`. Both records return to `data/kch01.ws`.
+
+Only the opponent halfword at `data.bin` offset `0x2280` changes in
+the example. [Story_PrepareDuel](../../src/main/story_duel.c) reads
+the first saved deck in both mode 0 encounters. The two saved decks
+stay intact. The modified event 10 produces the same complete duel
+setup as event 20, which remains unchanged.
+
+Omit `--melonds` for the file and ARM checks alone. The Windows
+melonDS 1.1 test starts both ROMs from the same temporary English save
+at the transition to event 10. The turn contest changes from West
+(750) to Nico (780) with the corresponding deck name. This skips
+the earlier story and stops before the duel result. It does not
+establish which duel comes first in a new campaign.
+
+Restore `10,West`, run `ninja pac-sha1` and restore your configure options.
 
 ### The shop duel presentation
 

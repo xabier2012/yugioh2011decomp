@@ -891,6 +891,55 @@ def test_condition_on_new_line(tmp_path, group, first):
         ws.build(source.rename(tmp_path / "other.lzws"), folder, output, extra=extra)
 
 
+def campaign_template():
+    code = bytearray(b"\xc3" * 0x3A48)
+    data = bytearray(0x2300)
+    for ip, address, path, key, row in ((0x3A34, 0x2284, 0x3FD2, 3, 85), (0x3A3D, 0x22C0, 0x3FE0, 4, 86)):
+        struct.pack_into("<BHBHBh", code, ip, 0xB8, address, 0xBB, path, 0xE9, 0x203C - ip - 9)
+        struct.pack_into("<3H", data, address - 8, key, 0, row)
+    return ws.Script(b"src\\duel01.ws", 0, bytes(code), bytes(data))
+
+
+def test_campaign_edits_only_the_chosen_opponent(tmp_path):
+    script = campaign_template()
+    source, folder, output = tmp_path / "duel01.lzws", tmp_path / "edit", tmp_path / "out"
+    source.write_bytes(script.pack())
+    ws.export(source, folder)
+    table = folder / "campaign_duels.csv"
+    header = "event,opponent\n"
+    assert table.read_text() == header + "10,West\n20,Nico\n"
+    ws.build(source, folder, output)
+    assert source.read_bytes() == output.read_bytes()
+    for name, pos, row in (("Nico", 0x2280, 86), ("West", 0x22BC, 85)):
+        table.write_text(header + f"20,{name}\n10,{name}\n")
+        ws.build(source, folder, output)
+        expected = bytearray(script.data)
+        struct.pack_into("<H", expected, pos, row)
+        assert ws.parse(output.read_bytes()).data == expected
+    table.unlink()
+    ws.build(source, folder, output)
+    assert source.read_bytes() == output.read_bytes()
+
+
+@pytest.mark.parametrize("rows", ["10,Nico\n", "10,West\n10,Nico\n", "30,Nico\n", "10,220\n", "20,West,10\n"])
+def test_campaign_rejects_bad_rows(rows):
+    script = campaign_template()
+    with pytest.raises(ValueError, match="campaign_duels.csv"):
+        ws.build_campaign_duels(script, script.code, script.data, io.StringIO("event,opponent\n" + rows))
+
+
+def test_campaign_rejects_conflicting_inputs():
+    script = campaign_template()
+    stream = io.StringIO("event,opponent\n10,Nico\n20,Nico\n")
+    code, data = bytearray(script.code), bytearray(script.data)
+    code[0x3A35] ^= 1
+    data[0x2280] = 86
+    with pytest.raises(ValueError, match="calls differ"):
+        ws.build_campaign_duels(script, code, script.data, stream)
+    with pytest.raises(ValueError, match="conflicting campaign"):
+        ws.build_campaign_duels(script, script.code, data, stream)
+
+
 def shop_template():
     code = bytearray(b"\xc3" * 0x3C28)
     data = bytearray(0x2A90)

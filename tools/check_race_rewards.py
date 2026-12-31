@@ -10,7 +10,7 @@ import bgtiles
 import card_picture64
 import pac
 from card_prop import CID_FIRST, INDEX_MASK
-from check_display_cells import SCRATCH, expect
+from check_display_cells import SCRATCH, STACK, expect
 from check_exchange_menu import COLLECTION, COLLECTION_SIZE, FLAGS
 from check_melonds_exchange import STEPS, STORY, field_session, press
 from check_melonds_menu_save import check_save as check_menu_save
@@ -19,12 +19,19 @@ from check_race_pattern import ROM, StoryReplay, race_machine
 from check_story_grant import prepare
 from check_story_rewards import card_tables, presentation
 from unicorn import UC_HOOK_CODE
-from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0
+from unicorn.arm_const import (
+    UC_ARM_REG_LR,
+    UC_ARM_REG_PC,
+    UC_ARM_REG_R0,
+    UC_ARM_REG_R6,
+    UC_ARM_REG_R7,
+    UC_ARM_REG_SP,
+)
 
 LISTS = ((3542, 3429, 3444), (3530, 3531, 3561), (3528, 3456, 3539), (3527, 3559, 3543), (3435, 3570, 3514))
 
 
-def boundaries(link, edited):
+def boundaries(link, edited, override):
     """Supply rolls on both sides of each cutoff, including the last common index."""
     game = race_machine(link, "ov034")
     cpu = game.cpu
@@ -41,6 +48,8 @@ def boundaries(link, edited):
         for pattern, limits in enumerate(((1, 8), (5, 15), (12, 30))):
             for bonus in (0, 30):
                 low, high = (100, 100) if edited and not pattern else limits
+                if override and (course, pattern) == tuple(override[:2]):
+                    low, high = override[2:]
                 low += bonus
                 high += bonus
                 tag = course | (0x4000 if bonus else 0)
@@ -58,8 +67,36 @@ def boundaries(link, edited):
     print(f"{count} draw cases across five lists, three patterns and both tag states")
 
 
-def direct_return(link, edited):
-    """Run the caller with the linked PRNG. Seed 0 gives rolls 0, 88, 98, 45 and 22."""
+def seeded_cards(low, high, ones):
+    """Course value 3, seed 17. Each tuple gives roll, local group 1 pick and common pick."""
+    draws = ((7, 3559, 3408), (25, 3543, 3508), (52, 3559, 3579), (83, 3543, 3456), (17, 3559, 3589))
+    cards = []
+    for i, (roll, local, common) in enumerate(draws):
+        if i < ones and roll < low:
+            cards.append(3527)
+        else:
+            cards.append(local if roll < high else common)
+    return tuple(cards)
+
+
+def screen_draw(game, report, seed, cards):
+    """Run the second caller from its buffer clear up to the return from the draw."""
+    cpu, addr = game.cpu, game.addr
+    screen = addr["func_ov034_0215f96c"]
+    output = addr["data_ov034_02163a34"]
+    expect("screen report", cpu.mem_read(addr["gRaceScreenResult"], 4), struct.pack("<I", report))
+    cpu.mem_write(output, b"\x55" * 24)
+    game.call("srand", seed)
+    cpu.reg_write(UC_ARM_REG_R6, 0)
+    cpu.reg_write(UC_ARM_REG_R7, 0)
+    cpu.reg_write(UC_ARM_REG_SP, STACK)
+    cpu.emu_start(screen + 0x260, screen + 0x294, count=200000)
+    expect("screen draw returned", cpu.reg_read(UC_ARM_REG_PC), screen + 0x294)
+    expect("screen prizes", struct.unpack("<6i", cpu.mem_read(output, 24)), (*cards, -1, 0, 0, 0))
+
+
+def direct_return(link, edited, override):
+    """Compare both callers with the linked PRNG and return five prizes for black01."""
     game = race_machine(link, "ov034")
     cpu, addr = game.cpu, game.addr
     report = addr["data_020b6d90"]
@@ -68,25 +105,34 @@ def direct_return(link, edited):
     effects = addr["data_020b910c"]
     cpu.mem_write(effects + 0x2C, struct.pack("<I", 0x10001))
     cpu.mem_write(effects + 0x34, bytes(4))
-    cpu.mem_write(addr["gOverlayState"], bytes(0x28))
     cpu.mem_write(addr["gOverlayContext"], struct.pack("<I", 0x02240000))
     for key in range(16, 22):
         game.call("Save_SetVariable", key, 77)
-    game.call("srand", 0)
-    game.call("func_ov034_0215d220", thumb=False)
-    variables = {key: game.call("Save_GetVariable", key) for key in (8, 16, 17, 18, 19, 20, 21)}
-    cards = (3542, 3561) if edited else (3527, 3425)
-    expect("direct return", tuple(variables.values()), (1, *cards, 0, 0, 0, 10))
-    # Fill all five slots, including duplicate grants on the edited link.
-    cpu.mem_write(report + 0x40, struct.pack("<II", 2, 3))
-    cpu.mem_write(addr["gOverlayState"], bytes(0x28))
-    game.call("srand", 0)
-    game.call("func_ov034_0215d220", thumb=False)
+
+    def draw(seed, ones, zeros, cards):
+        cpu.mem_write(report + 0x40, struct.pack("<II", ones, zeros))
+        cpu.mem_write(addr["gOverlayState"], bytes(0x28))
+        game.call("srand", seed)
+        game.call("func_ov034_0215d220", thumb=False)
+        variables = {key: game.call("Save_GetVariable", key) for key in (8, 16, 17, 18, 19, 20, 21)}
+        expect(f"direct return, seed {seed}", tuple(variables.values()), (1, *cards, *([0] * (5 - len(cards))), 10))
+        return variables
+
+    if not edited:
+        low, high = override[2:] if override and tuple(override[:2]) == (3, 0) else (1, 8)
+        pair = seeded_cards(low, high, 1)[:2]
+        draw(17, 1, 1, pair)
+        screen_draw(game, report, 17, pair)
+        print(f"seed 17, direct and screen draws: {pair}")
+        if override and tuple(override[:2]) == (3, 0):
+            return draw(17, 2, 3, seeded_cards(low, high, 2))
+
+    # Keep the original seed 0 examples, with rolls 0, 88, 98, 45 and 22.
+    pair = (3542, 3561) if edited else (3527, 3425)
+    draw(0, 1, 1, pair)
+    screen_draw(game, report, 0, pair)
     cards = (3542, 3542, 3561, 3561, 3531) if edited else (3527, 3425, 3508, 3565, 3507)
-    for key in variables:
-        variables[key] = game.call("Save_GetVariable", key)
-    expect("full report", tuple(variables.values()), (1, *cards, 10))
-    return variables
+    return draw(0, 2, 3, cards)
 
 
 class Grants(StoryReplay):
@@ -206,11 +252,20 @@ def check_presentation(emulator, link, cid, members):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("link", type=Path)
-    parser.add_argument("--edited", action="store_true", help="expect the course 5 and pattern 0 example")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--edited", action="store_true", help="expect the global pattern 0 and course 5 card edits")
+    mode.add_argument("--cutoffs", type=int, nargs=4, metavar=("LIST", "PATTERN", "EXCLUSIVE", "LOCAL"),
+                      help="expect one list and pattern override with the original cards")
     parser.add_argument("--melonds", type=Path, help="check the first prize and the DP receipt on Windows")
     args = parser.parse_args()
-    boundaries(args.link, args.edited)
-    variables = direct_return(args.link, args.edited)
+    if args.cutoffs:
+        course, pattern, low, high = args.cutoffs
+        if not (0 <= course < 5 and 0 <= pattern < 3 and 0 <= low <= high <= 100):
+            parser.error("use list 0..4, pattern 0..2 and 0 <= exclusive <= local <= 100")
+    boundaries(args.link, args.edited, args.cutoffs)
+    variables = direct_return(args.link, args.edited, args.cutoffs)
+    if args.melonds and variables[16] not in CARD_MESSAGES:
+        parser.error("the English melonDS check only has reference captions for 3527 and 3542")
     story = Grants(args.link, pac.nitrofs_files((args.link / ROM).read_bytes()))
     story.variables = variables
     story.story_requests("black01", False)

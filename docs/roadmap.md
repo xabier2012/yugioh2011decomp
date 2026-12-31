@@ -1207,7 +1207,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     also links from C. It applies the controller bonus before the direct
     story return pays the sum through variable 21.
     The [card draw](formats/race.md#change-race-pickup-cards) and all
-    five lists link from C. The [first prize check](formats/race.md#check-the-first-race-card-in-melonds)
+    five lists link from C. A [list and pattern override](formats/race.md#change-the-odds-for-one-race-prize-list)
+    changes the odds without editing the shared cutoffs. The [first prize check](formats/race.md#check-the-first-race-card-in-melonds)
     verifies its name and picture in a prepared story return. Follow
     multiple prizes through a field save and reload.
     The separate [mode 5 award](formats/race.md#change-the-results-screen-award)

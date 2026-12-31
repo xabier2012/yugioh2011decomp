@@ -791,6 +791,14 @@ normal path, the alternate path or both. The check covers all four
 low-bit combinations on a crash, both timeout paths, a win, result
 62 and calls changing one mask or the fade. Restore both options to
 1 and run `stock`.
+For [one list and pattern](formats/race.md#change-the-odds-for-one-race-prize-list),
+set `RACE_PRIZE_OVERRIDE_LIST` to 3 with stock cards, run `ninja mod`
+and use `python tools/check_race_rewards.py build/eur/mod --cutoffs 3 0 40 60`.
+Seed 17 must give 3527 and 3543 on the direct return and in the
+results screen draw. The script replay then checks five grants.
+Use `--cutoffs` and `--edited` separately. Restore −1 before the
+global example below.
+
 For [race pickup cards](formats/race.md#change-race-pickup-cards),
 run `python tools/check_race_rewards.py build/eur`. After the two edits
 and `ninja mod`, run `python tools/check_race_rewards.py build/eur/mod --edited`.

@@ -4,6 +4,23 @@
 #include "ov028/race_rewards.h"
 #include "msl_rand.h"
 
+// Set the list to 0..4 to override one pattern. Use -1 to inherit every cutoff.
+#define RACE_PRIZE_OVERRIDE_LIST -1
+#define RACE_PRIZE_OVERRIDE_PATTERN 0
+#define RACE_PRIZE_EXCLUSIVE_CUTOFF 40
+#define RACE_PRIZE_LOCAL_CUTOFF 60
+
+#if RACE_PRIZE_OVERRIDE_LIST < -1 || RACE_PRIZE_OVERRIDE_LIST > 4
+#error RACE_PRIZE_OVERRIDE_LIST must be -1 or a list from 0 to 4
+#endif
+#if RACE_PRIZE_OVERRIDE_PATTERN < 0 || RACE_PRIZE_OVERRIDE_PATTERN > 2
+#error RACE_PRIZE_OVERRIDE_PATTERN must be between 0 and 2
+#endif
+#if RACE_PRIZE_EXCLUSIVE_CUTOFF < 0 || RACE_PRIZE_EXCLUSIVE_CUTOFF > RACE_PRIZE_LOCAL_CUTOFF || \
+    RACE_PRIZE_LOCAL_CUTOFF > 100
+#error Race prize cutoffs must satisfy 0 <= exclusive <= local <= 100
+#endif
+
 s32 gRacePrizeCounts[2];
 
 void Race_DrawRewardCards(s32 tag, s32 pattern, s32 object1Count, s32 object0Count, s32 *out) {
@@ -30,6 +47,12 @@ void Race_DrawRewardCards(s32 tag, s32 pattern, s32 object1Count, s32 object0Cou
         exclusiveCutoff = limits[pattern * 2];
         localCutoff = limits[pattern * 2 + 1];
     }
+#if RACE_PRIZE_OVERRIDE_LIST >= 0
+    if ((tag & 0x3FFF) == RACE_PRIZE_OVERRIDE_LIST && pattern == RACE_PRIZE_OVERRIDE_PATTERN) {
+        exclusiveCutoff = RACE_PRIZE_EXCLUSIVE_CUTOFF;
+        localCutoff = RACE_PRIZE_LOCAL_CUTOFF;
+    }
+#endif
     if (bonus) {
         exclusiveCutoff += 30;
         localCutoff += 30;

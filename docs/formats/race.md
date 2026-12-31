@@ -1375,6 +1375,64 @@ can also be 3561. This stops before the story presentation. Restore
 both C edits, the temporary script and the original build options,
 then run `ninja sha1 mod`.
 
+### Change the odds for one race prize list
+
+Start with the original cards and `limits` in
+[race_rewards.c](../../src/ov028/race_rewards.c). Change
+`RACE_PRIZE_OVERRIDE_LIST` from −1 to 3. This selects course 5 in
+the story. Leave the other three settings at their example values.
+
+| Setting | Example | Meaning |
+| --- | ---: | --- |
+| `RACE_PRIZE_OVERRIDE_LIST` | 3 | One list from 0 to 4, or −1 to disable |
+| `RACE_PRIZE_OVERRIDE_PATTERN` | 0 | One pattern from 0 to 2 |
+| `RACE_PRIZE_EXCLUSIVE_CUTOFF` | 40 | Rolls below 40 give group 0 to object 1 |
+| `RACE_PRIZE_LOCAL_CUTOFF` | 60 | Rolls below 60 that did not select group 0 give group 1 |
+
+The compiler requires 0 ≤ exclusive ≤ local ≤ 100. On an untagged
+draw, object 1 now gets group 0 on rolls 0–39 and group 1 on 40–59.
+Object 0 gets group 1 on 0–59. Both use the shared list on 60–99.
+The tag bonus still raises both cutoffs to 70 and 90. Other lists
+and patterns keep their original cutoffs. The selector uses the
+[list number](#change-race-pickup-cards). For example, overriding
+list 0 affects courses 1, 3 and 6 together.
+
+```sh
+python tools/check_race_rewards.py build/eur
+# Set RACE_PRIZE_OVERRIDE_LIST to 3.
+ninja mod
+python tools/check_race_rewards.py build/eur/mod --cutoffs 3 0 40 60
+```
+
+The check takes the four settings in table order. It supplies rolls
+on both sides of each reachable cutoff for all five lists, three
+patterns and both bonus states. The two caller checks use course 5,
+pattern 0 and the linked random generator. With one pickup of each
+type, seed 17 gives rolls 7 and 25.
+
+| Pickup | Original | Edited |
+| --- | --- | --- |
+| Object 1 | 3559 from group 1 | 3527 from group 0 |
+| Object 0 | 3508 from the shared list | 3543 from group 1 |
+
+The direct story return and the draw at 0x0215FBFC agree. The second
+check runs the results screen code from its buffer clear through the
+call, skipping the rest of the screen.
+
+**Repeat in melonDS.** Use the same [two prepared contacts](#change-race-pickup-cards)
+with the temporary course 5 request, keeping the cards unchanged.
+At entry to `Race_DrawRewardCards`, check that r0–r3 are 3, 0, 1, 1.
+Set the random state word at 0x020AEFD8 to 17 with the debugger.
+Stop at `func_ov034_0215d220` +0x15C (0x0215D37C in the base link,
+0x0215D39C after the 32-byte code increase). Variables 16 and 17
+held the pair above in each run. The three remaining card slots were
+zero. Variable 21 depends on the separate DP pickups. It held 10 in
+the original run and 0 in the edited run. The ARM comparison keeps
+this input fixed at 10 and checks that it stays 10.
+
+Restore the list selector to −1, the temporary script and the
+original build options, then run `ninja sha1 mod`.
+
 ### Check the first race card in melonDS
 
 Use the default build options without any script overrides. On Windows,

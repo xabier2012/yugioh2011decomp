@@ -317,6 +317,51 @@ running the deal with Narumi as the starting side.
 Restore `0x1B31` and `760,Narumi,memory,default,0`, run
 `ninja pac-sha1`, then rerun configure with your original options.
 
+### Borrow Narumi's deck for one duel
+
+Set `STORY_MIRROR_NARUMI` to 1 in [story_duel.c](../../src/main/story_duel.c)
+and run `ninja mod`. Challenge Narumi in the shop. The player borrows
+her current deck for that encounter, including its marker, name and
+language. Both duelists keep their own names, appearances and controls.
+The normal turn selection and shuffle still apply.
+
+For a reproducible hand, start with the original code and configure
+only the [shop script](rpg_ws.md#choose-who-starts-a-shop-duel).
+Keep the original deck files. Save your existing configure options.
+
+```sh
+python tools/rpg_ws.py export extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/duel01.lzws ../mirror-test/RPG_SCRIPT_J/duel01.lzws
+python tools/configure.py eur --rpg-ws ../mirror-test
+ninja sha1
+```
+
+Set the switch to 1 and change Narumi's row in
+`../mirror-test/RPG_SCRIPT_J/duel01.lzws/shop_duels.csv` to
+`760,Narumi,memory,opponent,48`. Leave Salida's row alone.
+
+```sh
+ninja mod pac
+python tools/check_shop_mirror.py C:/tools/melonDS.exe build/eur build/eur/mod build/eur/pac
+```
+
+The [check](../../tools/check_shop_mirror.py) creates an English New Game
+and stages a shop visit as in the [starter test](#follow-a-starter-into-a-duel).
+It runs the same script and profile against both ARM links. The original
+hand starts with Intercept Wave. With the switch enabled, the player's
+deck changes from Starter Deck (40 main, 15 side, four extra) to
+Colorful Jurrac (40 main, no side, nine extra). Narumi keeps her five
+cards. Salida's entire setup, both saved deck slots and the active
+profile mode stay unchanged. These checks cover setup and the deal,
+not post-duel saves.
+
+In Windows melonDS 1.1 the modified PAC build shows Jurrac Stauriko,
+Jurassic World, Hunting Instinct, Cold Wave and Heat Wave in that order.
+Both decks show 35 remaining. Even with identical decks, the two
+players receive different hands.
+
+Reset the switch to 0 and restore `760,Narumi,memory,default,0`.
+Run `ninja sha1 mod pac-sha1`, then restore your configure options.
+
 ### Deck filename index
 
 **Verified on BYYP.** The deck editor changes the contents of the 305

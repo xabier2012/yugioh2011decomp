@@ -64,6 +64,7 @@ or [set the starting Duel Points](docs/formats/save.md#change-starting-duel-poin
 and verify that Continue preserves an existing profile.
 [Choose who starts a shop duel](docs/formats/rpg_ws.md#choose-who-starts-a-shop-duel)
 and [see a starter edit in the opening hand](docs/formats/cards.md#follow-a-starter-into-a-duel).
+You can also [borrow Narumi's deck for one duel](docs/formats/cards.md#borrow-narumis-deck-for-one-duel).
 
 The long-term goal is a fully editable project in
 the style of pokeemerald: all game code in readable C, a *shiftable* build, and the game data

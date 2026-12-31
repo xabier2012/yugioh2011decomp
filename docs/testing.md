@@ -48,6 +48,9 @@ For the [seed 48 shop comparison](formats/cards.md#follow-a-starter-into-a-duel)
 run `check_starter_duel.py` with melonDS and both build directories.
 It checks the two edited archives together and follows both profiles
 through the same shop encounter.
+For [Narumi's loan](formats/cards.md#borrow-narumis-deck-for-one-duel),
+use `check_shop_mirror.py` with the original and mod links and the PAC
+build. It expects the seed and turn edit alone in the archives.
 For [starting DP](formats/save.md#change-starting-duel-points), pass
 `--initial-dp` to `check_story_save.py` on the edited link, then check
 the starter decks and the New Game and Continue paths. The boot test

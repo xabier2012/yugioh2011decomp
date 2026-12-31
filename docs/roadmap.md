@@ -353,6 +353,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    and check both saved decks and the resulting collection.
    [Follow the saved deck into a duel](formats/cards.md#follow-a-starter-into-a-duel)
    with a fixed turn and shuffle seed in the shop script.
+   [Borrow Narumi's deck](formats/cards.md#borrow-narumis-deck-for-one-duel)
+   while preserving both player decks and Salida's setup.
    [Set starting DP](formats/save.md#change-starting-duel-points) and
    compare New Game with Continue from an earlier save in melonDS.
    [Cap download counters](formats/save.md#limit-downloaded-duel-results)

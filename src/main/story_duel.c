@@ -14,6 +14,9 @@
 #include "string.h"
 #include "variables.h"
 
+// Lend the player the opponent's deck for Narumi's shop encounter only.
+#define STORY_MIRROR_NARUMI 0
+
 // Partial view of the story save. The two deck indices are little-endian.
 typedef struct {
     /* 0x00 */ u8 unk_00[0x36];
@@ -271,6 +274,17 @@ void Story_PrepareDuel(const u8 *record, const char *name) {
                 gDuelSetup.teamNameLanguages[1] = SAVE_PROFILE->language;
             }
         }
+#if STORY_MIRROR_NARUMI
+        // Match the shop record and both rows after the normal setup has loaded them.
+        // Keep the player's identity, profile mode and saved decks.
+        if (data_020b910c.unk_40 == 35 && gDuelSetup.mode == 0 && count == 2 && gDuelSetup.playerSlot == 0 &&
+            gDuelSetup.participantIds[0] == 0 && gDuelSetup.participantIds[1] == 22) {
+            gDuelSetup.decks[0] = gDuelSetup.decks[1];
+            gDuelSetup.markerCids[0] = gDuelSetup.markerCids[1];
+            gDuelSetup.deckNameLanguages[0] = gDuelSetup.deckNameLanguages[1];
+            memcpy(gDuelSetup.deckNames[0], gDuelSetup.deckNames[1], sizeof(gDuelSetup.deckNames[0]));
+        }
+#endif
     }
 
     GameText_Free();

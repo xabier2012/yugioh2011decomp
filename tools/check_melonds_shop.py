@@ -536,11 +536,15 @@ def check_hand_arrows(crc, column, *, visible=True):
 
 def starter_hand(crc, cid):
     # Wait for the fifth card to settle before comparing the first one.
+    mirror = cid == 0x20CE  # Jurrac Stauriko in Narumi's loaned deck
+    remaining = 0xDDD1530E if mirror else 0x898D6678
     if (crc((0, 0, 180, 18)) != 0x79EFE1D0 or crc((25, 215, 44, 246)) != 0x3F098603
-            or crc((211, 327, 234, 356)) != 0xB513F646 or crc((92, 362, 187, 383)) != 0x898D6678):
+            or crc((211, 327, 234, 356)) != 0xB513F646 or crc((92, 362, 187, 383)) != remaining):
         return False
     expect("Narumi extra deck", crc(EXTRA), EXTRA_CRC[9])
-    first = {0x2279: 0x1683E972, 0x22BD: 0xD52C79B1}
+    if mirror:
+        expect("player extra deck", crc((35, 350, 44, 359)), 0xB5920098)
+    first = {0x2279: 0x1683E972, 0x22BD: 0xD52C79B1, 0x20CE: 0xDBBC2F45}
     expect("starter first card", crc((68, 362, 91, 383)), first[cid])
     return True
 
@@ -1202,7 +1206,7 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
              charity_text=charity_text, charity_keep=charity_keep, robo_return=robo_return, charity_min=charity_min,
              sanctity_hand=sanctity_hand, sanctity_empty=sanctity_empty, starter_card=starter_card)
         if starter_card is not None:
-            print(f"{link} melonDS OK: Narumi, 35 cards in both decks, first card 0x{starter_card:04X} and four controls")
+            print(f"{link} melonDS OK: Narumi, 35 cards in both decks, first card 0x{starter_card:04X} and four remaining cards")
             return
         if sanctity_hand:
             print("Activated from an empty field" if sanctity_empty else "Set a copy before activation")

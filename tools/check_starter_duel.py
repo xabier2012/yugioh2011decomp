@@ -23,7 +23,13 @@ from check_display_cells import expect
 from check_melonds_new_game import check as new_game
 from check_melonds_shop import check as shop_duel
 from check_rpg_paths import Replay
-from check_starter_profile import ROM, check_deck_edit, check_saved_cards
+from check_starter_profile import (
+    FIRST_DECK,
+    NAMED_SIZE,
+    ROM,
+    check_deck_edit,
+    check_saved_cards,
+)
 from check_story_save import LOCK, PROFILE_SIZE, PROFILES, StorySave
 
 SCRIPT = "Data_arc_pac/RPG_SCRIPT_J.pac"
@@ -32,10 +38,9 @@ EDITED = (8893, *ORIGINAL[1:])
 RIVAL = (6823, 8099, 4909, 8098, 8397)
 
 
-def inputs(link, edited):
-    """Independently predict the two changed halfwords and the starter YDC."""
+def fixed_files(link):
+    """Predict the fixed opening without using the CSV builder."""
     base = pac.nitrofs_files((link / ROM).read_bytes())
-    files = pac.nitrofs_files((edited / ROM).read_bytes())
     members = dict(pac.parse_pac(base[SCRIPT]))
     script = rpg_ws.parse(members["duel01.lzws"])
     data = bytearray(script.data)
@@ -44,7 +49,12 @@ def inputs(link, edited):
     struct.pack_into("<3H", data, offset + 0x12, 1, 0, 48)
     members["duel01.lzws"] = replace(script, data=bytes(data)).pack()
     base[SCRIPT] = pac.pack_pac(list(members.items()))
-    return files, check_deck_edit(link, base, files, 0, 0x22BD)
+    return base
+
+
+def inputs(link, edited):
+    files = pac.nitrofs_files((edited / ROM).read_bytes())
+    return files, check_deck_edit(link, fixed_files(link), files, 0, 0x22BD)
 
 
 def load_profile(machine, data, *, shop=False):
@@ -71,10 +81,19 @@ def load_profile(machine, data, *, shop=False):
         return bytes(cart.backup)
 
 
-def opening(link, files, data, expected):
+def select_saved(link, files, data, encounter, expected):
     story = StoryDuel(link, files, extra_archives=("deck",))
     load_profile(story, data)
-    decks = story.select_loaded(NARUMI._replace(turn_option=1), NARUMI.stem, expected)
+    start = story.addr["gSaveProfile"] + FIRST_DECK
+    saved = bytes(story.cpu.mem_read(start, 2 * NAMED_SIZE))
+    decks = story.select_loaded(encounter, encounter.stem, expected)
+    expect("both saved decks intact", story.cpu.mem_read(start, len(saved)) == saved, True)
+    expect("active profile mode", story.word(story.addr["gSaveProfileMode"]), 0)
+    return story, decks
+
+
+def opening(link, files, data, expected):
+    story, decks = select_saved(link, files, data, NARUMI._replace(turn_option=1), expected)
     config = story.config
     expect("Narumi shuffle seed", struct.unpack_from("<I", config, 0x460)[0], 48)
     recorder, ordered = record_setup(link, story.archives.members["bin2"], config, decks, 1, 48, from_script=True)

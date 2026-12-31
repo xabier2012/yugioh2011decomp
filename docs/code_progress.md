@@ -833,6 +833,18 @@ the selectors use a stride of 28 bytes and the weights use five.
 | `DuelSetup_SetPlayer` | Second saved deck for modes 3 and 4, or mode 9 with setup +0x88 equal to 17. First deck otherwise. | Writes 12 identity bytes and selects the corresponding save mode after copying the deck. | IDs 0 and 1 use the selected deck name. IDs from 2 use deck list row ID + 1. |
 | `DuelSetup_SetPlayerWithDeck` | Supplied deck, if present | Both unchanged | Copied by `DuelSetup_SetDeck` with a 20-byte limit. A null pointer leaves the previous deck and name intact. |
 
+Changing the player row from 0 to 1 does not switch saved decks. The
+mode test above still applies. For a [one-duel loan](formats/cards.md#borrow-narumis-deck-for-one-duel),
+`STORY_MIRROR_NARUMI` copies the loaded opponent's deck after the normal
+two-slot loop in [Story_PrepareDuel](../src/main/story_duel.c). The
+original shop record starts with three halfwords (35, 0, 22). The
+switch checks the first value, both resolved rows, mode 0, two players
+and player slot 0. Changing just 35 to 36 keeps the starter in ARM.
+The sequence (35, 0, 22) occurs once across the data sections of the
+97 original scripts, in `duel01` at data offset `0x29FC`. The meaning
+of the first halfword outside this comparison is open. The switch grows
+`Story_PrepareDuel` from `0x580` to `0x5F4` bytes on the mod link.
+
 The [deck replay](../tools/check_duelist.py) runs with the commands
 [above](#duelist-records). It enters the three story calls at 0x02016FF2,
 0x020170E8 and 0x02017220 with synthetic inputs. Six cases cover both

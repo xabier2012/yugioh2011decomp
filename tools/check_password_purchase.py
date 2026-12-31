@@ -1,4 +1,4 @@
-"""Check a 1000 to 1234 DP password price edit through overlay 11 and the collection."""
+"""Check a password price change through overlay 11, the keypad and the saved collection."""
 
 import argparse
 import struct
@@ -11,7 +11,7 @@ from check_display_cells import ARGS, SOURCE, Machine, expect
 from check_exchange_menu import COLLECTION, COLLECTION_SIZE, FLAGS
 from check_shift import overlays
 from check_story_dp import DUEL_POINTS, PROFILE_SIZE
-from check_story_save import PROFILES
+from check_story_save import DIR_SIZE, DIRECTORIES, PROFILES
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
 
 DRAGON = 0x0FA7
@@ -56,6 +56,7 @@ class PasswordMachine(Machine):
             path = bytes(cpu.mem_read(target, 64)).split(b"\0")[0].decode("ascii").lower()
             expect("unused loader buffer", self.loaded, None)
             self.loaded = path.split("/")[-1]
+            self.cost_reads += int(self.loaded == COSTS)
             result = 0x02340000
             cpu.mem_write(result, self.cards[self.loaded])
         elif name == "Heap_Free":
@@ -74,7 +75,7 @@ class PasswordMachine(Machine):
         cpu.reg_write(ARGS[0], result)
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
-    def buy(self, cid, price, dp, *, count=0, packs=1, cancel=False):
+    def buy(self, cid, price, dp, *, count=0, packs=1, cancel=False, locked=False):
         profile = self.addr["gSaveProfile"]
         state = self.addr["data_ov011_02145a54"]
         dialog = self.addr["data_ov011_021459ec"]
@@ -83,6 +84,7 @@ class PasswordMachine(Machine):
         self.cpu.mem_write(profile, bytes(PROFILE_SIZE))
         self.cpu.mem_write(dialog, bytes(state + 0x84 - dialog))
         self.events.clear()
+        self.cost_reads = 0
         self.store(dirty, 0)
         self.store(profile + DUEL_POINTS, dp)
         self.store(profile + 0x23A8, packs)
@@ -91,6 +93,7 @@ class PasswordMachine(Machine):
         self.call("func_ov011_02144424", state, thumb=False)
         expect("released tables", self.loaded, None)
         expect("password CID", self.word(state + 0x20), cid)
+        expect("cost table reads", self.cost_reads, int(not locked))
         expect("price", self.word(state), price)
         expect("waiting", self.word(state + 0x28), 1)
 
@@ -108,6 +111,7 @@ class PasswordMachine(Machine):
         elif dp < price:
             choice = (0, 10)
         expect("wait and purchase dialogs", self.events, [(2, 2), choice])
+        expect("insufficient funds flag", self.word(dialog + 0x18), int(choice == (0, 10)))
         expect("no early debit", self.word(profile + DUEL_POINTS), dp)
         # A confirms or dismisses a refusal. B backs out of the offer.
         self.store(dialog + 0xC, 1)
@@ -121,31 +125,40 @@ class PasswordMachine(Machine):
         expect("save request", self.word(dirty), bought)
 
 
-def check(link, edited):
+def check(link, edited, *, zero=False):
     base = PasswordMachine(link, (link / "yugioh2011_eur.nds").read_bytes())
     changed = PasswordMachine(link, edited.read_bytes())
     costs = bytearray(base.cards[COSTS])
     expect("original price", struct.unpack_from("<H", costs, 245 * 2)[0], 1000)
-    struct.pack_into("<H", costs, 245 * 2, 1234)
+    new_price = 0 if zero else 1234
+    struct.pack_into("<H", costs, 245 * 2, new_price)
     expect("only the chosen price differs in bin2", changed.cards == {**base.cards, COSTS: costs}, True)
-    for machine, price in ((base, 1000), (changed, 1234)):
-        for dp in sorted({price, price - 1, 1233, 1234}):
-            machine.buy(DRAGON, price, dp)
-        machine.buy(DRAGON, price, price, cancel=True)
+    for machine, price in ((base, 1000), (changed, new_price)):
+        if price:
+            for dp in sorted({price, price - 1, 1233, 1234}):
+                machine.buy(DRAGON, price, dp)
+            machine.buy(DRAGON, price, price, cancel=True)
+        else:
+            # An accessible zero-cost card reads the price. A locked one skips the lookup.
+            machine.buy(DRAGON, 0, 0)
+            machine.buy(DRAGON, 0, 1234)
+            machine.buy(DRAGON, 0, 1234, packs=0, locked=True)
         machine.buy(DRAGON, price, price, count=9)
         machine.buy(ELF, 150, 1234)
         # Pack 32 unlocks the dragon alone. Pack 1 above covers both cards.
         machine.buy(DRAGON, price, 1234, packs=1 << 31)
-        machine.buy(ELF, 0, 1234, packs=1 << 31)
-    print("Password machine ARM OK: 1000 -> 1234 DP, refusal, cancellation, copy limit and 150 DP control")
+        machine.buy(ELF, 0, 1234, packs=1 << 31, locked=True)
+    print(f"Password machine ARM OK: 1000 -> {new_price} DP, refusal, cancellation, copy limit and 150 DP control")
 
 
-def play(root):
+def play(root, case):
     from check_melonds_exchange import STEPS, STORY, press
     from check_melonds_purchase import BUTTONS, HELP
     from check_melonds_shop import tap_screen
     from check_melonds_title import HEIGHT, WIDTH, run_window
 
+    balance = (178, 199, 248, 211)
+    initial = 0xAA515C42 if case == "short" else 0x1DC0C8AD
     steps = [
         *STEPS[:3],
         ("Story", STORY, STEPS[4][2], "Down"),
@@ -155,7 +168,7 @@ def play(root):
         ("Get Cards", HELP, 0x5763B792, "Down"),
         ("Card List", HELP, 0xE03CB2ED, "Down"),
         ("Password", HELP, 0xEC7466A4, "A"),
-        ("1234 DP", (178, 199, 248, 211), 0x1DC0C8AD, (93, 122)),
+        ("starting DP", balance, initial, (93, 122)),
     ]
     # Wait for each entered digit before tapping the next button.
     digits = {"8": 0x01AF6B53, "9": 0xB8F9C2DE, "6": 0xF623D08D, "3": 0xFA24422A, "1": 0x0C5C7DD9}
@@ -164,10 +177,17 @@ def play(root):
     ), strict=True)):
         x = 37 + i * 24
         steps.append((f"digit {i + 1}", (x, 86, x + 14, 107), digits[digit], point))
+    if case == "short":
+        steps.append(("insufficient DP", (14, 258, 233, 283), 0x9899383C, "A"))
+    elif case == "zero":
+        steps.append(("zero price", (14, 258, 233, 283), 0x2520C4C6, "A"))
+    else:
+        steps.extend([
+            ("1234 DP offer", (14, 258, 233, 283), 0x39FCE3D3, "A"),
+            ("acquired", (15, 266, 233, 277), 0xB9A94CDB, "A"),
+        ])
     steps.extend([
-        ("1234 DP offer", (14, 258, 233, 283), 0x39FCE3D3, "A"),
-        ("acquired", (15, 266, 233, 277), 0xB9A94CDB, "A"),
-        ("empty balance", (178, 199, 248, 211), 0xBFB8C098, None),
+        ("remaining DP", balance, 0xBFB8C098 if case == "buy" else initial, None),
         ("leave keypad", (166, 304, 210, 356), 0xE6DBE25A, (236, 173)),
         ("back in menu", HELP, 0xEC7466A4, None),
         ("save complete", (13, 264, 240, 290), 0xDF07AC16, None),
@@ -177,12 +197,21 @@ def play(root):
     def inspect(user, hwnd, image):
         nonlocal moved
         name, box, expected, button = steps[0]
-        if time.monotonic() - moved < (2.5 if name == "save complete" else 0.7):
+        elapsed = time.monotonic() - moved
+        if moved and elapsed > 25:
+            raise SystemExit(f"password machine stalled at {name}")
+        if elapsed < (2.5 if name == "save complete" else 0.7):
             return
         screen = image.crop((0, image.height - HEIGHT * 2, WIDTH, image.height)).convert("RGB")
         if zlib.crc32(screen.crop(box).tobytes()) != expected:
             return
-        if name == "1234 DP offer":
+        # The menu label can appear before the transition starts accepting input.
+        if name in ("Continue", "Story", "Duelist Menu", "starting DP"):
+            time.sleep(1.3)
+        if name == "zero price":
+            for x in range(37, 206, 24):
+                expect("masked digit", zlib.crc32(screen.crop((x, 86, x + 14, 107)).tobytes()), 0x5E8E3B7A)
+        if name in ("1234 DP offer", "insufficient DP"):
             expect("dragon title", zlib.crc32(screen.crop((46, 5, 199, 18)).tobytes()), 0x613BECC3)
         if isinstance(button, tuple):
             tap_screen(user, hwnd, *button)
@@ -197,42 +226,63 @@ def play(root):
         raise SystemExit(f"password machine timed out at {steps[0][0]}")
 
 
-def check_saved(output):
-    before, after = (output[p:p + PROFILE_SIZE] for p in PROFILES)
-    expect("profile CRC", zlib.crc32(after[:-4]), struct.unpack_from("<I", after, PROFILE_SIZE - 4)[0])
-    expect("starting DP", struct.unpack_from("<I", before, DUEL_POINTS)[0], 1234)
-    expect("remaining DP", struct.unpack_from("<I", after, DUEL_POINTS)[0], 0)
-    collection = bytearray(before[COLLECTION:COLLECTION + COLLECTION_SIZE])
+def check_saved(cart, output, balance, bought):
+    from check_melonds_menu_save import check_save
+
+    # Continue writes profile 0. Only a completed purchase should then publish profile 1.
+    menu = bytearray(output)
+    if bought:
+        for offset, size in ((DIRECTORIES[1], DIR_SIZE), (PROFILES[1], PROFILE_SIZE)):
+            menu[offset:offset + size] = cart.backup[offset:offset + size]
+        word, = struct.unpack_from("<I", output, DIRECTORIES[1] + 4)
+        expect("purchase generation and slots", (word >> 20 & 15, word >> 24 & 1, word >> 27 & 1), (3, 1, 1))
+    check_save(cart.backup, menu)
+    before = output[PROFILES[0]:PROFILES[0] + PROFILE_SIZE]
+    expect("starting DP", struct.unpack_from("<I", before, DUEL_POINTS)[0], balance)
+    start = PROFILES[1] + COLLECTION
+    collection = bytearray(cart.backup[start:start + COLLECTION_SIZE])
+    expect("initial collection", before[COLLECTION:COLLECTION + COLLECTION_SIZE] == collection, True)
     expect("no initial copy", collection[245 // 2] >> 4, 0)
     expect("previously acquired", collection[FLAGS + 245], 1)
-    collection[245 // 2] |= 0x10
-    collection[FLAGS + 245] |= 0x22
-    collection[FLAGS] |= 2  # The picture flag also changes at index zero.
-    expect("saved collection", after[COLLECTION:COLLECTION + COLLECTION_SIZE] == collection, True)
+    if bought:
+        collection[245 // 2] |= 0x10
+        collection[FLAGS + 245] |= 0x22
+        collection[FLAGS] |= 2  # The picture flag also changes at index zero.
+
+    cart.backup[:] = output
+    cart.load_copy(int(bought), 0 if bought else balance, False, language=1, story_index=1)
+    expect("reloaded collection", cart.cpu.mem_read(cart.profile + COLLECTION, COLLECTION_SIZE) == collection, True)
 
 
-def melonds(emulator, link, edited):
+def melonds(emulator, link, edited, case):
     from check_melonds_exchange import field_session
     from check_melonds_purchase import BUTTONS
     from check_melonds_shop import start
 
     deck = struct.pack("<3I5H170x", 5, 0, 0, *range(4023, 4028))
-    save = bytearray(start(link, deck, salida=True, pack_total=50, balance=1234, structure_deck=1))
+    balance = 1233 if case == "short" else 1234
+    save = bytearray(start(link, deck, salida=True, pack_total=50, balance=balance, structure_deck=1))
     save[PROFILES[1] + COLLECTION + FLAGS + 245] |= 1
     end = PROFILES[1] + PROFILE_SIZE - 4
     struct.pack_into("<I", save, end, zlib.crc32(save[PROFILES[1]:end]))
-    with field_session(emulator, link, save, trade=True, resume=True, keys=BUTTONS, rom=edited) as (_, root, path):
-        play(root)
-        check_saved(path.read_bytes())
-    print("Password machine melonDS OK: 1234 DP offer, zero remaining and one saved copy")
+    with field_session(emulator, link, save, trade=True, resume=True, keys=BUTTONS, rom=edited) as (cart, root, path):
+        play(root, case)
+        check_saved(cart, path.read_bytes(), balance, case == "buy")
+    if case == "buy":
+        print("Password machine melonDS OK: 1234 DP offer, zero remaining and one saved copy")
+    else:
+        reason = "insufficient DP" if case == "short" else "zero price"
+        print(f"Password machine melonDS OK: {reason}, {balance} DP and collection unchanged")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("link", type=Path, help="original build providing the code and baseline ROM")
-    parser.add_argument("edited", type=Path, help="PAC ROM with internal ID 245 priced at 1234 DP")
+    parser.add_argument("edited", type=Path, help="PAC ROM with ID 245 priced at 1234 DP, or 0 for --case zero")
     parser.add_argument("--melonds", type=Path, help="also play the edited ROM in Windows melonDS 1.1")
+    parser.add_argument("--case", choices=("buy", "short", "zero"), default="buy",
+                        help="exact balance, one DP short or an unavailable zero-priced card")
     args = parser.parse_args()
-    check(args.link, args.edited)
+    check(args.link, args.edited, zero=args.case == "zero")
     if args.melonds:
-        melonds(args.melonds, args.link, args.edited)
+        melonds(args.melonds, args.link, args.edited, args.case)

@@ -796,6 +796,11 @@ purchase, dismiss the message and touch the return arrow to save.
 The [checker](../testing.md#check-a-password-purchase) creates that
 profile, reads the offer and verifies one copy and zero DP on disk.
 
+To test the same price with one DP missing, add `--case short` to the
+command above. The message shows the full 1,234 DP price. Dismiss it,
+check that the keypad still shows 1,233 DP and return to the menu.
+The save should contain the original balance and collection.
+
 To follow the decision in overlay 11, start at `02144424`. It converts
 the keypad digits, calls `Card_FindByPassword` and checks access before
 `021445F8` passes the CID to `Card_GetPasswordCost`. The update at
@@ -805,6 +810,24 @@ alone would bypass that check.
 
 Restore the original row and run `ninja pac-sha1`. To stop using the CSV,
 rerun your original configure command without `--card-password-costs`.
+
+### Disable a password purchase
+
+Set the price of ID 245 to `0` in the [cost CSV](#edit-password-costs)
+and leave its password unchanged. Start with the same profile as the
+[paid example](#buy-a-card-at-the-edited-price).
+
+```sh
+ninja pac
+python tools/check_password_purchase.py build/eur build/eur/pac/yugioh2011_eur.nds --case zero --melonds C:/tools/melonDS.exe
+```
+
+Enter `89631139`. Eight crosses replace the digits and the game reports
+that the card is unavailable even though Blue-Eyes is already known.
+No copy is added and the 1,234 DP balance stays intact. The card's
+pack data and password remain unchanged.
+
+Restore `245,0x0FA7,1000` and run `ninja pac-sha1`.
 
 ## Edit pack names and descriptions
 

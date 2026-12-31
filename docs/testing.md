@@ -1725,11 +1725,24 @@ copies. Password `15025844` still costs 150 DP with pack 1 available.
 With only pack 32, the dragon remains available and that control is
 inaccessible.
 
-Add `--melonds C:/tools/melonDS.exe` for the English purchase at the
-exact balance on Windows melonDS 1.1. Only the edited ROM runs in
-melonDS. The test checks the displayed price and acquisition message,
-then checks the saved profile CRC, balance and collection after exit.
-The refusal and cancellation cases are ARM checks.
+Use `--melonds C:/tools/melonDS.exe` on Windows melonDS 1.1. Each
+invocation plays one English scenario on the edited ROM with its own
+temporary cartridge. Choose the CSV price before building the PAC ROM.
+
+| Case | ID 245 price | Initial DP | Expected result |
+| --- | ---: | ---: | --- |
+| `--case buy` (default) | 1,234 | 1,234 | One copy and zero DP |
+| `--case short` | 1,234 | 1,233 | Insufficient DP, no change |
+| `--case zero` | 0 | 1,234 | No offer, no change |
+
+Continue writes profile 0. Only a purchase should publish profile 1.
+After exiting the keypad, the test runs the linked `Save_Load` on the
+cartridge written by melonDS and checks the active profile, DP and all
+collection bytes. Cancellation and the nine-copy limit are ARM checks.
+
+The ARM test also counts reads of `card_pwcost.bin`. An accessible card
+priced at zero reads the table once, while a locked card skips it.
+Both routes display message 11. Insufficient DP uses message 10.
 
 ## Hand simulation flags
 

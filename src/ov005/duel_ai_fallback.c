@@ -1,13 +1,13 @@
 // Choose a search path on the first update and resume it until it finishes.
 #pragma thumb on
 
+#include "functions.h"
 #include "ov003/duel_target_list.h"
 #include "ov005/duel_ai_target.h"
 
 #include "card.h"
 #include "variables.h"
 
-extern void Duel_ClearMemory(void *dest, u32 size);
 extern s32 func_ov005_02362048(s32 side, s32 count, s32 mode, DuelAITargetWork *work, u32 param, s32 flags, DuelAIFallback *state);
 extern s32 func_ov005_023627c8(s32 side, s32 count, s32 mode, DuelAITargetWork *work, u32 param, s32 flags, DuelAIFallback *state);
 

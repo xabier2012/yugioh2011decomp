@@ -36,7 +36,8 @@ GEMINI = "DuelAI_StepGeminiSummonSearch"
 HAND = "DuelAI_StepHandSummonSearch"
 BUILD_OPTIONS = "DuelAI_BuildHandSummonOptions"
 CLEAN_OPTIONS = "DuelAI_PruneAlternateSummons"
-ALTERNATE_CASES = ("alternate-first", "alternate-last")
+PREVIEW_MASKS = {"preview-7": 7, "preview-5": 5}
+ALTERNATE_CASES = ("alternate-first", "alternate-last", *PREVIEW_MASKS)
 DOUBLE_CASES = ("double", "preview-double", "last-copy")
 BRONTO_CASES = ("bronto", "skip-bronto", "hand-only", "block-bronto")
 SEED = 44967
@@ -665,17 +666,70 @@ def check_summon(m, root, summon):
     print(f"{root} OK: {summon}, {'Dino' if dino else 'Guaiba'} summoned, Gilasaurus destroyed, 7700 LP")
 
 
-def check_alternate_tie(m, last):
+def check_hand_preview(m, saved, default_mask):
+    """Call the single-card preview on copies of the live hand, without supplying simulation results."""
+    search = m.addr["data_ov003_0229deac"] + 0x25674
+    candidate, plan = RETURN - 0xA00, RETURN - 0x980
+    preview = m.addr["DuelAI_PreviewHandSummon"]
+    step = m.addr["DuelAI_StepHandSimulation"]
+    call, = thumb_calls(m, preview, m.addr[HAND], "DuelAI_StepHandSimulation")
+    evaluate = m.addr["DuelAI_EvaluateHandSummonAction"]
+    trace, results, flags = [], [], []
+
+    def observe(cpu, pc, size, data):
+        if pc == step:
+            sp = cpu.reg_read(UC_ARM_REG_SP)
+            expect("preview parameters", struct.unpack("<4I", cpu.mem_read(sp, 16)), (plan, 0, 0, 1))
+            trace.append((m.word(search + 8) & 31, m.word(search) >> 16, m.word(cpu.reg_read(ARGS[3]))))
+        elif pc == evaluate:
+            flags.append(m.word(cpu.reg_read(UC_ARM_REG_SP)))
+        else:
+            results.append(cpu.reg_read(ARGS[0]))
+
+    hooks = [m.cpu.hook_add(UC_HOOK_CODE, observe, begin=pc, end=pc) for pc in (step, evaluate, call + 4)]
+    try:
+        for index, attack, instance_id in ((0, 1800, 69), (1, 1100, 31)):
+            for action, mask in ((-1, default_mask), (0, 1), (1, 2), (2, 4), (3, default_mask)):
+                m.cpu.mem_write(0x02000000, saved)
+                m.cpu.mem_write(candidate, bytes(0x24) + b"guard")
+                m.cpu.mem_write(plan, bytes(0x1C))
+                m.store(plan, 0x40000000)  # The hand path must clear the Gemini flag.
+                before = bytes(m.cpu.mem_read(search, 0x56C))
+                trace.clear()
+                flags.clear()
+                results.clear()
+                result = m.call("DuelAI_PreviewHandSummon", 1, index, candidate, action & 0xFFFFFFFF, plan,
+                                limit=48000000)
+                label = f"hand index {index}, action {action}"
+                evaluated = bool(mask & 2)
+                retries = 2 if evaluated else 0
+                expect(label + " priority", trace, [(mask, 0, 0xFFFFFFFF)] + [(mask, 2, 0x40001)] * retries)
+                expect(label + " results", results, [0xFFFFFFFF] * retries + [0])
+                expect(label + " return", result, 0)
+                expect(label + " flags", flags, [0] * 3 if evaluated else [])
+                expect(label + " attack", m.word(candidate + 16), attack if evaluated else 0xFFFFFFFF)
+                expect(label + " candidate guard", bytes(m.cpu.mem_read(candidate + 0x24, 5)), b"guard")
+                expect(label + " plan", m.word(plan), index | (0xFF0100 if evaluated else 0))
+                expect(label + " instance", m.word(plan + 4), instance_id << 4)
+                expect(label + " restored search", m.cpu.mem_read(search, len(before)) == before, True)
+    finally:
+        for hook in hooks:
+            m.cpu.hook_del(hook)
+
+
+def check_alternate_tie(m, last, preview_mask=None):
     """Observe the original evaluator and the option passed to each hand simulation."""
     advance(m, 189)
     saved = bytes(m.cpu.mem_read(0x02000000, 0x400000))
     prune = m.addr[CLEAN_OPTIONS]
     collect = m.addr["DuelAI_CollectHandSummonOptions"]
-    query, = thumb_calls(m, prune, collect, "func_ov005_022d3d68")
+    query, = thumb_calls(m, prune, collect, "DuelAI_GetSummonPriority")
     field = m.addr[GEMINI]
-    simulate = m.addr["func_ov005_0230e448"]
+    simulate = m.addr["DuelAI_StepHandSimulation"]
     options = m.addr["data_ov003_0229deac"] + 0x25674 + 0x10
-    masks, priorities, trials = [], [], []
+    evaluate = m.addr["DuelAI_EvaluateHandSummonAction"]
+    preview = m.addr["DuelAI_PreviewHandSummon"]
+    masks, priorities, trials, evaluations = [], [], [], []
 
     def observe(cpu, pc, size, data):
         if pc in (prune, field):
@@ -684,12 +738,18 @@ def check_alternate_tie(m, last):
             priorities.append((cpu.reg_read(ARGS[1]),))
         elif pc == query + 4:
             priorities[-1] += (cpu.reg_read(ARGS[0]),)
+        elif pc == preview:
+            raise SystemExit("unexpected isolated preview in the tied hand search")
+        elif pc == evaluate:
+            pair = cpu.reg_read(ARGS[1]), m.word(cpu.reg_read(UC_ARM_REG_SP))
+            if not evaluations or evaluations[-1] != pair:
+                evaluations.append(pair)
         else:
             trial = cpu.reg_read(ARGS[1]), m.word(cpu.reg_read(UC_ARM_REG_SP) + 12)
             if not trials or trials[-1] != trial:
                 trials.append(trial)
 
-    sites = (prune, field, query, query + 4, simulate)
+    sites = (prune, field, query, query + 4, simulate, evaluate, preview)
     hooks = [m.cpu.hook_add(UC_HOOK_CODE, observe, begin=pc, end=pc) for pc in sites]
     try:
         events = advance(m, 336 if last else 297)
@@ -700,11 +760,16 @@ def check_alternate_tie(m, last):
     expect("alternate priorities", priorities, [(APOCATEQUIL, 0x40001), (SKYBLASTER, 0x40001)])
     expect("before and after pruning", masks, [(190, 0xF), (190, mask)])
     expect("simulation modes", trials, [(0, 0xFFFFFFFF if last else 0), (1, 0 if last else 0xFFFFFFFF)])
+    expect("evaluation masks", evaluations, [(0, 6 if last else 0), (1, 0 if last else 6)])
     expect("summon command", (ANSWER, (1, 11, int(last), 4)) in m.trace, True)
     expect("summoned instance", card(m.word(slot(m, 1, 2))), (SKYBLASTER, 31) if last else (APOCATEQUIL, 69))
     expect("Skyblaster effect", (245, (34, 16389, SKYBLASTER, 31)) in events, last)
     expect("token", card(m.word(slot(m, 1, 3))), (0x0F5F, 83) if last else (0, 0))
     expect("battle", events[-1], (336 if last else 297, (5, 1, 3, 0)))
+
+    if preview_mask is not None:
+        check_hand_preview(m, saved, preview_mask)
+        print(f"single-card preview OK: default mask {preview_mask}, explicit actions 0, 1 and 2")
 
     # Reuse the pre-search state for the one-pass caller and prepared hand controls.
     m.cpu.mem_write(0x02000000, saved)
@@ -749,7 +814,7 @@ def hand_copy_controls(m, last_copy):
     replies = {
         m.addr["func_ov005_023802b0"]: 0,
         m.addr["DuelAI_GetSummonActions"]: 0x10,
-        m.addr["func_ov005_022d3d68"]: 0,
+        m.addr["DuelAI_GetSummonPriority"]: 0,
         m.addr["func_ov005_0234e874"]: 0x10,
         m.addr["func_ov005_022d10cc"]: 0,
         filter_pc: 0x10,
@@ -1215,7 +1280,7 @@ def check(root, prefer, fixed, passes, salida, attack_order=None, target_damage=
         m = deal(root, fixed, NARUMI, main=main, deck_rom=deck_rom)
         check_calls(m, root)
         play_to_opponent(m)
-        check_alternate_tie(m, last)
+        check_alternate_tie(m, last, PREVIEW_MASKS.get(summon))
         print(f"{root} OK: {summon}, {'Phantom Skyblaster and token' if last else 'Apocatequil'}")
         return
     if summon in DOUBLE_CASES:

@@ -1,9 +1,9 @@
 #pragma thumb on
 
+#include "functions.h"
 #include "ov005/duel_ai_battle.h"
 #include "ov005/duel_ai_field_score.h"
 
-void Duel_ClearMemory(void *dest, u32 size);
 void func_ov003_0214c1e8(void *dest, const void *src, u32 size);
 BOOL func_ov005_022c5bb8(s32 side, s32 zone);
 BOOL func_ov005_02356c94(s32 mode);

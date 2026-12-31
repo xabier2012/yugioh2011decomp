@@ -1,6 +1,7 @@
 // Run an effect check to completion for callers that need the result immediately.
 #pragma thumb on
 
+#include "functions.h"
 #include "variables.h"
 #include "ov005/duel_ai_target.h"
 
@@ -29,7 +30,6 @@ typedef struct {
 #define EFFECT_WORK ((EffectWork *)data_ov003_0229deac)
 extern EffectStackState data_ov003_0229e6ac;
 
-extern void Duel_ClearMemory(void *dest, u32 size);
 extern s32 func_ov005_022dc718(s32 slot);
 extern void func_ov005_022dc78c(s32 slot);
 extern void func_ov005_023802e0(s32 id, s32 side);

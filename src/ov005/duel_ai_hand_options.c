@@ -19,7 +19,6 @@
 s32 DuelAI_EstimateSummonTributes(s32 side, s32 instance, s32 arg2, s32 arg3);
 BOOL DuelAI_CanPayChainEnergy(s32 side);
 BOOL func_ov005_023802b0(s32 side);
-s32 func_ov005_022d3d68(s32 side, s32 cid, s32 mode);
 u32 func_ov005_0234e874(s32 side, s32 arg1, s32 cid, s32 arg3, s32 zone, s32 action,
                          s32 mode, s32 arg7, s32 arg8, s32 arg9);
 
@@ -102,7 +101,7 @@ void DuelAI_BuildHandSummonOptions(s32 side, u32 *options, DuelAISummonFilter fi
         if (!(DuelAI_GetSummonActions(side, instance, 1, adjusted, filter != NULL) & actions)) {
             continue;
         }
-        if (func_ov005_022d3d68(side, cid, 1) == 1) {
+        if (DuelAI_GetSummonPriority(side, cid, 1) == 1) {
             continue;
         }
         if (!(func_ov005_0234e874(side, -1, cid, 0, 11, 0x10, adjusted, 0, 1, 0) & actions)) {
@@ -137,7 +136,7 @@ s32 DuelAI_PruneAlternateSummons(s32 side, u32 *options)
         if (!(OPTION_WORD(i * 2 + 1) & OPTION_BIT(i * 2 + 1))) {
             continue;
         }
-        priority = func_ov005_022d3d68(side, gDuelState.players[side & 1].hand[i].cid, 1);
+        priority = DuelAI_GetSummonPriority(side, gDuelState.players[side & 1].hand[i].cid, 1);
         // The builder normally excludes priority 1. Do not count it or clear its bit.
         if (priority == 1) {
             continue;

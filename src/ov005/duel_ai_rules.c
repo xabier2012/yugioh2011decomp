@@ -1,12 +1,12 @@
 // Count and index the opponent's rule lists, including shared prefixes.
 #pragma thumb on
 
+#include "functions.h"
 #include "ov005/duel_ai_rules.h"
 #include "variables.h"
 
 extern DuelAICandidate *DuelAI_PushCandidates(const DuelAICandidate *card, s32 count);
 extern BOOL DuelAI_PopCandidates(DuelAICandidate *card, s32 count);
-extern void Duel_ClearMemory(void *dest, u32 size);
 extern BOOL func_ov005_02352d34(const DuelAICandidate *card);
 extern BOOL func_ov005_02351294(s32 side);
 

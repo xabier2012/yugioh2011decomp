@@ -1,6 +1,7 @@
 // Build the target list on the first update and resume the same search if pending.
 #pragma thumb on
 
+#include "functions.h"
 #include "ov003/duel_target_list.h"
 #include "ov005/duel_ai_rules.h"
 #include "ov005/duel_ai_target.h"
@@ -49,7 +50,6 @@ enum { REINFORCEMENT_OF_THE_ARMY = 5328, ARCHFIENDS_OATH = 0x169D, DD_DESIGNATOR
 
 extern u8 data_ov003_02299458[0x4B0];
 
-extern void Duel_ClearMemory(void *dest, u32 size);
 extern s32 func_ov005_022dc070(s32 slot);
 extern void func_ov005_022dc134(s32 slot);
 extern void func_ov005_0235b374(s32 side, s32 cid, s32 argument, s32 mode);

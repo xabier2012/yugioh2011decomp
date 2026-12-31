@@ -1,13 +1,12 @@
 // Unique card IDs considered during the AI's battle simulations.
 #pragma thumb on
 
+#include "functions.h"
 #include "ov005/duel_ai_field_score.h"
 
 // Try Pyramid Energy first when it is present. Both scans use a pointer
 // in the edited build to keep the four functions within their original span.
 #define AI_PYRAMID_ENERGY_FIRST 0
-
-extern void Duel_ClearMemory(void *dest, u32 size);
 
 void DuelAI_ClearCandidateCids(void)
 {

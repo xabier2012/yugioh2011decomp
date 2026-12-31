@@ -12,7 +12,7 @@ typedef struct {
     /* 0x02 */ s16 otherCid;
     /* 0x04 */ u8 unk_04[0x10 - 4];
     /* 0x10 */ s32 attack;
-    /* 0x14 */ u8 unk_14[0x48 - 0x14];
+    /* 0x14 */ u8 unk_14[0x24 - 0x14];
 } DuelAISummonCandidate;
 
 typedef struct {
@@ -32,6 +32,11 @@ typedef struct {
 } DuelAISummonPlan;
 
 typedef struct {
+    /* 0x00 */ DuelAISummonPlan plan;
+    /* 0x1C */ DuelAIEffectDetails details;
+} DuelAISummonSnapshot;
+
+typedef struct {
     /* 0x00 */ s16 stage;
     /* 0x02 */ s16 step;
     /* 0x04 */ u16 simulationStep;
@@ -43,14 +48,18 @@ typedef struct {
     /* 0x0E */ s16 instance;
     /* 0x10 */ u32 options[6];
     /* 0x28 */ DuelAISummonCandidate candidate;
+    /* 0x4C */ u8 unk_4C[0x70 - 0x4C];
     /* 0x70 */ DuelAISummonPlan plan;
     /* 0x8C */ DuelAIEffectDetails best;
-    /* 0x188 */ u8 unk_188[0x56C - 0x188];
+    /* 0x188 */ DuelAISummonSnapshot saved;
+    /* 0x2A0 */ u8 unk_2A0[0x56C - 0x2A0];
 } DuelAISummonSearch;
 
 typedef struct {
     /* 0x00000 */ s16 side;
-    /* 0x00002 */ u8 unk_00002[0x25674 - 2];
+    /* 0x00002 */ u8 unk_00002[0x25508 - 2];
+    /* 0x25508 */ DuelAIEffectDetails details;
+    /* 0x25604 */ u8 unk_25604[0x25674 - 0x25604];
     /* 0x25674 */ DuelAISummonSearch search;
 } DuelAISummonWork;
 
@@ -75,6 +84,9 @@ BOOL DuelAI_RunSummonSearch(s32 side, u32 actions, DuelAISummonFilter filter, s3
 BOOL DuelAI_RunAutoSummonSearch(s32 side, DuelAISummonFilter filter, s32 mode, s32 argument);
 s32 DuelAI_StepSummonSearch(s32 side);
 s32 DuelAI_StepGeminiSummonSearch(s32 side, DuelAISummonFilter filter, s32 mode);
+s32 DuelAI_StepHandSimulation(s32 side, s32 index, DuelAISummonCandidate *candidate, s32 *priority, DuelAISummonPlan *plan,
+                               DuelAISummonFilter filter, s32 mode, s32 option);
+s32 DuelAI_PreviewHandSummon(s32 side, s32 index, DuelAISummonCandidate *candidate, s32 action, DuelAISummonPlan *plan);
 s32 DuelAI_StepHandSummonSearch(s32 side, DuelAISummonFilter filter, s32 mode);
 
 #endif // OV005_DUEL_AI_SUMMON_H

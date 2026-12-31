@@ -63,9 +63,12 @@ link from C. The [hand option builder](shift.md#choose-the-last-copy-in-hand)
 can choose a different physical copy of a monster. The [alternate
 summon tie break](shift.md#break-a-tie-between-alternate-summons)
 can change which monster Narumi summons and whether a token appears.
-Recover the simulation at 0x0230E448 and identify how it uses the
-alternate option. The source of the signed threshold value and the
-full initializer remain open.
+The shared simulation and [single-card preview](shift.md#restrict-a-single-card-summon-preview)
+link from C. The alternate option passes 0 to the evaluator and
+the ordinary option passes 6. Recover the action checks at 0x0230C9A4
+and the evaluator at 0x0230CAB0. Look for an in-game choice that
+uses the isolated preview. The signed threshold and full initializer
+remain open.
 The [AI candidate list](shift.md#try-pyramid-energy-first-in-battle-simulations)
 can put Pyramid Energy first. The retained plan changes in a controlled
 tie. Reproducing the tie with game-generated scores remains open.

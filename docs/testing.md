@@ -1639,6 +1639,35 @@ under `tools/` or exercise edits in the separate PAC ROM. Also run the affected 
 link and behavior checks, including negative cases. A green run cannot prove that
 every game system tolerates growth.
 
+## Single-card summon preview
+
+Run the [mask comparison](shift.md#restrict-a-single-card-summon-preview)
+with the deck supplied in memory. Both runs play the ordinary
+[tied hand](#alternate-summon-ties) up to battle. That path never
+calls the isolated preview. For the alternate slot, selector 0
+passes mask 0 to the evaluator. For the ordinary slot, selector −1
+passes 6. The Gemini flag is independent of that choice.
+
+The checker restores the state at update 189 for each direct ARM
+call to `DuelAI_PreviewHandSummon`. The preview passes selector 1,
+a priority initialized to −1 and a zero evaluation mask when it
+reaches the evaluator. The test observes calls without replacing
+their results.
+
+| Request | Mask with 7 | Mask with 5 | ATK estimates for slots 0 and 1 |
+| --- | ---: | ---: | --- |
+| −1 or 3 | 7 | 5 | 1800 and 1100 with 7, both unset with 5 |
+| 0 | 1 | 1 | Both unset |
+| 1 | 2 | 2 | 1800 and 1100 |
+| 2 | 4 | 4 | Both unset |
+
+An unset estimate is −1. With action 1 enabled, two retries carry
+priority 0x40001 before the final return of 0. Without it the
+simulation returns 0 immediately. Checking only the return value
+would miss the change. The test also checks the instance, cleared
+Gemini flag, guard after the 0x24-byte candidate and restoration
+of all 0x56C bytes of the suspended search.
+
 ## Alternate summon ties
 
 Use [the two tie checks](shift.md#break-a-tie-between-alternate-summons)

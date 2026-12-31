@@ -1,11 +1,11 @@
 // The AI previews one targeted monster during field evaluation.
 #pragma thumb on
 
+#include "functions.h"
 #include "ov005/duel_ai_rules.h"
 
 #define FIELD_PREVIEW_ID 20007
 
-BOOL DuelAI_BeginSimulation(s32 id);
 BOOL func_ov005_02359bc4(s32 cid, BOOL resolve);
 BOOL func_ov005_02359b80(s32 cid, BOOL resolve);
 void func_ov005_023080e0(s32 side, s32 arg1, s32 arg2, s32 cid, s32 instance, s32 mode,

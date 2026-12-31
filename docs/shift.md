@@ -6197,6 +6197,37 @@ for the moved code. Set the CID back to zero and restore the deck
 row and both story assignments. Run `ninja mod sha1 pac-sha1` before
 restoring your configure options.
 
+#### Restrict a single-card summon preview
+
+In [duel_ai_hand_summon.c](../src/ov005/duel_ai_hand_summon.c),
+`AI_HAND_PREVIEW_ACTIONS` selects which actions the AI can try
+when previewing a hand slot without a specific action. The default
+7 enables all three bits. Set it to 5 to skip action 1. Keep all
+other summon settings at their defaults.
+
+```sh
+ninja sha1
+python tools/check_attack_target.py build/eur --summon preview-7
+# Set AI_HAND_PREVIEW_ACTIONS to 5.
+ninja mod
+python tools/check_attack_target.py build/eur/mod --summon preview-5
+# Restore 7.
+ninja sha1 mod
+```
+
+The preview tries actions in descending order. An explicit request
+for action 0, 1 or 2 always selects just that bit. Every other
+request, including −1, uses the configured mask. Action 1 requires
+zero estimated tributes and a zero plan CID. Action 2 requires
+level 5 or higher. Action 0 needs a plan CID. Other checks can
+still reject an action.
+
+In the [two-card test](testing.md#single-card-summon-preview),
+only action 1 supplies an attack estimate. The edit changes a single
+byte at 0x0230E86E. It affects calls to `DuelAI_PreviewHandSummon`.
+The ordinary turn search still summons Apocatequil. A visible
+change during normal play has yet to be demonstrated.
+
 #### Break a tie between alternate summons
 
 Enable `AI_LAST_ALTERNATE_ON_TIE` in

@@ -302,7 +302,7 @@ func_ov005_022d10cc kind:function(thumb,size=0x2c60) addr:0x022d10cc
 .L_022d32ca kind:label(thumb) addr:0x022d32ca
 .L_022d3cf6 kind:label(thumb) addr:0x022d3cf6
 DuelAI_CanPayChainEnergy kind:function(thumb,size=0x3c) addr:0x022d3d2c
-func_ov005_022d3d68 kind:function(thumb,size=0x1634) addr:0x022d3d68
+DuelAI_GetSummonPriority kind:function(thumb,size=0x1634) addr:0x022d3d68
 .L_022d401e kind:label(thumb) addr:0x022d401e local
 .L_022d4d94 kind:label(thumb) addr:0x022d4d94
 .L_022d5172 kind:label(thumb) addr:0x022d5172
@@ -476,7 +476,7 @@ func_ov005_022dc4ec kind:function(thumb,size=0x3c) addr:0x022dc4ec
 DuelAI_BeginSimulation kind:function(thumb,size=0x64) addr:0x022dc528
 func_ov005_022dc58c kind:function(thumb,size=0x64) addr:0x022dc58c
 func_ov005_022dc5f0 kind:function(thumb,size=0x3c) addr:0x022dc5f0
-func_ov005_022dc62c kind:function(thumb,size=0x54) addr:0x022dc62c
+DuelAI_EndSimulation kind:function(thumb,size=0x54) addr:0x022dc62c
 func_ov005_022dc680 kind:function(thumb,size=0x60) addr:0x022dc680
 func_ov005_022dc6e0 kind:function(thumb,size=0x18) addr:0x022dc6e0
 func_ov005_022dc6f8 kind:function(thumb,size=0x20) addr:0x022dc6f8
@@ -1039,8 +1039,8 @@ func_ov005_0230c224 kind:function(thumb,size=0x68) addr:0x0230c224
 DuelAI_InitSummonSearch kind:function(thumb,size=0x4d8) addr:0x0230c28c
 DuelAI_StepGeminiSummonSearch kind:function(thumb,size=0x170) addr:0x0230c764
 func_ov005_0230c8d4 kind:function(thumb,size=0xd0) addr:0x0230c8d4
-func_ov005_0230c9a4 kind:function(thumb,size=0x10c) addr:0x0230c9a4
-func_ov005_0230cab0 kind:function(thumb,size=0x1998) addr:0x0230cab0
+DuelAI_PrepareHandSummonAction kind:function(thumb,size=0x10c) addr:0x0230c9a4
+DuelAI_EvaluateHandSummonAction kind:function(thumb,size=0x1998) addr:0x0230cab0
 .L_0230d166 kind:label(thumb) addr:0x0230d166 local
 .L_0230d360 kind:label(thumb) addr:0x0230d360
 .L_0230d622 kind:label(thumb) addr:0x0230d622
@@ -1070,8 +1070,8 @@ func_ov005_0230cab0 kind:function(thumb,size=0x1998) addr:0x0230cab0
 .L_0230dfb2 kind:label(thumb) addr:0x0230dfb2
 .L_0230dfb4 kind:label(thumb) addr:0x0230dfb4 local
 .L_0230e408 kind:label(thumb) addr:0x0230e408
-func_ov005_0230e448 kind:function(thumb,size=0x3c0) addr:0x0230e448
-func_ov005_0230e808 kind:function(thumb,size=0xc4) addr:0x0230e808
+DuelAI_StepHandSimulation kind:function(thumb,size=0x3c0) addr:0x0230e448
+DuelAI_PreviewHandSummon kind:function(thumb,size=0xc4) addr:0x0230e808
 DuelAI_StepHandSummonSearch kind:function(thumb,size=0x15c) addr:0x0230e8cc
 DuelAI_RunSummonSearch kind:function(thumb,size=0xc0) addr:0x0230ea28
 DuelAI_RunAutoSummonSearch kind:function(thumb,size=0x18) addr:0x0230eae8

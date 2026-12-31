@@ -3569,6 +3569,30 @@ checks the external destinations relative to their linked callers.
 The ARM controls exercise the internal call with a legal zone and
 with a spent Normal Summon.
 
+## Hand summon simulation
+
+```sh
+python tools/rename_symbol.py func_ov005_0230e448 DuelAI_StepHandSimulation
+python tools/rename_symbol.py func_ov005_0230e808 DuelAI_PreviewHandSummon
+python tools/rename_symbol.py func_ov005_022dc62c DuelAI_EndSimulation
+python tools/rename_symbol.py func_ov005_022d3d68 DuelAI_GetSummonPriority
+python tools/rename_symbol.py func_ov005_0230c9a4 DuelAI_PrepareHandSummonAction
+python tools/rename_symbol.py func_ov005_0230cab0 DuelAI_EvaluateHandSummonAction
+```
+
+Extend `duel_ai_hand_summon.c` back to 0x0230E448. The load at
+0x0230E76C uses `gDuelState + 0xC`, the hand count already used
+by the option builder. The simulation has calls at 0x0230E892
+and 0x0230E97E. The preview has calls at 0x023735F8, 0x0237CB30
+and 0x02385434. All five Thumb records are present.
+
+The preview copies 0x56C bytes of work in each direction and passes
+the address of a signed priority. The separate hand search passes a
+null pointer. The simulation clears a 0x118-byte snapshot at search
+offset 0x188. It contains a 0x1C-byte plan and 0xFC bytes of effect
+details. Two preview callers clear 0x24 bytes for a candidate. The
+gap before the plan in the full search remains opaque.
+
 ## Alternate summon options
 
 ```sh

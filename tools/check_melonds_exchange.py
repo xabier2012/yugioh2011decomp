@@ -200,7 +200,7 @@ def play(root, trade, resume, *, panels=None):
 
 
 @contextmanager
-def field_session(emulator, link, backup, *, trade, resume=False, keys=None):
+def field_session(emulator, link, backup, *, trade, resume=False, keys=None, rom=None):
     """Sign a fixture or reuse the emulator's bytes unchanged on an isolated desktop."""
     with ExitStack() as hooks:
         cart = StorySave(Replay(link), hooks)
@@ -214,7 +214,7 @@ def field_session(emulator, link, backup, *, trade, resume=False, keys=None):
         with tempfile.TemporaryDirectory(prefix="byyp-exchange-") as tmp:
             root = Path(tmp)
             shutil.copyfile(emulator, root / "melonDS.exe")
-            shutil.copyfile(link / "yugioh2011_eur.nds", root / "test.nds")
+            shutil.copyfile(rom or link / "yugioh2011_eur.nds", root / "test.nds")
             if keys is None:
                 keys = KEYS if trade else {k: KEYS[k] for k in ("A", "B")}
             keyboard = "".join(f"{button} = {key}\n" for button, (key, _) in keys.items())

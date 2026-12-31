@@ -97,6 +97,58 @@ stay at 1 and 0. The [rotation rule](#unlock-pack-6-earlier-in-the-shop)
 uses the age. An isolated ARM check of the duel exit at 0x02144BE8
 in overlay 3 increments it up to 255.
 
+## Add an extra card to Starter Deck
+
+Shop ID 81 uses `sd_starter10.ydc`. The English shop calls it **STARTER
+DECK**. Its 40 main cards and three extra cards cost 2000 DP together.
+To add a second Junk Destroyer, [export the decks](cards.md#edit-decks)
+and configure with `--decks`. Check the original before editing.
+
+```sh
+python tools/check_shop_list.py build/eur
+```
+
+In `decks.jsonl`, change only the two `extra` arrays below. The second
+row is a control. Leave the main and side lists alone.
+
+| Member | Original extra | Edited extra |
+| --- | --- | --- |
+| `sd_starter10.ydc` | `["0x229C", "0x1E10", "0x1E11"]` | `["0x229C", "0x1E10", "0x1E11", "0x229C"]` |
+| `sd01_dragon.ydc` | `[]` | `["0x229C"]` |
+
+```sh
+ninja pac
+python tools/check_shop_list.py build/eur --rom build/eur/pac/yugioh2011_eur.nds
+python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur --starter --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+[The ARM test](../../tools/check_shop_list.py) loads all 21 records.
+It enters the purchase loop after counting one selected deck, with file
+access intercepted, and stops before presentation. The loader uses the
+row ID. The extra loop tests `gShopList.structureDeck` at +0x10DC.
+The edited deck delivers 44 cards instead of 43. Dragon's Roar still
+delivers 40. Keeping the same Starter Deck row but setting the global
+selection to 61 also gives 40 in this isolated control.
+
+[The melonDS test](../../tools/check_melonds_purchase.py) prepares a
+private save with 3000 DP, 50 cards toward the unlock and previous
+choice 21 at profile +0x3324. Buy one RISE OF DESTINY booster and the
+last deck as in the [mixed order](#change-the-price-of-dragons-roar).
+Press X after opening the booster. Scroll down to see the four extra
+cards. Junk Destroyer appears at both ends of the last row. Press B
+to return. The shop shows 850 DP and the deck is sold out.
+
+The test checks the save and reloads it through the linked ARM loader.
+Expect 49 copies including the booster and two copies at internal index
+3884. Profile +0x23A4 changes from `04 00 00 01` to `01 00 00 00`.
+The previous choice stays at 21. Starter Deck includes CID 6213 from
+pack 6. Six distinct pack cards give 11% coverage, or 9% if the
+booster repeats that card. Count the copies separately for delivery.
+
+This example covers 40 main cards and three or four extra cards in
+Starter Deck. The YDC format limits alone do not establish how many
+cards the shop can display. Restore both arrays and run `ninja pac-sha1`.
+
 ## Keep booster slots in box order
 
 Set `SHOP_BOOSTER_OFFSETS_ONLY` to `TRUE` in

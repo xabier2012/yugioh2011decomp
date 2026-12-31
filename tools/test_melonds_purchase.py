@@ -121,6 +121,34 @@ def test_mixed_order_subtracts_the_whole_deck_before_counting_boosters(purchase,
     cart.load_copy.assert_called_once_with(1, 2850 - price, False, language=1)
 
 
+@pytest.mark.parametrize("shared", [False, True])
+def test_starter_deck_extra_and_pack_coverage(purchase, shared):
+    cart, output, packs = purchase
+    # One main card belongs to pack 6. Count it once even when the booster repeats it.
+    index = 1 if shared else 5
+    deck = {index: 1, 60: 2, 61: 1, 62: 1, **dict.fromkeys(range(63, 76), 3)}
+    start = PROFILES[1] + COLLECTION
+    for card, count in deck.items():
+        output[start + card // 2] += count << (4 * (card % 2))
+        output[start + FLAGS + card] = 0x19
+    output[PROFILES[1] + 0x227A] = (4 if shared else 5) * 100 // 53
+    output[PROFILES[1] + 0x3324] = 21
+    for i, offset in enumerate(PROFILES):
+        output[offset + 0x23A4:offset + 0x23A8] = bytes([1, 0, 0, 0] if i else [4, 0, 0, 1])
+        struct.pack_into("<I", output, offset + DUEL_POINTS, 850 if i else 3000)
+        end = offset + PROFILE_SIZE - 4
+        struct.pack_into("<I", output, end, zlib.crc32(output[offset:end]))
+    loaded = output[PROFILES[1]:PROFILES[1] + PROFILE_SIZE]
+    cart.cpu.mem_read.return_value = loaded
+    assert check_purchase(cart, output, packs, 150, deck=deck, deck_price=2000, starter=True) == {
+        1: 2, 2: 1, 3: 1, 4: 1,
+    }
+    loaded[COLLECTION + 30] -= 1
+    cart.backup = bytearray(65536)
+    with pytest.raises(SystemExit, match="deck copies 60"):
+        check_purchase(cart, output, packs, 150, deck=deck, deck_price=2000, starter=True)
+
+
 def test_two_boosters_can_share_commons_and_the_fifth_card():
     packs = bytearray(8 * 7)
     packs[8 * 5] = 3

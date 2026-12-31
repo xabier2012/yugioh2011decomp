@@ -877,6 +877,13 @@ For [inserted names](formats/rpg_ws.md#speed-up-inserted-names), run
 and `--insert-cap 1` on the edited link. Check that the name takes
 six fewer updates and both surrounding letters retain their spacing.
 
+For the [Starter Deck extra list](formats/save.md#add-an-extra-card-to-starter-deck),
+run `python tools/check_shop_list.py build/eur --rom build/eur/pac/yugioh2011_eur.nds`
+with the two edited decks. Expect 40, 44 and 40 delivered copies.
+Run `python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur --starter --rom build/eur/pac/yugioh2011_eur.nds`
+to check payment, stock, copies, booster coverage and a reload. Omit
+`--rom` for the original decks with the same linked code.
+
 For a [mixed cart](formats/save.md#change-the-price-of-dragons-roar),
 run `python tools/check_shop_list.py build/eur` and
 `python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur --deck-price 2000`.

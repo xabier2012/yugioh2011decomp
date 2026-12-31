@@ -1,4 +1,4 @@
-"""Buy RISE OF DESTINY with or without Dragon's Roar in Windows melonDS 1.1 and reload the save."""
+"""Buy RISE OF DESTINY with an optional structure deck in Windows melonDS 1.1 and reload the save."""
 
 import argparse
 import struct
@@ -31,6 +31,7 @@ PRICES = {150: (0x277742E6, 0x419C2351), 100: (0xB0C985FC, 0x7765107D)}
 
 
 DRAGON = 0x9903FF81
+STARTER = 0xAEBDB022
 DECK_ICON = (24, 260, 46, 300)
 DIGITS = {"0": 0x8FB97834, "1": 0xEC46D9D1, "2": 0xFEFB48BC, "3": 0x17BFA316, "5": 0x3B1FC917}
 
@@ -41,7 +42,10 @@ def check_amount(crc, x, y, amount):
         x += 11
 
 
-def play(root, price, deck_price=None, boosters=1):
+def play(root, price, deck_price=None, boosters=1, *, starter=False):
+    title = STARTER if starter else DRAGON
+    box_icon, selected_icon = (0x6B5DAB0F, 0xDDEC32D2) if starter else (0xC7F72325, 0x9C1FD6D6)
+    preview = 0x2710C4B1 if starter else 0xB065EE7F
     label, total = PRICES[price]
     # Match the English captions, not the animated NEW markers or random cards.
     steps = [
@@ -72,9 +76,9 @@ def play(root, price, deck_price=None, boosters=1):
             ("pack 32", TITLE, 0x7E866FB0, "Right"),
             ("pack 33", TITLE, 0x9A25E165, "Right"),
             ("pack 34", TITLE, 0xFEECBAF0, "Right"),
-            ("Dragon's Roar", TITLE, DRAGON, "A"),
-            ("deck box", DECK_ICON, 0xC7F72325, "A"),
-            ("mixed cart", DECK_ICON, 0x9C1FD6D6, "X"),
+            ("deck title", TITLE, title, "A"),
+            ("deck box", DECK_ICON, box_icon, "A"),
+            ("mixed cart", DECK_ICON, selected_icon, "X"),
             ("open booster", ACTIONS, 0x64D00A80, "A"),
         ])
         if boosters == 2:
@@ -85,7 +89,7 @@ def play(root, price, deck_price=None, boosters=1):
         steps.extend([
             ("view deck", ACTIONS, 0x88DA6DA5, "X"),
             ("deck cards", ACTIONS, 0xD7B0A9DA, "B"),
-            ("sold out", TITLE, DRAGON, None),
+            ("sold out", TITLE, title, None),
         ])
     else:
         steps.extend([
@@ -122,7 +126,7 @@ def play(root, price, deck_price=None, boosters=1):
         if crc(box) != expected:
             # Retry a missed B only while the deck preview is still open.
             if (name == "sold out" and time.monotonic() - moved > 2.5
-                    and crc(TITLE) == 0xB065EE7F and crc(ACTIONS) == 0xD7B0A9DA):
+                    and crc(TITLE) == preview and crc(ACTIONS) == 0xD7B0A9DA):
                 press(user, hwnd, "B", 0.11, keys=BUTTONS)
                 moved = time.monotonic()
             # The first title can appear while the shop still ignores input.
@@ -142,7 +146,7 @@ def play(root, price, deck_price=None, boosters=1):
             expect("first check mark", crc((22, 240, 50, 268)), 0x938A97AE)
             expect("second check mark", crc((64, 240, 89, 268)), 0x6B7CAD32)
         if name == "mixed cart":
-            expect("deck title", crc(TITLE), DRAGON)
+            expect("deck title", crc(TITLE), title)
             # Keep the action strip separate from the four changing digits.
             if crc((118, 360, 245, 380)) != 0x54113F1C:
                 return
@@ -165,13 +169,18 @@ def play(root, price, deck_price=None, boosters=1):
         raise SystemExit(f"timeout waiting for {steps[step][0]}")
 
 
-def dragon_cards(files, cards):
-    """Translate the main deck into the save's internal indices, preserving duplicates."""
+def structure_cards(files, cards, starter):
+    """Translate the delivered lists to save indices, preserving duplicates."""
     decks = dict(pac.parse_pac(files["Data_arc_pac/deck.pac"]))
-    deck = expected_deck(decks["sd01_dragon.ydc"])
-    expect("Dragon's Roar counts", struct.unpack_from("<3I", deck), (40, 0, 0))
+    deck = expected_deck(decks["sd_starter10.ydc" if starter else "sd01_dragon.ydc"])
+    main, side, extra = struct.unpack_from("<3I", deck)
+    expect("structure deck counts", (main, side), (40, 0))
+    cids = struct.unpack_from("<40H", deck, 12)
+    if starter:
+        expect("tested Starter Deck sizes", extra in (3, 4), True)
+        cids += struct.unpack_from(f"<{extra}H", deck, 0xA2)
     ids = TABLE.unpack(cards["card_intid.bin"])
-    return Counter(ids[(cid & CID_MASK) - CID_FIRST] & INDEX_MASK for cid in struct.unpack_from("<40H", deck, 12))
+    return Counter(ids[(cid & CID_MASK) - CID_FIRST] & INDEX_MASK for cid in cids)
 
 
 def check_cards(before, after, packs, deck=None, boosters=1):
@@ -192,12 +201,16 @@ def check_cards(before, after, packs, deck=None, boosters=1):
             expect(f"card {index} primary pack", packs[8 * index + 3], 6)
             received[index] = new
     expect("delivered copies", sum(received.values()), 5 * boosters)
-    coverage = len(received) * 100 // packs[3::8].count(6)
+    # Starter Deck includes a pack 6 card. A booster can contain the same card.
+    owned = set(received)
+    if deck:
+        owned.update(i for i in deck if packs[8 * i + 3] == 6)
+    coverage = len(owned) * 100 // packs[3::8].count(6)
     expect("pack 6 after purchase", after[0x2278:0x227C], bytes([1, 0, coverage, 0]))
     return received
 
 
-def check_purchase(cart, output, packs, price, *, deck=None, deck_price=0, boosters=1):
+def check_purchase(cart, output, packs, price, *, deck=None, deck_price=0, boosters=1, starter=False):
     balance = 3000 if deck else 500
     remaining = balance - boosters * price - deck_price
     # Continue writes copy 0. The purchase replaces copy 1 without a story write.
@@ -213,16 +226,17 @@ def check_purchase(cart, output, packs, price, *, deck=None, deck_price=0, boost
     expect("profile CRC", int.from_bytes(after[-4:], "little"), zlib.crc32(after[:-4]))
     expect("payment", struct.unpack_from("<I", after, DUEL_POINTS)[0], remaining)
     if deck:
-        expect("deck available", before[0x2354:0x2358], bytes([4, 0, 0, 1]))
-        expect("deck purchased", after[0x2354:0x2358], bytes([1, 0, 0, 0]))
+        row = 0x23A4 if starter else 0x2354
+        expect("deck available", before[row:row + 4], bytes([4, 0, 0, 1]))
+        expect("deck purchased", after[row:row + 4], bytes([1, 0, 0, 0]))
         expect("structure selection cleared", after[0x2815], 0)
-        expect("rotation, age and stock", after[0x3324:0x3327], bytes([1, 0, 0]))
+        expect("rotation, age and stock", after[0x3324:0x3327], bytes([21 if starter else 1, 0, 0]))
     received = check_cards(before, after, packs, deck, boosters)
     cart.backup[:] = output
     cart.load_copy(1, remaining, False, language=1)
     loaded = cart.cpu.mem_read(cart.profile, PROFILE_SIZE)
     if deck:
-        for offset, size in ((0x2354, 4), (0x2815, 1), (0x3324, 3)):
+        for offset, size in ((row, 4), (0x2815, 1), (0x3324, 3)):
             expect(f"reloaded deck state {offset:#x}", loaded[offset:offset + size], after[offset:offset + size])
     expect("reloaded cards", check_cards(before, loaded, packs, deck, boosters), received)
     return received
@@ -245,28 +259,36 @@ def main():
     parser.add_argument("link", type=Path)
     parser.add_argument("--price", type=int, choices=PRICES, default=150)
     parser.add_argument("--tier", type=int, choices=(1, 2, 3), help="expect this pack 6 tier override")
-    parser.add_argument("--deck-price", type=int, choices=(2000, 1000), help="also buy Dragon's Roar")
+    parser.add_argument("--rom", type=Path, help="run a rebuilt PAC ROM with this link")
+    choice = parser.add_mutually_exclusive_group()
+    choice.add_argument("--starter", action="store_true", help="buy Starter Deck with its extra cards for 2000 DP")
+    choice.add_argument("--deck-price", type=int, choices=(2000, 1000), help="also buy Dragon's Roar")
     parser.add_argument("--boosters", type=int, choices=(1, 2), default=1, help="buy two with Dragon's Roar")
     args = parser.parse_args()
+    if args.starter:
+        if args.boosters != 1:
+            parser.error("--starter uses one booster")
+        args.deck_price = 2000
     if args.boosters == 2 and not args.deck_price:
         parser.error("two boosters require --deck-price in this shop route")
     if args.deck_price and args.price != 150:
         parser.error("the mixed order uses a 150 DP booster")
-    files = pac.nitrofs_files((args.link / "yugioh2011_eur.nds").read_bytes())
+    files = pac.nitrofs_files((args.rom or args.link / "yugioh2011_eur.nds").read_bytes())
     cards = dict(pac.parse_pac(files["Data_arc_pac/bin2.pac"]))
     packs = cards["card_pack.bin"]
-    dragon = dragon_cards(files, cards) if args.deck_price else None
-    balance = 3000 if dragon else 500
+    order = structure_cards(files, cards, args.starter) if args.deck_price else None
+    balance = 3000 if order else 500
     cost = args.boosters * args.price + (args.deck_price or 0)
     deck = struct.pack("<3I5H170x", 5, 0, 0, *range(4023, 4028))
-    save = start(args.link, deck, salida=True, pack_total=50, balance=balance, structure_deck=1)
-    with field_session(args.emulator, args.link, save, trade=True, resume=True, keys=BUTTONS) as (cart, root, path):
-        play(root, args.price, args.deck_price, args.boosters)
+    save = start(args.link, deck, salida=True, pack_total=50, balance=balance, structure_deck=21 if args.starter else 1)
+    with field_session(args.emulator, args.link, save, trade=True, resume=True, keys=BUTTONS,
+                       rom=args.rom) as (cart, root, path):
+        play(root, args.price, args.deck_price, args.boosters, starter=args.starter)
         received = check_purchase(cart, path.read_bytes(), packs, args.price,
-                                  deck=dragon, deck_price=args.deck_price or 0, boosters=args.boosters)
+                                  deck=order, deck_price=args.deck_price or 0, boosters=args.boosters, starter=args.starter)
     rarities = check_rarities(received, packs, args.tier, args.boosters)
     print(f"{args.link} melonDS purchase OK: {balance} - {cost} = {balance - cost} DP, "
-          f"{sum(dragon.values()) if dragon else 0} deck cards, booster copies {received}, "
+          f"{sum(order.values()) if order else 0} deck cards, booster copies {received}, "
           f"fifth-card rarities {rarities}, profile reloaded, story intact")
 
 

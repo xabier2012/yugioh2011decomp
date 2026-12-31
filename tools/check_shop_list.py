@@ -2,14 +2,22 @@
 
 import argparse
 import struct
+from collections import Counter
 from pathlib import Path
 
 import pac
 from check_deck_index import expected_deck
-from check_display_cells import ARGS, SCRATCH, expect
+from check_display_cells import ARGS, SCRATCH, STACK, expect
 from check_shop_packs import PACKS, Shop
 from unicorn import UC_HOOK_CODE
-from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R7
+from unicorn.arm_const import (
+    UC_ARM_REG_LR,
+    UC_ARM_REG_PC,
+    UC_ARM_REG_R4,
+    UC_ARM_REG_R7,
+    UC_ARM_REG_R10,
+    UC_ARM_REG_SP,
+)
 
 WORK = SCRATCH + 0x1000
 ROWS = WORK + 0x30
@@ -35,9 +43,9 @@ class ShopList(Shop):
     def read(self, address, length=4):
         return int.from_bytes(self.cpu.mem_read(address, length), "little")
 
-    def structure_decks(self):
+    def structure_decks(self, rom=None):
         """Run the deck name lookup, formatter and loader against the linked ROM."""
-        files = pac.nitrofs_files((self.link / "yugioh2011_eur.nds").read_bytes())
+        files = pac.nitrofs_files((rom or self.link / "yugioh2011_eur.nds").read_bytes())
         decks = dict(pac.parse_pac(files["Data_arc_pac/deck.pac"]))
         buffer = 0x02350000
         draw = 0x02360000
@@ -69,6 +77,38 @@ class ShopList(Shop):
             expect("deck path", events, [f"/deck/{Path(filename).stem.upper()}.ydc", "free"])
             expected = b"\xBD" + expected_deck(decks[filename]) + b"\xBD"
             expect(f"deck {i + 61} and guards", self.cpu.mem_read(dest - 1, 0xC2), expected)
+            if i in (0, 20):
+                for selected in ([81, 61] if i == 20 else [61]):
+                    events.clear()
+                    self.deliver(draw, i + 61, selected, expected[1:-1])
+                    expect("purchase file", events, [f"/deck/{Path(filename).stem.upper()}.ydc", "free"])
+
+    def deliver(self, draw, pack, selected, deck):
+        """Enter the purchase loop after counting one selected deck and stop before presentation."""
+        self.reset(50)
+        cpu = self.cpu
+        shop = self.addr["gShopList"]
+        cpu.mem_write(draw, bytes(0xCE00))
+        cpu.mem_write(shop + 0x30, struct.pack("<H", pack))
+        cpu.mem_write(shop + 0x10DC, struct.pack("<I", selected))
+        cpu.reg_write(UC_ARM_REG_R4, shop)
+        cpu.reg_write(UC_ARM_REG_R7, 1)
+        cpu.reg_write(UC_ARM_REG_R10, draw)
+        cpu.reg_write(UC_ARM_REG_SP, STACK)
+        entry = self.addr["func_ov010_02155188"]
+        cpu.emu_start(entry + 0x368, entry + 0x4F0, count=500000)
+        expect("purchase exit", cpu.reg_read(UC_ARM_REG_PC), entry + 0x4F0)
+        expect("loaded purchase", cpu.mem_read(draw + 0xCC1C, len(deck)), deck)
+        main, _, extra = struct.unpack_from("<3I", deck)
+        copies = Counter(struct.unpack_from(f"<{main}H", deck, 12))
+        extras = struct.unpack_from(f"<{extra}H", deck, 0xA2)
+        if selected == 81:
+            copies.update(extras)
+        for cid in set(copies).union(extras):
+            expect(f"deck {pack}, selection {selected}, copies of {cid}", self.call("Card_GetOwnedCount", cid),
+                   copies[cid])
+            expect(f"acquisition flag {cid}", self.call("Card_TestFlag4", cid), int(copies[cid] > 0))
+        print(f"Deck {pack}, selection {selected}: {main} main, {extra} extra, {copies.total()} delivered")
 
     def build_rows(self, total, fifth, price, deck_price, age=0):
         self.reset(total)
@@ -155,6 +195,7 @@ class ShopList(Shop):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
+    parser.add_argument("--rom", type=Path, help="read deck.pac from this rebuilt ROM")
     parser.add_argument("--price", type=int, choices=(150, 100), default=150)
     parser.add_argument("--deck-price", type=int, choices=(2000, 1000), default=2000)
     args = parser.parse_args()
@@ -168,7 +209,7 @@ def main():
             if not fifth:
                 shop.collection(packs)
         shop.random()
-        shop.structure_decks()
+        shop.structure_decks(args.rom)
         print(f"{link} OK: 21 deck loads, pack 6 at {args.price} DP, Dragon's Roar at {args.deck_price} DP, "
               "rotation, collection, mixed cart, checkout and RNG")
 

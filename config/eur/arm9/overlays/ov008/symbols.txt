@@ -259,7 +259,7 @@ func_ov008_0215da44 kind:function(arm,size=0x2c) addr:0x0215da44
 func_ov008_0215da70 kind:function(arm,size=0x2c) addr:0x0215da70
 func_ov008_0215da9c kind:function(arm,size=0x154) addr:0x0215da9c
 func_ov008_0215dbf0 kind:function(arm,size=0x170) addr:0x0215dbf0
-func_ov008_0215dd60 kind:function(arm,size=0x4c) addr:0x0215dd60
+CardList_UpdateFilterState kind:function(arm,size=0x4c) addr:0x0215dd60
 func_ov008_0215ddac kind:function(arm,size=0x28) addr:0x0215ddac
 func_ov008_0215ddd4 kind:function(arm,size=0x58) addr:0x0215ddd4
 func_ov008_0215de2c kind:function(arm,size=0x4ec) addr:0x0215de2c
@@ -704,7 +704,7 @@ data_ov008_02173e40 kind:data(any) addr:0x02173e40
 data_ov008_02173e68 kind:data(any) addr:0x02173e68
 data_ov008_02173e98 kind:data(any) addr:0x02173e98
 data_ov008_02173ec8 kind:data(any) addr:0x02173ec8
-data_ov008_02173ed4 kind:data(any) addr:0x02173ed4
+gCardListTouchAreas kind:data(any) addr:0x02173ed4
 data_ov008_02173f28 kind:data(any) addr:0x02173f28
 data_ov008_02173f88 kind:data(any) addr:0x02173f88
 data_ov008_02173fe8 kind:data(any) addr:0x02173fe8

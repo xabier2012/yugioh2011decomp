@@ -66,6 +66,7 @@ LAYOUT = """        OV003_TEXT_START = .;
         OV005_TEXT_END = .;
         OV008_TEXT_START = .;
         card_list_view.o(.text)
+        card_list_touch.o(.text)
         trade_rewards.o(.text)
         menu.o(.text)
         . = ALIGN(4);

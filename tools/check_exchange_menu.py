@@ -28,7 +28,7 @@ SOUND = "func_02034b80"
 # and the two frame graphics loads, which depend on the rest of the screen.
 SKIP = (
     "func_ov008_0215b0e8", "func_ov008_0215f8e8", "func_ov008_0216bf54", "func_ov008_0216bed0",
-    "func_ov008_0215dd60", "func_ov008_0215abf4", "func_ov008_0215b4b4", "func_ov008_0215c120",
+    "CardList_UpdateFilterState", "func_ov008_0215abf4", "func_ov008_0215b4b4", "func_ov008_0215c120",
     "func_ov008_021703c0", "func_ov008_02170444", SOUND,
 )
 # Stock GAME 1212. Final pen, largest line end and CRC32 of all FW tiles.

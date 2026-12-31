@@ -1201,7 +1201,32 @@ signed halfword per filter. Each of five lists has seven slots. Slot 1
 selects the frame. The spell frame is 7 and the disabled value is -1.
 The [ARM test](../testing.md#check-the-all-cards-order) clears the
 filters and applies the spell filter again through the internal menu
-command. The touch input for clearing filters on this screen is unverified.
+command. To clear the filter in game, enable the optional shortcut below.
+
+### Tap the title to clear filters
+
+Keep the [spells-only setting](#open-all-cards-with-spells-only) and
+set `CARD_LIST_TAP_TO_CLEAR` to `TRUE` in
+[card_list_touch.c](../../src/ov008/card_list_touch.c).
+
+```sh
+ninja mod
+python tools/check_card_order.py build/eur --spells build/eur/mod --tap-clear --melonds C:/tools/melonDS.exe
+```
+
+Open **All Cards** and tap the title on the lower screen. Blue-Eyes
+White Dragon returns above the three spells on the English test profile.
+Choose ABC to move it to fourth place. Tap the second row to inspect
+"A" Cell Incubator.
+
+The shortcut uses the existing clear-all action. While a filter is active
+in All Cards, the title takes the place of an unused touch target in
+the Card List table. Its bounds are x = 80–220 and y = 2–22, inclusive.
+Clearing the filters or opening a booster list restores the original
+target. The shortcut adds no icon and cannot reapply the filter.
+
+Restore `CARD_LIST_TAP_TO_CLEAR` to `FALSE` and `ALL_CARDS_FRAME_FILTER`
+to `FILTER_OFF`, then run `ninja mod sha1`.
 
 ### Check card table lookups
 

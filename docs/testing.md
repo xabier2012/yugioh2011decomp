@@ -1681,6 +1681,15 @@ intact and all 50 rows of pack 32 match the original. Add
 `--melonds C:/tools/melonDS.exe` to check the empty fourth row before
 and after switching to ABC and the detail panel for the second card.
 
+With the [title shortcut](formats/cards.md#tap-the-title-to-clear-filters)
+enabled, add `--tap-clear` to the spell test. The ARM check probes the
+center, corners and points outside the title, plus Sort and Back. It
+passes the detected action to the release handler with sound and redraw
+skipped. Check that the touch table returns to its original state on
+pack 32 even with a filter active. In melonDS the test taps the title,
+checks that Blue-Eyes returns above the spells, switches to ABC and
+checks the second card.
+
 ## Check a password purchase
 
 For the [1,234 DP example](formats/cards.md#buy-a-card-at-the-edited-price),

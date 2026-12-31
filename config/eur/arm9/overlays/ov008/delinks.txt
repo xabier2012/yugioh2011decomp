@@ -13,6 +13,11 @@ src/ov008/card_list_settings.c:
     complete
     .text       start:0x021542f8 end:0x02154360
 
+src/ov008/card_list_touch.c:
+    complete
+    .text       start:0x0215dd60 end:0x0215ddac
+    .data       start:0x02173ed4 end:0x02173f28
+
 src/ov008/trade_rewards.c:
     complete
     .text       start:0x021615d0 end:0x021615fc

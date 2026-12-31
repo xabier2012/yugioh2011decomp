@@ -13,7 +13,7 @@ from check_duel_ai import ANSWER, Decision
 from check_field_value import slot
 from check_last_turn import answer_prompt, instance
 from check_replay_decks import Slot
-from check_shift import destination
+from check_shift import destination, summon_crossings
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_SP
 
@@ -74,8 +74,21 @@ def check_calls(m, root):
     delta = m.addr[STEP] - 0x022F2248
     # The selector has one caller in the duel controller and 65 in the AI overlay.
     records = Path("config/eur/arm9/overlays/ov005/relocs.txt").read_text().splitlines()
-    sites = {int(line.split()[0][5:], 16) + delta for line in records
-             if line.endswith("kind:thumb_call to:0x02307a60 module:overlay(5)")}
+    growth = m.addr["func_ov005_0230ea28"] - m.addr["DuelAI_StepHandSummonSearch"] - 0x15C
+    if growth:
+        start = 0x022C5900
+        text = Path("extract/eur/arm9_overlays/ov005.bin").read_bytes()[:0x023914B8 - start]
+        for site, target in summon_crossings(start, text):
+            moved = site + delta + (growth if site >= 0x0230EA28 else 0)
+            expected = target + delta + (growth if target >= 0x0230EA28 else 0)
+            pair = m.word(moved)
+            expect(f"summon BL at {moved:#x}", pair & 0xF800F800, 0xF800F000)
+            expect(f"summon destination at {moved:#x}", destination("thumb_call", moved, pair), expected)
+    sites = set()
+    for line in records:
+        if line.endswith("kind:thumb_call to:0x02307a60 module:overlay(5)"):
+            site = int(line.split()[0][5:], 16)
+            sites.add(site + delta + (growth if site >= 0x0230EA28 else 0))
     expect("AI attacker calls", len(sites), 65)
     sites.add(m.addr["func_ov003_0226a8c8"] + 0x70)
     for address in sites:
@@ -531,40 +544,63 @@ def check_summon(m, root, summon):
     """Observe the engine's simulation inputs and the caller's mask without changing either."""
     inputs = []
     results = []
+    proposals = []
+    searches = []
+    hand = m.addr["DuelAI_StepHandSummonSearch"]
+    gemini = m.addr["func_ov005_0230c764"]
+    selector = "DuelAI_TrySaveSummonPlan"
+    hand_call, = thumb_calls(m, hand, m.addr["func_ov005_0230ea28"], selector)
+    gemini_call, = thumb_calls(m, gemini, gemini + 0x170, selector)
     compare = m.addr["DuelAI_CompareEffectDetails"]
     test = m.addr["DuelAI_TrySaveSummonPlan"] + 0x1D4
 
     def observe(cpu, pc, size, data):
-        if pc == compare:
+        if pc in (hand, gemini):
+            searches.append((m.updates, pc))
+        elif pc in (hand_call, gemini_call):
+            candidate, plan = (cpu.reg_read(reg) for reg in ARGS[2:4])
+            expect("hand proposal", pc, hand_call)
+            expect("plan and best", (plan, m.word(cpu.reg_read(UC_ARM_REG_SP))), (candidate + 0x48, candidate + 0x64))
+            proposals.append((m.updates, cpu.reg_read(ARGS[1]), m.word(plan) & 0xFF))
+        elif pc == compare:
             # Monster counts, simulation value and signed field score.
             inputs.append((m.updates, *(struct.unpack("<2xH8xi4xh", cpu.mem_read(cpu.reg_read(reg), 22))
                                         for reg in ARGS[:2])))
         else:
             results.append((m.updates, cpu.reg_read(ARGS[0]), cpu.reg_read(ARGS[1])))
 
-    hooks = [m.cpu.hook_add(UC_HOOK_CODE, observe, begin=pc, end=pc) for pc in (compare, test)]
+    sites = (compare, test, hand_call, gemini_call, hand, gemini)
+    hooks = [m.cpu.hook_add(UC_HOOK_CODE, observe, begin=pc, end=pc) for pc in sites]
     events = advance(m, 402)
     for hook in hooks:
         m.cpu.hook_del(hook)
-    dino = summon in ("dino", "local-dino")
+    exclude = summon == "exclude-guaiba"
+    dino = exclude or summon in ("dino", "local-dino")
+    expect("field then hand", searches[:2], [(190, gemini), (191, hand)])
+    expected = [(198, 0x2173, 0), (202, 0x2174, 2), (216, GUAIBA, 4), (221, 0x1FA2, 5)]
+    if exclude:
+        expected.pop(2)
+    expect("source CIDs and hand slots at selector", proposals, expected)
     mask = 0x158 if summon == "local-dino" else 0x15C
     incumbent = (0x8209, 2800, 1700)
     candidate = (0x820A, 4500, 1700)
-    expect("simulated summon options", inputs, [
+    expected_inputs = [
         (202, (0x0209, 600, -1400), incumbent),
-        (216, candidate, incumbent),
         (221, (0x8401, 3400, 1500), incumbent if dino else candidate),
-    ])
-    expect("comparison flags and accepted mask", results, [
-        (202, 0, mask), (216, 2 if summon == "dino" else 6, mask), (221, 0, mask),
-    ])
+    ]
+    expected_results = [(202, 0, mask), (221, 0, mask)]
+    if not exclude:
+        expected_inputs.insert(1, (216, candidate, incumbent))
+        expected_results.insert(1, (216, 2 if summon == "dino" else 6, mask))
+    expect("simulated summon options", inputs, expected_inputs)
+    expect("comparison flags and accepted mask", results, expected_results)
     expect("summon", (253, (26, 65605, 23, 16389) if dino else (26, 65599, 279, 16389)) in events, True)
     expect("attacker", card(m.word(slot(m, 1, 2))), (8563, 69) if dino else (GUAIBA, 63))
     expect("target, damage and destruction", [(t, e) for t, e in events if t >= 338 and e[0] in (12, 13, 32)], [
         (338, (12, 513, 0, 2)), (377, (13, 300, 0, 6)), (400, (32, 0, 2, 48)),
     ])
     expect("player LP", m.word(m.players), 7700)
-    print(f"{root} OK: 1700 tie, {summon} summoned, Gilasaurus destroyed, 7700 LP")
+    print(f"{root} OK: {summon}, {'Dino' if dino else 'Guaiba'} summoned, Gilasaurus destroyed, 7700 LP")
 
 
 def check(root, prefer, fixed, passes, salida, attack_order=None, target_damage=False, summon=None):
@@ -684,8 +720,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("link", type=Path)
     choice = parser.add_mutually_exclusive_group()
-    choice.add_argument("--summon", choices=("guaiba", "dino", "local-dino"),
-                        help="check the original, shared or local summon decision before turn two combat")
+    choice.add_argument("--summon", choices=("guaiba", "dino", "local-dino", "exclude-guaiba"),
+                        help="check the original, shared, local or hand-only summon rule before turn two combat")
     choice.add_argument("--prefer-skull", action="store_true")
     choice.add_argument("--target-damage", action="store_true", help="compare both targets by immediate damage")
     choice.add_argument("--pass-guaiba", action="store_true", help="expect Narumi to decline Guaiba's attack")

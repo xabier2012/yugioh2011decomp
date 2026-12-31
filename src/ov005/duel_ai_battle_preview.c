@@ -1,5 +1,6 @@
 #pragma thumb on
 
+#include "functions.h"
 #include "ov005/duel_ai_battle.h"
 #include "variables.h"
 
@@ -8,13 +9,11 @@
 #define DUEL_AI_DIRECT_ATTACK_CID 0
 
 void *func_ov005_022cc958(s32 side, s32 zone);
-void func_ov005_022dc58c(void);
 void func_ov005_022df74c(s32 side, s32 attacker, s32 target, void *source, void *opponent);
 void func_ov005_022dca00(s32 side, s32 mode);
 void func_ov005_022eeb04(s32 side, s32 attacker, s32 target, void *source, void *opponent,
                          void *first, void *second, DuelAIBattleResult *result);
 void func_ov005_022dca3c(s32 side);
-void func_ov005_022dc680(void);
 
 void DuelAI_PreviewBattle(s32 side, s32 attacker, s32 target, DuelAIBattleResult *result)
 {

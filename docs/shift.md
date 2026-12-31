@@ -6153,6 +6153,45 @@ With two draws, it stops at the prompt unless you also supply the
 The resolver calculates the discard request separately. Other cards
 in hand can affect it.
 
+#### Exclude one hand summon
+
+To let Narumi keep Jurrac Dino even when Guaiba wins the comparison,
+set `AI_HAND_SUMMON_EXCLUDE_CID` to `0x20CD` in
+[duel_ai_hand_summon.c](../src/ov005/duel_ai_hand_summon.c).
+Use the physical source CID. Zero disables the exclusion. The AI
+still simulates the card. Only the hand search skips submitting
+that result to the shared plan selector. The separate search for a
+second summon of a Gemini monster on the field keeps its own call.
+
+Use the [shop setup](#choose-the-defender-for-an-ai-attack) with
+the original attack and score settings. Keep the two story assignments
+unchanged for the first three commands. Pick a fresh save path.
+
+```sh
+ninja sha1 shift-ov005
+python tools/check_attack_target.py build/eur --summon guaiba
+python tools/check_attack_target.py build/eur/shift-ov005 --summon guaiba
+# Set AI_HAND_SUMMON_EXCLUDE_CID to 0x20CD and fix first turn and seed to 0 and 44967.
+ninja mod
+python tools/check_attack_target.py build/eur/mod --fixed-deal --summon exclude-guaiba --save ../hand.sav
+# After the emulator test restore 0 and the two original story assignments.
+ninja sha1 mod
+```
+
+In melonDS use the edited ROM with a private copy of that save.
+Special Summon Gilasaurus, Normal Summon Skull Servant and end the
+turn. Look for Jurrac Dino on turn two. It destroys Gilasaurus,
+leaving Skull Servant and 7700 LP. The [ARM check](testing.md#ai-summon-comparison)
+also distinguishes a missing proposal from a rejected one.
+
+The exclusion applies to both sides and both callers of the hand
+search. Other ways to summon the same card remain available. This
+deal has no Gemini monster on the opponent's field. It exercises
+entry to the field search without a field proposal. The example
+grows the function by 12 bytes and the aligned overlay by 32.
+See [the relocation checks](dsd_fixes.md#hand-summon-search-growth)
+before combining it with another size change.
+
 #### Ignore a value gain in the summon search
 
 Set `AI_SUMMON_IGNORE_VALUE` to `TRUE` in

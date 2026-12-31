@@ -6,7 +6,9 @@
 typedef struct {
     /* 0x00 */ s16 cid;
     /* 0x02 */ s16 otherCid;
-    /* 0x04 */ u8 unk_04[0x48 - 4];
+    /* 0x04 */ u8 unk_04[0x10 - 4];
+    /* 0x10 */ s32 attack;
+    /* 0x14 */ u8 unk_14[0x48 - 0x14];
 } DuelAISummonCandidate;
 
 typedef struct {
@@ -27,5 +29,9 @@ typedef struct {
 
 BOOL DuelAI_TrySaveSummonPlan(s32 side, s32 sourceCid, DuelAISummonCandidate *candidate,
                               DuelAISummonPlan *plan, DuelAIEffectDetails *best);
+
+typedef u32 (*DuelAISummonFilter)(s32 side, s32 index, s32 mode);
+
+s32 DuelAI_StepHandSummonSearch(s32 side, DuelAISummonFilter filter, s32 mode);
 
 #endif // OV005_DUEL_AI_SUMMON_H

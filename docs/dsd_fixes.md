@@ -3544,6 +3544,45 @@ The [shift check](../tools/check_shift.py) counts three incoming calls.
 The [ARM test](../tools/check_attack_target.py) checks their destinations
 and the calls to the two tie helpers after the comparator grows.
 
+## Hand summon search growth
+
+Run `python tools/rename_symbol.py func_ov005_0230e8cc DuelAI_StepHandSummonSearch`.
+The original function ends at 0x0230EA28. Calls at 0x0230EA84 and
+0x0230EBA0 enter it. The second caller runs during Narumi's turn.
+Its three calls at 0x0230EB62, 0x0230EB84 and 0x0230EBA0 lacked
+relocations. A uniform shift preserves the relative offsets, while
+[growing the hand search](shift.md#exclude-one-hand-summon) moves
+all three sites away from their targets.
+
+Five destinations needed Thumb function symbols in overlay 5. Their
+entry pushes, returns and trailing literal pools give these bounds.
+Use the normal `func_ov005_XXXXXXXX` names with lowercase addresses.
+
+| Start | Size | Last return |
+| --- | --- | --- |
+| 0x02307A2C | 0x34 | 0x02307A54 |
+| 0x0230898C | 0x48C | 0x02308E0A |
+| 0x0230C1EC | 0x38 | 0x0230C21E |
+| 0x02349FCC | 0xD4 | 0x0234A088 |
+| 0x0235A6A8 | 0x5C | 0x0235A6FA |
+
+To reproduce the inventory, decode Thumb BL pairs every two bytes
+from 0x022C5900 to 0x023914B8 in the decompressed BYYP overlay.
+Keep internal calls with exactly one endpoint below 0x0230EA28.
+[The scanner](../tools/check_shift.py) finds 4,875 such calls to
+430 targets. Merge missing records in address order using this form.
+
+```text
+from:0x0230eba0 kind:thumb_call to:0x0230e8cc module:overlay(5)
+```
+
+This added 2,174 records. `ninja shift-ov005` checks each against
+the original bytes. For the isolated hand edit, the
+[attack check](../tools/check_attack_target.py) measures growth
+from the linked symbols and checks every moved destination before
+playing the opening. This scan does not cover every pointer or
+calls whose endpoints lie on the same side of the boundary.
+
 ## AI summon plan selection
 
 Run `python tools/rename_symbol.py func_ov005_02308478 DuelAI_TrySaveSummonPlan`.

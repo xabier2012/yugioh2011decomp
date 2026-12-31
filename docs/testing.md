@@ -1628,6 +1628,16 @@ every game system tolerates growth.
 
 ## AI summon comparison
 
+For the [hand search edit](shift.md#exclude-one-hand-summon), run
+`tools/check_attack_target.py` with `--fixed-deal --summon exclude-guaiba`
+on the edited link. The field search starts at update 190, followed by
+the hand search at 191. In the original, the hand proposes the sources
+0x2173, 0x2174, 0x20CD and 0x1FA2 from slots 0, 2, 4 and 5 at updates
+198, 202, 216 and 221. Only the proposal at 216 disappears. The two
+remaining comparisons use 0x15C and the last sees Dino's value of 2800.
+The hand search passes the plan and best result at offsets 0x48 and
+0x64 from the candidate. Check the summon and battle events below.
+
 Run the [summon example](shift.md#change-an-ai-summon-on-a-tied-field-score)
 with `--summon guaiba` for the original or `--summon dino` for the
 shared edit. Use `--summon local-dino` for the [summon-only

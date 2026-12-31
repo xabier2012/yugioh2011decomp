@@ -1,4 +1,4 @@
-// Field script commands 0x888 through 0xA8D and actor save helpers.
+// Field script commands 0x888 through 0xB00 and actor save helpers.
 #pragma optimize_for_size off
 
 #include "ov031/story_commands.h"
@@ -8,6 +8,7 @@
 #include "ov031/story_sound.h"
 #include "ov029/race.h"
 #include "bytes.h"
+#include "card.h"
 #include "msl_rand.h"
 #include "portrait.h"
 #include "save.h"
@@ -420,4 +421,83 @@ void StoryCmd_RequestMode13(const s32 *args)
 
     Story_SetPostDuelMode13(record, name);
     RequestActivity();
+}
+
+// Command 0xB00 draws from one available pack. The trade menu owns a separate list.
+const s32 gStoryExcludedCids[] = {
+    3400, 3500,
+    3900, 3901, 3902, 3903, 3904, 3905, 3906, 3907, 3908, 3909,
+    3910, 3911, 3912, 3913, 3914, 3915, 3916, 3917, 3918, 3919,
+    3920, 3921, 3922, 3923, 3924, 3925, 3926, 3927, 3929,
+    3931, 3933, 3934, 3935, 3936, 3937, 3938, 3939,
+    3940, 3941, 3942, 3943, 3944, 3945, 3946, 3947, 3948, 3949,
+    3950, 3951, 3952, 3953, 3954, 3955, 3956, 3957, 3958, 3959,
+    3960, 3961, 3962, 3963, 3964, 3965, 3966, 3967, 3969,
+    3970, 3971, 3972, 3973, 3974, 3975,
+};
+
+void *func_ov028_0214c8e4(u32 size);
+void func_ov028_0214c940(void *ptr);
+void func_ov031_0217fd94(u32 *mask, s32 mode);
+
+void StoryCmd_DrawPackCard(const s32 *args)
+{
+    CardFiles files;
+    u32 mask[3];
+    PackFiles text;
+    s32 packCount;
+    s32 *cards = func_ov028_0214c8e4(CARD_RECORD_COUNT * sizeof(s32));
+    s32 *choices = func_ov028_0214c8e4(CARD_RECORD_COUNT * sizeof(s32));
+    s32 *packs = func_ov028_0214c8e4((CARD_PACK_ALL - 1) * sizeof(s32));
+    s32 result = 0;
+    s32 i, count;
+
+    mask[0] = 0;
+    mask[1] = 0;
+    mask[2] = 0;
+    srand(gGameState.unk_38);
+    Card_InitFiles(&files);
+    Card_LoadAll(SAVE_PROFILE->language);
+    GameText_Load(SAVE_PROFILE->language);
+    func_ov031_0217fd94(mask, 0);
+    packCount = 0;
+    for (i = 0; i < CARD_PACK_ALL - 1; i++) {
+        if (mask[i / 32] & (1u << (i % 32))) {
+            packs[packCount] = i + 1;
+            packCount++;
+        }
+    }
+
+    if (packCount > 0) {
+        s32 *card;
+
+        PackText_Init(&text);
+        PackText_Load(SAVE_PROFILE->language);
+        PackText_LoadNames(SAVE_PROFILE->language);
+        Card_ListPackCards(packs[rand() % packCount], cards, CARD_RECORD_COUNT);
+        count = 0;
+        for (card = cards; *card != 0; card++) {
+            BOOL allowed = TRUE;
+            s32 j;
+            s32 cid = *card;
+
+            for (j = 0; j < ARRAY_COUNT(gStoryExcludedCids); j++) {
+                if (cid == gStoryExcludedCids[j]) {
+                    allowed = FALSE;
+                    break;
+                }
+            }
+            if (allowed) {
+                choices[count++] = cid;
+            }
+        }
+        result = choices[rand() % count];
+        PackText_Free();
+    }
+    GameText_Free();
+    Card_FreeAll();
+    Story_SetCommandResult(result);
+    func_ov028_0214c940(cards);
+    func_ov028_0214c940(choices);
+    func_ov028_0214c940(packs);
 }

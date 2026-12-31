@@ -50,4 +50,7 @@ void StoryCmd_RequestCredits(const s32 *args);
 void StoryCmd_RequestMode12(const s32 *args);
 void StoryCmd_RequestMode13(const s32 *args);
 
+extern const s32 gStoryExcludedCids[];
+void StoryCmd_DrawPackCard(const s32 *args);
+
 #endif // OV031_STORY_COMMANDS_H

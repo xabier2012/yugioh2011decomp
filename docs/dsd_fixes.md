@@ -3030,14 +3030,15 @@ func_ov031_0217579c StoryCaption_Update
 
 ## Overlay 31 field command tables
 
-The [commands](../src/ov031/story_commands.c) at 0x02164B38–0x02165494
+The [commands](../src/ov031/story_commands.c) at 0x02164B38–0x02165678
 share one compilation unit. The race handler comes after the milestone
 handler in code, but its shorter initializer comes first in `.rodata`.
 Separating the two gives a cycle in the link order.
 
-Claim 0x02180AD8–0x02180B78 in the same unit. The local initializer at
+Claim 0x02180AD8–0x02180CA0 in the same unit. The last 296 bytes at
+0x02180B78 are the independent story pack exclusions used by 0xB00. The local initializer at
 0x02180AD8 is 32 bytes and the one at 0x02180AF8 is 128 bytes.
-With the current includes, mwcc names them `@1047` and `@879`.
+With the current includes, mwcc names them `@1049` and `@881`.
 Mark both `local` in the overlay symbols. These compiler names can
 change with header declarations. Verify the offsets, sizes and
 relocations before accepting new names from `ninja check`.

@@ -3106,6 +3106,73 @@ picture, palette, guard, adjacent slot, both ready words, profile
 bit, VBlank wait, tick, DMA sequence, file offset, allocation, release
 and overlay counter.
 
+##### Exclude a card from story packs
+
+A sparkling item in `bar01` can award a card or DP. Its script uses
+[StoryCmd_DrawPackCard](../../src/ov031/story_commands.c) for the card
+branch. Append `5624` (Adhesion Trap Hole, CID 0x15F8) to
+`gStoryExcludedCids`. Use the card ID here. The
+[trade example](#exclude-an-extra-trade-reward) instead uses record
+index 1222. The two original tables have identical contents but occupy
+different overlays.
+
+```sh
+python tools/check_story_pack.py build/eur
+# Append 5624 after 3975, keeping the trailing comma.
+ninja mod
+python tools/check_story_pack.py build/eur/mod --skip-adhesion
+```
+
+With only the indicated pack available, the same two random draws give
+these results. Removing a card changes the divisor and can change other
+draws too. Keep at least one eligible card in **every** available pack.
+The original code handles an empty mask by returning zero, but divides
+by the filtered count without checking for an empty list.
+
+| Pack | Seed | Choices | Original CID | Edited CID |
+| --- | --- | --- | --- | --- |
+| 33 | 1 | 50 to 49 | 0x15F8 | 0x1E85 |
+| 3 | 244 | 243 to 242 | 0x15F8 | 0x1685 |
+
+The [ARM test](../../tools/check_story_pack.py) enters the dispatcher
+at command 0xB00. It supplies card files from `bin2.pac`, intercepts
+text and file services and sets the availability mask. The game scans
+bits 0 through 58 in order, chooses a pack, lists its cards, filters
+them and returns one CID to the script. It reseeds the generator from
+`gGameState` +0x38 before the draw. The test also inserts CIDs 3400 and
+3975 into pack 33 in memory to exercise the original exclusions. The
+separate trade still gives 0x15F8 with seed 3820052717.
+
+In the original `bar01` script, the placement check at 0x5F53 needs
+0x4F18 clear, 0x27E0 set and variable 15 equal to 7. Actor 7 uses the
+`item_light` model. At 0x60D0 the script calls 0x33E6, sets 0x4F18
+and rolls modulo two at 0x3407. Zero calls the card wrapper through
+0x3416 and 0x33E3. One takes the DP path at 0x3479. After the reward,
+0x60D6 removes the actor and 0x60DE resets variable 15.
+
+**Controlled pickup in melonDS 1.1.** To repeat the screen comparison,
+use a disposable copy of the [English save setup](../../tools/check_melonds_offer.py)
+with 100 DP. In `prepare`, change the path to `data/bar01.ws` and
+the two positions to actor 0 at (-0xA000, 0, -0x1D000) and actor 7
+at (-0xA000, 0, -0x2D000). Keep variable 1 at 1 and set 0x27E0 to 1
+and variable 15 to 7 before the commit. Leave 0x4F18 clear.
+
+For this comparison only, make the following three temporary changes
+in `story_commands.c` for **both** builds. Return zero from the
+modulo-two roll by passing `args[0] == 2 ? 0 : rand() % args[0]` to
+`Story_SetCommandResult` in `StoryCmd_Random`. In the pack handler,
+use `srand(1)` and replace the call to `func_ov031_0217fd94` with
+`mask[1] = 1;`. This affects other rolls with bound two as well.
+
+Run `ninja mod` with each list and start from the same prepared save.
+Choose Continue and 5D's Story, walk up to the sparkle and press A.
+Advance the dialogue until the card and its name appear. The original
+list gave **Adhesion Trap Hole** and the extended list gave **Royal
+Knight of the Ice Barrier**. This checks presentation under fixed
+conditions. Natural pack availability and the saved collection after
+the pickup remain open. Remove all temporary changes and run
+`ninja sha1 mod` to restore the original build.
+
 ##### Opening the trade menu
 
 In `car02`, Helio offers Trade only if **both 0x27E0 and 0x2730 are

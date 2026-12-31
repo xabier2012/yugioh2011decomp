@@ -970,6 +970,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     to `dae05` through Continue. Reach `std04` from the preceding duel,
     follow actor updates through the next scene with the same live
     objects and find which writes to 0x2711 reach the roll during play.
+    The [story pack draw](formats/rpg_ws.md#exclude-a-card-from-story-packs) now links from C.
+    Trace how the save determines which packs appear in the mask and
+    how the pickup script handles a zero result.
     The [trade menu check](formats/rpg_ws.md#opening-the-trade-menu)
     follows [all 19 direct writes](formats/rpg_ws.md#routes-to-the-black01-roll)
     into the roll using the saved story record. It covers all four flag combinations in

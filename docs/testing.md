@@ -845,6 +845,14 @@ For [inserted names](formats/rpg_ws.md#speed-up-inserted-names), run
 `tools/check_story_sound.py` with `--insert-cap 0` on the original
 and `--insert-cap 1` on the edited link. Check that the name takes
 six fewer updates and both surrounding letters retain their spacing.
+
+For [story pack exclusions](formats/rpg_ws.md#exclude-a-card-from-story-packs), run
+`python tools/check_story_pack.py build/eur` and add affected links
+as needed. Use `build/eur/mod --skip-adhesion` for the extra CID.
+The test supplies the pack mask and card tables and skips text I/O.
+It checks both pack slots, the empty mask, the last pack, the next
+random number, both ends of the exclusion table and the separate trade.
+
 For [Helio's trade condition](formats/rpg_ws.md#offer-trade-without-winning-the-roll),
 run `python tools/check_exchange_entry.py build/eur/mod --skip-roll`.
 With `--melonds C:/tools/melonDS.exe` this stops at the first card before

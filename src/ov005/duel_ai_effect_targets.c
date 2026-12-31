@@ -16,6 +16,14 @@
 
 // Set a fixed guess for D.D. Designator. Zero keeps the original search result.
 #define AI_DESIGNATOR_GUESS 0
+
+// Zero applies the guess globally. Otherwise match the opponent's resolved
+// deck list row in a two-player mode 0 duel with the player in slot 0.
+#define AI_DESIGNATOR_DECK_ROW 0
+#if AI_DESIGNATOR_DECK_ROW < 0 || AI_DESIGNATOR_DECK_ROW == 1 || AI_DESIGNATOR_DECK_ROW >= 301
+#error AI_DESIGNATOR_DECK_ROW must be zero or a deck list row from 2 to 300
+#endif
+
 #if AI_DESIGNATOR_GUESS < 0 || AI_DESIGNATOR_GUESS > 0x3FFF
 #error AI_DESIGNATOR_GUESS must fit in a 14-bit card ID
 #endif
@@ -104,7 +112,10 @@ s32 DuelAI_SearchEffectTargets(s32 side, s32 mode, s32 cid, s32 argument, s32 re
         } else if (mode >= 76) {
             // Keep the original draw even when we override its answer.
             status = DuelAI_ChooseEffectCid(side, mode, cid, retry) > 0;
-            if (AI_DESIGNATOR_GUESS && status && mode == 77 && cid == DD_DESIGNATOR) {
+            if (AI_DESIGNATOR_GUESS && status && mode == 77 && cid == DD_DESIGNATOR
+                && (!AI_DESIGNATOR_DECK_ROW
+                    || (side == 1 && gDuelSetup.mode == 0 && !gDuelSetup.fourPlayers && gDuelSetup.playerSlot == 0
+                        && gDuelSetup.participantIds[0] == 0 && gDuelSetup.participantIds[1] == AI_DESIGNATOR_DECK_ROW))) {
                 gDuelState.queryAnswer = AI_DESIGNATOR_GUESS;
             }
             if (AI_OATH_PREFERRED_CID && status && mode == 77 && cid == ARCHFIENDS_OATH) {

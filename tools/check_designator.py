@@ -23,7 +23,7 @@ NAMES = {
 }
 
 
-def check_link(root, path, guess, keep, blocked):
+def check_link(root, path, guess, keep, blocked, other_row=False):
     hit = guess in (LOCUSTS, SABER_BEETLE)
     penalty = not hit and not keep
     rom = (root / "yugioh2011_eur.nds").read_bytes()
@@ -43,7 +43,7 @@ def check_link(root, path, guess, keep, blocked):
     main = m.addr["gDuelAIMainRules"]
     expect("appended rule", m.word(main + 1240 * 8), DESIGNATOR | 15 << 14)
     expect("original last rule", m.word(main + 1239 * 8) & 0x3FFF, 0x228F)
-    check_target_calls(root, rom, m.addr, hit, 0, False)
+    check_target_calls(root, rom, m.addr, hit or other_row, 0, False)
 
     def hand(base):
         return sorted(m.word(base + 0x124 + 4 * i) & 0x3FFF for i in range(m.word(base + 12)))
@@ -105,10 +105,11 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--hit", dest="guess", action="store_const", const=LOCUSTS, help="expect 0x152B")
     mode.add_argument("--copies", dest="guess", action="store_const", const=SABER_BEETLE, help="expect 0x19C9")
+    mode.add_argument("--other-row", action="store_true", help="expect a relocated search but no override for Narumi")
     mode.add_argument("--keep-miss", action="store_true", help="expect DD_DESIGNATOR_KEEP_ON_MISS on a miss")
     mode.add_argument("--blocked", action="store_true", help="expect Jurrac Velo with the six-card minimum")
     args = parser.parse_args()
-    check_link(args.link, args.rom, args.guess or 0x1F77, args.keep_miss, args.blocked)
+    check_link(args.link, args.rom, args.guess or 0x1F77, args.keep_miss, args.blocked, args.other_row)
 
 
 if __name__ == "__main__":

@@ -1402,6 +1402,11 @@ instances was banished in ARM. The shop driver takes
 `--designator-rom` and `--first-spell` with `designator-miss`,
 `designator-keep` or `designator-hit`. It allows a different wrong
 guess but requires the corresponding hand counts.
+For the [deck row filter](shift.md#limit-the-dd-designator-guess-to-one-opponent-deck),
+use `--hit` for row 22 and `--other-row` for row 23 in the Narumi replay.
+Both builds move the target search. Check its callers and the declaration
+scope with `tools/check_oath.py build/eur/mod --fixed --designator-row 22`
+or replace 22 with 23 for the second build.
 
 For [Archfiend's Oath](shift.md#choose-a-name-for-archfiends-oath),
 run `python tools/check_oath.py build/eur/mod` with the original settings.

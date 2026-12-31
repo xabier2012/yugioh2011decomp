@@ -5783,6 +5783,7 @@ To change what the AI declares, set `AI_DESIGNATOR_GUESS` in
 to a valid card ID. Zero keeps the original result. The override
 runs after a successful mode 77 choice, preserving the random draw.
 It uses a fixed guess without reading the opponent's hidden hand.
+By default the guess is global. You can [limit it to one deck](#limit-the-dd-designator-guess-to-one-opponent-deck).
 It does not affect the other five users of the
 [shared selector](../src/ov003/duel_effect_name.c).
 
@@ -5830,6 +5831,53 @@ moves it to 0x023914B8. The extended main table moves from 0x023945DC
 to 0x023947D0. Restore both switches to zero, the two story reads
 and the original configure options. With a stock configuration run
 `python tools/configure.py eur`, then `ninja sha1 mod pac-sha1`.
+
+#### Limit the D.D. Designator guess to one opponent deck
+
+Keep the [Narumi test deal](#teach-the-ai-to-play-dd-designator) with
+the extra rule, seed 74 and `AI_DESIGNATOR_GUESS` set to `0x152B`.
+In [duel_ai_effect_targets.c](../src/ov005/duel_ai_effect_targets.c)
+set `AI_DESIGNATOR_DECK_ROW` to 22. This is Narumi's resolved deck list
+row. Her participant ID is 31. The check compares the row stored by
+[duel setup](../src/main/duel_slot.c), so changing the file behind
+that row keeps the preference. It does not inspect the opposing hand.
+
+| Row setting | Narumi's choice in the ARM replay | Card banished |
+| --- | --- | --- |
+| 0 (global) | Swarm of Locusts | Player's Swarm of Locusts |
+| 22 (Narumi) | Swarm of Locusts | Player's Swarm of Locusts |
+| 23 (Salida) | Verdant Sanctuary | Narumi's Survival Instinct |
+
+A nonzero setting requires mode 0, two players, the saved player
+in slot 0 with row 0 and the AI acting on side 1. The setting accepts
+[opponent rows 2 through 300](formats/cards.md#deck-filename-index).
+It only filters the declaration. Narumi can still activate the spell
+when the filter selects Salida. A zero guess always keeps the game's
+answer, even with a matching row.
+
+```sh
+# Row 22 with the same --decks configuration as above.
+ninja mod pac
+python tools/check_designator.py build/eur/mod build/eur/pac/yugioh2011_eur.nds --hit
+python tools/check_oath.py build/eur/mod --fixed --designator-row 22
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --designator-rom build/eur/pac/yugioh2011_eur.nds --first-spell designator-hit
+# Change only AI_DESIGNATOR_DECK_ROW to 23.
+ninja mod pac
+python tools/check_designator.py build/eur/mod build/eur/pac/yugioh2011_eur.nds --other-row
+python tools/check_oath.py build/eur/mod --fixed --designator-row 23
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --designator-rom build/eur/pac/yugioh2011_eur.nds --first-spell designator-miss
+```
+
+Both screen tests play against Narumi. The miss check verifies the
+penalty by hand counts. Only the ARM replay requires the exact wrong
+guess. The separate scope check substitutes the row in memory and keeps
+the same participant, cards and random state. It also checks the other
+side, a different mode, a four-player setup and other mode 77 effects.
+
+The filtered build moves the 552-byte search to 0x023914B8 and the
+extended rule table to 0x02394804. Restore the row, guess and rule
+to zero, restore both story reads and reconfigure without the deck edit.
+Run `ninja sha1 mod pac-sha1`.
 
 #### Require a larger hand for D.D. Designator
 

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pac
 from check_ai_attributes import place
-from check_deck_redirect import NARUMI, prepare_encounter
+from check_deck_redirect import NARUMI, SALIDA, prepare_encounter
 from check_display_cells import RETURN, expect
 from check_duel_ai import DEALS, Decision
 from check_last_turn import STRIDE, instance
@@ -44,17 +44,41 @@ def check_random(m):
             expect("exactly one draw", m.word(state), after)
 
 
-def check_scope(m, designator):
+def check_scope(m, designator, row):
     """Keep the original answer for another mode and a different source using mode 77."""
     m.store(m.players + STRIDE + 16, 2)
-    for cid, mode, answer in (
-        (OATH, 76, PTERA), (0x16D3, 77, 5419 if designator else 8029),
-        (0x15DE, 77, 8029), (0x16D3, 76, 8029),
-    ):
+
+    def check(cid, mode, answer, *, side=1, accepted=True):
         m.store(m.players + 0x30A8, 15040)
-        expect("control accepted", m.call("DuelAI_RunEffectCheck", 1, mode, cid, 0, 0, 0, 0, limit=8000000), 1)
+        result = m.call("DuelAI_RunEffectCheck", side, mode, cid, 0, 0, 0, 0, limit=8000000)
+        expect("control accepted", result, int(accepted))
         expect("control answer", m.word(m.players + 0x3134), answer)
-        expect("control seed", m.word(m.players + 0x30A8), 0xC000EE83)
+        expect("control seed", m.word(m.players + 0x30A8), 0xC000EE83 if accepted else 15040)
+
+    check(OATH, 76, PTERA)
+    check(0x15DE, 77, 8029)
+    check(0x16D3, 76, 8029)
+    check(0x16D3, 77, 5419 if designator or row == NARUMI.row else 8029)
+    if row is None:
+        return
+
+    # Keep Narumi's deal and participant ID. Change only the resolved row,
+    # then vary one field at a time around the matching setup.
+    setup = m.addr["gDuelSetup"]
+    expect("Narumi row", m.word(setup + 0xEC), NARUMI.row)
+    m.store(setup + 0xEC, SALIDA.row)
+    check(0x16D3, 77, 5419 if row == SALIDA.row else 8029)
+    m.store(setup + 0xEC, row)
+    check(0x16D3, 77, 8098, side=0)
+    check(0x1803, 77, 0, accepted=False)
+    check(0x15DE, 77, 8029)
+    check(0x16D3, 76, 8029)
+    for offset in (0x80, 0xBC, 0x464, 0xE8):
+        expect("standard duel setup", m.word(setup + offset), 0)
+        m.store(setup + offset, 1)
+        check(0x16D3, 77, 8029)
+        m.store(setup + offset, 0)
+    m.store(setup + 0xEC, NARUMI.row)
 
 
 def check_guards(m):
@@ -149,7 +173,7 @@ def check_request(m, order, seed, preferred, keep, artwork_hit=None):
     expect("unchanged random stream", m.word(random), after)
 
 
-def check_link(root, threshold, preferred, keep, alternate, designator=False, fixed=False):
+def check_link(root, threshold, preferred, keep, alternate, designator=False, fixed=False, row=None):
     rom = (root / "yugioh2011_eur.nds").read_bytes()
     deal = next(d for d in DEALS if d.seed == 44967)
     encounter = NARUMI._replace(turn_option=1) if fixed else NARUMI
@@ -163,7 +187,7 @@ def check_link(root, threshold, preferred, keep, alternate, designator=False, fi
 
     m = fresh()
     check_random(m)
-    check_scope(m, designator)
+    check_scope(m, designator, row)
     check_rule(m, threshold)
     check_guards(m)
     for order, seed in (
@@ -173,7 +197,7 @@ def check_link(root, threshold, preferred, keep, alternate, designator=False, fi
         check_request(fresh(), order, seed, preferred, keep)
     for art, hit in ((ART_2, True), (ART_4, alternate)):
         check_request(fresh(), (MAGICIAN, art, VELO), 15040, preferred, keep, hit)
-    check_target_calls(root, rom, m.addr, preferred != 0 or designator, 0, False)
+    check_target_calls(root, rom, m.addr, preferred != 0 or designator or row is not None, 0, False)
     print(f"{root} Oath OK: below {threshold}, preferred ID {preferred}, one draw, keep={keep}, alternate={alternate}")
 
 
@@ -184,14 +208,17 @@ def main():
     parser.add_argument("--prefer-dino", action="store_true", help="expect Jurrac Dino when available")
     parser.add_argument("--keep-miss", action="store_true", help="expect a miss to leave the card on top")
     parser.add_argument("--alternate-art", action="store_true", help="compare base IDs before following name rings")
-    parser.add_argument("--designator-hit", action="store_true", help="expect only D.D. Designator to guess 0x152B")
+    designator = parser.add_mutually_exclusive_group()
+    designator.add_argument("--designator-row", type=int, choices=(NARUMI.row, SALIDA.row),
+                            help="expect the 0x152B guess only for this opponent deck list row")
+    designator.add_argument("--designator-hit", action="store_true", help="expect only D.D. Designator to guess 0x152B")
     parser.add_argument("--fixed", action="store_true", help="expect Narumi to start the story duel")
     args = parser.parse_args()
     if not 1 <= args.threshold <= 120:
         parser.error("threshold must be between 1 and 120")
     for root in args.roots:
         check_link(root, args.threshold, DINO if args.prefer_dino else 0, args.keep_miss, args.alternate_art,
-                   args.designator_hit, args.fixed)
+                   args.designator_hit, args.fixed, args.designator_row)
 
 
 if __name__ == "__main__":

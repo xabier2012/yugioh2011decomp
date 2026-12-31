@@ -8728,6 +8728,49 @@ prepared positions. The test stops short of an actual attack or a live
 AI turn. Restore 0, run `ninja sha1 mod` and repeat the check without
 `--prefer-idol`. Each build must reject the other prediction.
 
+#### Give an active monster attack priority
+
+Set `DUEL_AI_PRIORITY_ATTACKER` in
+[duel_ai_attack_order.c](../src/ov005/duel_ai_attack_order.c) to
+`0x20CD` for Jurrac Guaiba. With multiple candidates, the first
+active match moves to the front. The others keep their relative
+order. The rule uses [the field check](../src/ov003/duel_field_active.c)
+and applies to both sides, including simulations. It replaces the
+Breakthrough! effect priority check. Zero restores that check.
+The later search can still reject the proposed attack.
+
+Use the [shop deal](#choose-the-defender-for-an-ai-attack) with
+first turn 0 and seed 44967. Keep the original strict comparison
+in the [tie break](#break-a-tie-between-attackers) and both pass
+and defender options at zero. Start with the unmodified link.
+
+```sh
+ninja shift-ov005
+python tools/check_attack_target.py build/eur/shift-ov005 --attack-order first
+# Set the priority and the two story assignments.
+ninja mod
+python tools/check_attack_target.py build/eur/mod --fixed-deal --attack-order guaiba --save ../priority.sav
+```
+
+With a fresh copy of the save, summon Gilasaurus and Skull Servant
+as in the shop example. Guaiba is the only attacker on turn 2 and
+deals 300 damage. Draw and end turn 3 without playing a card.
+
+| Turn 4 policy | Attack zones in order | Attacks Skull Servant | Extra summon |
+| --- | --- | --- | --- |
+| Original | 1, 2, 3 | Jurrac Dino | None |
+| Guaiba priority | 2, 1, 3 | Jurrac Guaiba | Jurrac Dino |
+| Last equal minimum alone | 2, 3, 1 | Jurrac Guaiba | Jurrac Dino |
+
+Both edits put Guaiba first in this deal. The second attacker
+distinguishes the rules. Check the two direct attacks and 2900 LP
+at the end of battle. The extra Dino cannot attack that turn.
+The edited run in melonDS showed Guaiba, then the original Dino,
+then the third attacker. The [ARM check](../tools/check_attack_target.py)
+also checks the selected zones and the instance of the extra Dino.
+It uses synthetic Breakthrough! entries only in separate field copies.
+Restore the priority to zero and the two story assignments.
+
 #### Break a tie between attackers
 
 In [duel_ai_attack_order.c](../src/ov005/duel_ai_attack_order.c),

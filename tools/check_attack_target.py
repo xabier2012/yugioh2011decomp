@@ -70,6 +70,8 @@ def check_calls(m):
         site = m.addr[caller] + offset
         expect(f"attacker list in {caller}", destination("thumb_call", site, m.word(site)),
                m.addr["DuelAI_ListAttackers"])
+    site = m.addr["DuelAI_StepAttackPlan"] + 0x80
+    expect("adjust list", destination("thumb_call", site, m.word(site)), m.addr["DuelAI_AdjustAttackers"])
     site = m.addr[PLAN] + 0xA
     expect("planner step", destination("thumb_call", site, m.word(site)), m.addr["DuelAI_StepAttackPlan"])
     for target, sites in ((PLAN, (0x02306A92, 0x02306ABC)), (ADVANCE, (0x022F3942, 0x022F3A94, 0x022F3B16)),
@@ -157,13 +159,46 @@ def check_pass(m, events, salida):
     expect("opposing card", card(m.word(slot(m, 1, 2))), (5503, 31) if salida else (GUAIBA, 63))
 
 
-def check_order(m, last):
+def priority_controls(m, snapshot, priority):
+    """Use disposable copies of the pre-selection field for the slot-effect cases."""
+    out = RETURN - 0xA00
+    pool = m.addr["data_ov003_0229d33c"]
+    for zones, marked, kind, value, disabled, original in (
+        ((), (), 0, 1, False, ()),
+        ((2,), (), 0, 1, False, (2,)),
+        ((1, 3), (), 0, 1, False, (1, 3)),
+        ((1, 2, 3), (), 0, 1, True, (1, 2, 3)),
+        ((1, 2, 3), (3,), 0, 1, False, (3, 1, 2)),
+        ((1, 2, 3), (2, 3), 0, 1, False, (2, 1, 3)),
+        ((1, 2, 3), (3,), 0, 2, False, (1, 2, 3)),
+        ((1, 2, 3), (3,), 6, 1, False, (1, 2, 3)),
+    ):
+        m.cpu.mem_write(0x02000000, snapshot)
+        for zone in marked:
+            node = 32 + zone
+            m.cpu.mem_write(slot(m, 1, zone) + 10, struct.pack("<H", node))
+            m.cpu.mem_write(pool + 10 * node, struct.pack("<5H", 0x1BDD, kind, value, 0, 0))
+        if disabled:
+            flags = slot(m, 1, 2) + 16
+            m.store(flags, m.word(flags) | (1 << 26))
+        m.cpu.mem_write(out, bytes((0xBD, *zones, 0xBD)))
+        result = m.call("DuelAI_AdjustAttackers", 1, len(zones), out + 1)
+        expected = original
+        if priority and not disabled and 2 in zones:
+            expected = (2, *(z for z in zones if z != 2))
+        expect(f"priority {zones}, effects {marked}, kind {kind}, value {value}, disabled {disabled}",
+               m.cpu.mem_read(out, len(zones) + 2), bytes((0xBD, *expected, 0xBD)))
+        expect("planner flag", result, int(len(zones) == 1))
+
+
+def check_order(m, policy):
     """Continue the actual deal. Decline to play any cards on turn three."""
     expect("third turn draw", advance(m, 572)[-1], (572, (4, 1, 0, 0xFFFFFFFF)))
     m.call(ANSWER, 0, 13, 0, 12)
     expect("third turn main", advance(m, 608)[-1], (608, (4, 2, 0, 0)))
     m.call("func_ov003_0224c4cc", 5)
     expect("fourth turn battle", (828, (5, 1, 3, 0)) in advance(m, 837), True)
+    snapshot = bytes(m.cpu.mem_read(0x02000000, 0x400000))
     monsters = [(8563, 69), (GUAIBA, 63), (8096, 35)]
     expect("three attackers", [card(m.word(slot(m, 1, z))) for z in range(1, 4)], monsters)
     plans = []
@@ -176,10 +211,11 @@ def check_order(m, last):
     hook = m.cpu.hook_add(UC_HOOK_CODE, observe, begin=m.addr[PLAN], end=m.addr[PLAN])
     events = advance(m, 839)
     m.cpu.hook_del(hook)
-    expect("first plan", plans[0], (2, 1, 3) if last else (1, 2, 3))
-    order = (2, 3, 1) if last else (1, 2, 3)
+    extra = policy != "first"
+    expect("first plan", plans[0], (2, 1, 3) if extra else (1, 2, 3))
+    order = {"first": (1, 2, 3), "last": (2, 3, 1), "guaiba": (2, 1, 3)}[policy]
     expect("selected zone plus one", m.word(m.addr["data_ov003_022c346c"] + 0x30) & 7, order[0] + 1)
-    events += advance(m, 1126 if last else 1078)
+    events += advance(m, 1126 if extra else 1078)
     expect("end of battle", events[-1], (m.updates, (5, 1, 4, 0)))
     attacks = [(e[1], e[3]) for _, e in events if e[0] == 12]
     expect("declarations and targets", attacks, [
@@ -190,8 +226,9 @@ def check_order(m, last):
     expect("Skull Servant destroyed", [e for _, e in events if e[0] == 32], [(32, 0, 3, 24)])
     expect("both LP", (m.word(m.players), m.word(m.players + 0xB3C)), (2900, 8000))
     expect("attackers and extra Dino", [card(m.word(slot(m, 1, z))) for z in range(1, 5)],
-           [*monsters, (8563, 67) if last else (0, 0)])
-    print(f"Turn 4: attacks {order}, 2900 LP, extra Dino: {last}")
+           [*monsters, (8563, 67) if extra else (0, 0)])
+    priority_controls(m, snapshot, policy == "guaiba")
+    print(f"Turn 4: attacks {order}, 2900 LP, extra Dino: {extra}")
 
 
 def check(root, prefer, fixed, passes, salida, attack_order=None):
@@ -275,7 +312,7 @@ def check(root, prefer, fixed, passes, salida, attack_order=None):
     expect("survivor", card(m.word(slot(m, 0, 5 - target))), defenders[5 - target])
     expect("attacker after", card(m.word(slot(m, 1, 2))), (GUAIBA, 63))
     if attack_order:
-        check_order(m, attack_order == "last")
+        check_order(m, attack_order)
     controls(m, before, prefer)
     plan_controls(m, snapshot, passes)
     print(f"{root} OK: Guaiba attacked zone {target}, {damage} damage, {8000 - damage} LP")
@@ -287,7 +324,7 @@ def main():
     choice = parser.add_mutually_exclusive_group()
     choice.add_argument("--prefer-skull", action="store_true")
     choice.add_argument("--pass-guaiba", action="store_true", help="expect Narumi to decline Guaiba's attack")
-    choice.add_argument("--attack-order", choices=("first", "last"), help="check the turn four tie break")
+    choice.add_argument("--attack-order", choices=("first", "last", "guaiba"), help="check turn four priority")
     choice.add_argument("--salida", action="store_true", help="check the other shop opponent with the same deck")
     parser.add_argument("--fixed-deal", action="store_true", help="require the first turn and seed from story code")
     parser.add_argument("--save", type=Path, help="also create a new private shop save for a manual emulator check")

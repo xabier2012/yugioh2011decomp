@@ -41,6 +41,7 @@ typedef struct {
 } DuelAIAttackPlan;
 
 s32 DuelAI_ListAttackers(s32 side, s32 option, u8 *attackers, u32 mask);
+BOOL DuelAI_AdjustAttackers(s32 side, s32 count, u8 *attackers);
 s32 DuelAI_UpdateAttackPlan(s32 side, u32 excluded, s32 mode, s32 option, BOOL yieldAfterInit,
                             DuelAIAttackPlan *plan);
 s32 DuelAI_ChooseAttacker(s32 side, s32 mode, s32 option);

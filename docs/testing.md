@@ -476,6 +476,14 @@ both player records after the simulation. Monster Reborn leaves
 0x148012EA in the unused slot at +0x560, after the one active
 graveyard entry. The test checks that word separately.
 
+For [active monster priority](shift.md#give-an-active-monster-attack-priority),
+run the turn four test with `--attack-order first` on the unmodified
+link and `--fixed-deal --attack-order guaiba` on the priority edit
+with the fixed story deal. The test also calls the adjustment in
+isolation on copies of the field. The Breakthrough! nodes are synthetic.
+Cases cover first match, wrong kind and value, a disabled monster,
+an absent candidate, empty and singleton lists and both buffer guards.
+
 For the [attacker tie break](shift.md#break-a-tie-between-attackers),
 run `python tools/check_attack_target.py build/eur/shift-ov005 --attack-order first`
 on the moved overlay. Use `build/eur/mod --fixed-deal --attack-order last`

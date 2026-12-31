@@ -1644,6 +1644,22 @@ under `tools/` or exercise edits in the separate PAC ROM. Also run the affected 
 link and behavior checks, including negative cases. A green run cannot prove that
 every game system tolerates growth.
 
+## Check the All Cards order
+
+For the [English row swap](formats/cards.md#change-the-order-in-all-cards),
+run `python tools/check_card_order.py build/eur build/eur/pac/yugioh2011_eur.nds`.
+It compares the members of `bin2.pac`, checks both inverse tables and
+runs the linked overlay 8 list builder at `02154570` with four acquired
+cards. The harness supplies cached ranks and intercepts allocation,
+release and row formatting. The sort at `021541F0` uses `02155E90` to
+set the comparison mask. In `02155F08`, mask `0x8002` compares frames
+before name ranks and mask `1` uses name ranks directly. The separate
+CID comparator at `02155EE8` gives the same order with both ROMs.
+
+Add `--melonds C:/tools/melonDS.exe` to open the edited ROM in Windows
+melonDS 1.1. The check reads all four rows in both settings and checks
+the top screen for each of the two exchanged cards in ABC order.
+
 ## Check a password purchase
 
 For the [1,234 DP example](formats/cards.md#buy-a-card-at-the-edited-price),

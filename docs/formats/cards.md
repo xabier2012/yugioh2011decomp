@@ -1109,6 +1109,50 @@ extracted tables. Combine `--card-sort` with `--card-text` to edit the
 names and their order together. Run `python tools/configure.py eur`
 to restore the default binary inputs.
 
+### Change the order in All Cards
+
+Use a fresh export directory and the original build. To edit just
+the English order, export one language.
+
+```sh
+python tools/card_sort.py export extract/eur_pac/Data_arc_pac/bin2 extract/eur_pac/sort-e --language e
+```
+
+In `sort-e/card_sort_e.csv`, swap the first two data rows. Keep
+the header and all later rows in place. The file should now start with
+
+```csv
+internal_id,cid
+2503,7315
+2334,7128
+2242,6994
+```
+
+```sh
+python tools/configure.py eur --card-sort extract/eur_pac/sort-e
+ninja pac
+python tools/check_card_order.py build/eur build/eur/pac/yugioh2011_eur.nds --melonds C:/tools/melonDS.exe
+```
+
+Open **Duelist Menu → Card List → All Cards**. The
+[check](../testing.md#check-the-all-cards-order) supplies an English
+profile with four acquired cards. The initial setting groups cards by
+frame and uses name order within a frame. Tap the sort icon above
+the rows and select **ABC** to use name order alone.
+
+| Setting | Original | Edited |
+| --- | --- | --- |
+| Initial | Dragon, Breeding Device, Incubator, Scatter Burst | Dragon, Incubator, Breeding Device, Scatter Burst |
+| ABC | Breeding Device, Incubator, Scatter Burst, Dragon | Incubator, Breeding Device, Scatter Burst, Dragon |
+
+Here Dragon means Blue-Eyes White Dragon. The other three names start
+with `"A" Cell`. Tap the second row in ABC order to verify its detail
+panel now shows Breeding Device. Changing a card's name in the text
+files does not automatically move it in this list.
+
+Undo the swap and run `ninja pac-sha1`, or restore the original
+configure options and run `ninja pac-sha1` to use the binary tables.
+
 ### Check card table lookups
 
 With Unicorn 2.1.4 installed, use the rebuilt ROM for data and one or

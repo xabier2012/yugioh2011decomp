@@ -6,6 +6,7 @@
 #include "msl_rand.h"
 #include "portrait.h"
 #include "save.h"
+#include "variables.h"
 
 enum {
     WAIT_DEFAULT = -1,
@@ -13,13 +14,6 @@ enum {
     VM_SUSPENDED = 2
 };
 
-typedef struct {
-    /* 0x000 */ u8 unk_000[0x378];
-    /* 0x378 */ s32 waitRequested;
-    /* 0x37C */ u8 unk_37C[0x3F4 - 0x37C];
-} StoryActor;
-
-extern StoryActor data_ov031_021bd348[];
 extern s32 gStoryVmStatus;
 
 void Story_SetTimeLimit(s32 minutes, s32 seconds);

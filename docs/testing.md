@@ -888,6 +888,13 @@ and `--interval 1` on the faster link. The ARM check counts updates
 to the end of Klaus's line. Use `--confirm-caption tap` in the melonDS
 driver for the final pixels and return to the map.
 
+For the [player turn on resume](formats/save.md#turn-the-player-on-resume),
+run `python tools/check_story_save_menu.py build/eur/mod --script bik01 --player-turn 1`.
+Omit `--player-turn 1` for the base. This checks the save, load and
+second call with variable 1 clear. Use `check_story_dispatch.py` for
+direct calls to the copy helpers and `check_exchange_return.py` for a
+restart after trading in `car02`.
+
 For the [std03 timing edit](formats/rpg_ws.md#shorten-one-wait-in-std03),
 run `python tools/check_story_cues.py build/eur --short-wait build/eur/pac`.
 This compares the edited files to the original and runs the linked VM

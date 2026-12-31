@@ -10,6 +10,7 @@
 #include "link_adhoc.h"
 #include "overlay.h"
 #include "ov003/duel_last_turn.h"
+#include "ov031/story_actor.h"
 #include "save.h"
 #include "task.h"
 #include "types.h"
@@ -388,5 +389,7 @@ typedef struct {
 } StoryButtons;
 
 extern StoryButtons data_ov028_0215b928;
+
+extern StoryActor data_ov031_021bd348[];
 
 #endif // VARIABLES_H

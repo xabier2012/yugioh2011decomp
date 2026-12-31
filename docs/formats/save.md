@@ -767,7 +767,9 @@ option with A enters the 0x800 handler through the VM. Tapping the
 second option twice or pressing B leaves both the story and backup
 unchanged. The call at 0x021665CC
 reaches 0x021644D8 in overlay 31. Before calling `Save_CommitStory`
-at 0x02164530, the handler runs 0x02164ED0 with argument 1.
+at 0x02164530, the handler calls `Story_SaveActorPositions` (0x02164ED0) with argument 1.
+Other callers pass 2 or 3. Preserve the mode when editing the
+[copy loops](../../src/ov031/story_positions.c).
 
 | Source in each 0x3F4-byte actor at 0x021BD348 | Destination in `gStorySave` for actor i (0–19) |
 | --- | --- |
@@ -780,9 +782,11 @@ The call at 0x02164558 then clears variable 1 in RAM. The test
 compares the entire emulated cartridge, clears the live story and
 runs `Save_Load`. The loaded bytes include the original one at +0x26.
 
-**Restoration.** The test calls 0x0216AFBC separately after loading.
+**Restoration.** The test calls [`Story_RestoreActorModels`](../../src/ov031/story_restore.c)
+(0x0216AFBC) separately after loading.
 Its two callers are at 0x0216B33C and 0x0216BCE8. A nonzero variable 1
-enables 0x02164F40 to copy the 20 positions and angles back. Both the
+enables `Story_LoadActorPositions` (0x02164F40) to copy the 20 positions
+and angles back. Both the
 helper and its caller clear the variable. The caller also copies the
 position to +0x24 of each model referenced at actor +0x98. Overlay 28
 at 0x0215162C drops the low four angle bits before looking up sine
@@ -802,6 +806,50 @@ They saved on cancellation, changed 0x800 to 0x801 or requested a
 save in place of the first wait after paying. It also rejected 13
 single ARM instruction omissions per link covering dispatch, capture,
 commit, variable updates, actor restoration and model updates.
+
+### Turn the player on resume
+
+To rotate actor 0 by a quarter turn, add this line immediately after
+`Story_LoadActorPositions();` in [story_restore.c](../../src/ov031/story_restore.c).
+
+```c
+    data_ov031_021bd348[0].angle += 0x4000;
+```
+
+The [actor](../../include/ov031/story_actor.h) holds a 16-bit angle.
+Addition wraps at one full turn. This changes the live angle before
+the model update. The stored angle in [SaveStory](../../include/save.h)
+stays intact. A later manual save can capture the new direction.
+The edit applies whenever the restore path sees a nonzero variable 1,
+including other maps.
+
+```sh
+ninja mod
+python tools/check_story_save_menu.py build/eur/mod --script bik01 --player-turn 1
+```
+
+The ARM test expects a rotated model for slot 0, unchanged positions
+for all 20 actors and unchanged angles for the other 19. It checks
+the entire simulated cartridge, skips scene setup and calls the
+restore function again with variable 1 clear. Omitting `--player-turn 1`
+must fail on the edit. Remove the line, run `ninja sha1 mod` and
+repeat the command without that option.
+
+**Visual check in Windows melonDS 1.1.** Use the English `bik01`
+[fixture](../../tools/check_melonds_offer.py) with 100 DP. Select
+Continue and Story, then stop before pressing Up. Compare the player
+on the lower screen with two runs of the original build. Leave the
+saved angle at zero for the first. For the second, write
+`b"\x00\x40"` to `cart.story + 0x480` before `Save_CommitStory` in
+the fixture. This gives a reference pose with a valid checksum.
+
+With the edit and the zero-angle save, the player stood sideways.
+Seven of twelve RGB crops at (109, 262, 147, 322) on the stacked
+screens matched a frame of the quarter-turn reference exactly.
+None matched the zero-angle control. Both story slots were unchanged
+in all three runs. The title menu also saves profile data. The final
+base and edited cartridges differed at 11 bytes in the first profile,
+including its CRC.
 
 ## Packed decks
 

@@ -60,7 +60,7 @@ class ExchangeSave(StorySave):
         self.actors = self.addr["data_ov031_021bd348"]
         self.saved = saved
         self.restore = []
-        self.menu.watch("func_ov031_0216afbc", self.on_restore)
+        self.menu.watch("Story_RestoreActorModels", self.on_restore)
         self.menu.watch("Save_SetVariable", self.on_restore)
         self.after = self.addr["func_ov031_0216bb10"] + 0x1DC
         self.cpu.hook_add(UC_HOOK_CODE, self.on_restore, "return", begin=self.after, end=self.after)

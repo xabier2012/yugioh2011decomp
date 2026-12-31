@@ -108,14 +108,14 @@ def positions(replay):
         for target in (original, expected):
             target[i * 0x3F4:i * 0x3F4 + 14] = data
     cpu.mem_write(actors, bytes(original))
-    call("func_ov031_02164ed0", 37)
+    call("Story_SaveActorPositions", 37)
     expect("saved variable", call("Save_GetVariable", 1), 37)
     for i in range(20):
         offset = i * 0x3F4
         expect("saved position", cpu.mem_read(save + 0x390 + i * 12, 12), original[offset:offset + 12])
         expect("saved angle", cpu.mem_read(save + 0x480 + i * 2, 2), original[offset + 12:offset + 14])
     cpu.mem_write(actors, blank)
-    call("func_ov031_02164f40")
+    call("Story_LoadActorPositions")
     expect("cleared variable", call("Save_GetVariable", 1), 0)
     expect("restored position and angle only", cpu.mem_read(actors, len(expected)) == expected, True)
 

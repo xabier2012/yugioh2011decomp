@@ -70,8 +70,9 @@ def watch_save(save, hooks):
     return events
 
 
-def restore_actors(save, live, events):
+def restore_actors(save, live, events, player_turn):
     """Run the gated restore twice. Bind four dummy models outside the story heap."""
+    backup = save.backup.copy()
     base = save.addr["data_ov031_021bd348"]
     # Leave an extra record untouched to detect an off-by-one iteration.
     actors = bytearray(21 * 0x3F4)
@@ -87,11 +88,14 @@ def restore_actors(save, live, events):
         pos, angle = 0x390 + i * 12, 0x480 + i * 2
         offset = i * 0x3F4
         actors[offset:offset + 14] = live[pos:pos + 12] + live[angle:angle + 2]
+        if i == 0 and player_turn:
+            angle_bits = struct.unpack_from("<H", live, angle)[0]
+            struct.pack_into("<H", actors, offset + 12, (angle_bits + (player_turn << 14)) & 0xFFFF)
         if i in attached:
             model = attached[i] * 0x80
             models[model + 0x24:model + 0x30] = live[pos:pos + 12]
             # The low four bits are dropped before the sine/cosine lookup.
-            sine, cosine = ((0, 4096), (4096, 0), (0, -4096), (-4096, 0))[i % 4]
+            sine, cosine = ((0, 4096), (4096, 0), (0, -4096), (-4096, 0))[(i if i else player_turn) % 4]
             struct.pack_into("<9i", models, model + 0x30, cosine, 0, -sine, 0, 4096, 0, sine, 0, cosine)
     actors[0x100:0x10C] = actors[:12]
     for attempt in range(2):
@@ -100,9 +104,11 @@ def restore_actors(save, live, events):
             # With variable 1 cleared, even stale coordinates must survive.
             actors[0:4] = b"\xCC" * 4
             save.cpu.mem_write(base, bytes(actors[:4]))
-        save.call("func_ov031_0216afbc", thumb=False)
+        save.call("Story_RestoreActorModels", thumb=False)
         expect("restore variable", events, [] if attempt else [("Save_SetVariable", 1, 0, 0)] * 2)
         expect("no restore transfers", save.transfers, [])
+        if save.backup != backup:
+            raise SystemExit("restore changed the cartridge")
         if save.cpu.mem_read(save.story, STORY_SIZE) != live:
             raise SystemExit("restore did not clear just variable 1")
         if save.cpu.mem_read(base, len(actors)) != actors or save.cpu.mem_read(buffers, len(models)) != models:
@@ -111,6 +117,7 @@ def restore_actors(save, live, events):
 
 class SaveMenu(StoryReplay):
     back_first = False
+    player_turn = 0
 
     def answer(self, result=0):
         self.cpu.mem_write(self.branches.data + 0x104, struct.pack("<I", result))
@@ -226,7 +233,7 @@ class SaveMenu(StoryReplay):
                 save.load(0, amount, False, variable1=1)
                 if self.cpu.mem_read(save.story, STORY_SIZE) != saved:
                     raise SystemExit(f"{label}: saved story did not survive load")
-                restore_actors(save, live, events)
+                restore_actors(save, live, events, self.player_turn)
 
 
 def main():
@@ -236,6 +243,8 @@ def main():
     parser.add_argument("--all-languages", action="store_true", help="repeat the save actions in all seven languages")
     parser.add_argument("--script", choices=ACTIONS, help="check only one save prompt and its purchases")
     parser.add_argument("--back-first", action="store_true", help="expect Back selected for fortunes only")
+    parser.add_argument("--player-turn", type=int, choices=range(4), default=0,
+                        help="expect this many extra quarter turns for actor 0 on restore")
     args = parser.parse_args()
     stems = [args.script] if args.script else ACTIONS
     languages = LANGUAGES if args.all_languages else ("e",)
@@ -244,12 +253,13 @@ def main():
     for link in args.links:
         replay = SaveMenu(link, files, languages)
         replay.back_first = args.back_first
+        replay.player_turn = args.player_turn
         for stem in stems:
             replay.story_requests(stem, False)
         n = len(languages) * len(stems)
         purchases = 3 * len(languages) * sum(ACTIONS[stem][2] is not None for stem in stems)
         print(f"{link} save menus OK: {purchases} purchases, {2 * n} exits, {n} saves and normal loads, "
-              f"{3 * n} save prompts, 20 actors and 4 model matrices per save")
+              f"{3 * n} save prompts, 20 actors and 4 model matrices per save, player turn {args.player_turn}")
 
 
 if __name__ == "__main__":

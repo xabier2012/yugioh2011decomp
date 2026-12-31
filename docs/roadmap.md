@@ -250,6 +250,11 @@ next cue and both waits. The [wait modes and countdown](formats/rpg_ws.md#shorte
 also link from C. A one-byte script edit changes the gap between the
 two requests. Playback beyond the library dispatch remains open.
 
+The [story actor save and restore path](formats/save.md#turn-the-player-on-resume)
+now links from C. The player can turn on resume without moving the
+other actors. The rotation routine in overlay 28 still uses the original
+object.
+
 ## Phase 0 — Groundwork (done)
 
 - Base ROM identified (`BYYP`) and verified against No-Intro.

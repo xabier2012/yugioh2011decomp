@@ -1462,7 +1462,8 @@ address order. In particular 0x340 follows 0x308, 0x559 follows
 0x552 and 0x889 follows 0x883. Four functions in the same interval
 are helpers. Command 0x100 calls 0x02163168 five times to format
 view diagnostics. Commands 0x280 and 0x281 call 0x021634A8 to request
-a map change. The check separately executes 0x02164ED0 and 0x02164F40
+a map change. The check separately executes `Story_SaveActorPositions`
+(0x02164ED0) and `Story_LoadActorPositions` (0x02164F40)
 on [20 distinct actor positions and angles](save.md#story-actors-and-variable-1).
 Passing 37 to the first helper sets variable 1 to 37. The second
 restores exactly 14 bytes per actor and clears that variable.

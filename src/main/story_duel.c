@@ -28,8 +28,6 @@ typedef struct {
 extern CardFiles data_020b992c;
 extern const char data_020a9e8c[];
 
-void func_02051aac(void);
-
 void Story_PrepareDuel(const u8 *record, const char *name) {
     s32 i, count;
     DuelOptionBits *options;

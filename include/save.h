@@ -4,6 +4,7 @@
 #include "types.h"
 #include "card.h"
 #include "deck.h"
+#include "fx.h"
 #include "save_events.h"
 
 // Cartridge backup data. The directory uses one entry per file and one link per block.
@@ -22,6 +23,7 @@
 #define SAVE_PROFILE_SIZE 0x3338
 #define SAVE_STORY_SIZE 0x4AC
 #define SAVE_VARIABLE_COUNT 80
+#define SAVE_STORY_ACTOR_COUNT 20
 #define SAVE_STORY_FLAG_COUNT 1280
 #define SAVE_PROFILE_FLAG_COUNT 250
 #define PROFILE_WEIGHT_COUNT 5
@@ -129,7 +131,9 @@ typedef struct {
     /* 0x004 */ char path[32];
     /* 0x024 */ s16 variables[SAVE_VARIABLE_COUNT];
     /* 0x0C4 */ s8 flags[SAVE_STORY_FLAG_COUNT / 8];
-    /* 0x164 */ u8 unk_164[0x4A8 - 0x164];
+    /* 0x164 */ u8 unk_164[0x390 - 0x164];
+    /* 0x390 */ VecFx32 actorPositions[SAVE_STORY_ACTOR_COUNT];
+    /* 0x480 */ u16 actorAngles[SAVE_STORY_ACTOR_COUNT];
     /* 0x4A8 */ u32 checksum;
 } SaveStory; // size 0x4AC
 

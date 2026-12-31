@@ -37,6 +37,14 @@ src/ov031/story_control.c:
     complete
     .text       start:0x02164d84 end:0x02164ed0
 
+src/ov031/story_positions.c:
+    complete
+    .text       start:0x02164ed0 end:0x02164fb0
+
+src/ov031/story_restore.c:
+    complete
+    .text       start:0x0216afbc end:0x0216b044
+
 src/ov031/story_wait.c:
     complete
     .text       start:0x0216c214 end:0x0216c24c

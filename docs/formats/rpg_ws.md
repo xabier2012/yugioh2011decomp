@@ -3339,7 +3339,8 @@ on the ground.” This checks placement before another draw.
 ##### Change the DP range of a sparkling item
 
 Use `pickup_dp.csv` in the script's export directory. Each row sets
-the inclusive range for one state of flag 0x29E8. The builder writes
+the inclusive range for one state of the flag named in the first
+column (0x29E8 by default). The builder writes
 the random bound, payment and caption together. To change only the
 bar, export one script into a fresh directory.
 
@@ -3414,6 +3415,67 @@ Restore 0x3404 to 2, 0x340A to 1 and the original first row `0,30,50`.
 Run `ninja pac-sha1`, then restore your previous configure options.
 For the default build run `python tools/configure.py eur` and
 `ninja sha1 pac-sha1`.
+
+##### Choose when the bar pays the higher DP range
+
+To make the bar use the [story milestone](#how-pit01-sets-0x27e0)
+directly, start with the [bar export](#change-the-dp-range-of-a-sparkling-item)
+and the original `code.csv`. Change only the first column heading of
+`pickup_dp.csv` from `flag_29e8` to `flag_27e0`.
+
+```csv
+flag_27e0,minimum_dp,maximum_dp
+0,30,50
+1,50,100
+```
+
+```sh
+ninja pac
+python tools/check_story_pickup.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --milestone
+```
+
+Only the operand at 0x3487–0x3488 in `bar01` changes. The script
+reads the milestone at 0x3489 without touching either flag. With
+0x27E0 set and 0x29E8 clear, the bar now pays 50–100 DP. With the
+opposite values it pays 30–50 DP. The ARM check sets the flags to
+opposite values, tests the endpoints and cap and follows a separate
+card roll up to command 0xB00. The edit applies to every call in the
+selected script. Only these two flag headings are supported.
+
+**How the original flag works.** Run
+`python tools/check_story_pickup.py build/eur --activation` on the
+original build. In the 97 European scripts the only direct write to
+0x29E8 is in `black01`. Slot 3 starts at 0x4807. With 0x27D8 set and
+0x27D9 clear, the call at 0x4821 enters 0x34E3. After a 90-tick wait,
+0x34EE reads 0x2C0F. If set, 0x34FB sets 0x29E8. Otherwise the old
+value survives. The linked ARM check covers both initial values under
+both conditions, up to the next read at 0x3501. It exercises the first
+of seven calls to 0x34E3. The script index excludes indirect writes
+and native resets.
+
+The end of the `pit01` sequence sets 0x27E0 at 0x5623 and 0x2C0F at
+0x562C. The new rule removes the need for the separate `black01`
+update. Other scripts can also set these flags. The check starts with
+controlled story variables and does not play through the maps in order.
+
+**Compare the two receipts in melonDS.** Use the same temporary
+0x3404 and 0x340A controls as in the range test. Set the rows to
+`0,30,30` and `1,60,60` in both builds. The isolated save starts with
+0x27E0 set, 0x29E8 clear and 100 DP.
+
+```sh
+# Start with flag_29e8.
+ninja pac
+python tools/check_story_pickup.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --melonds C:/tools/melonDS.exe --fixed 30
+# Change just the heading to flag_27e0.
+ninja pac
+python tools/check_story_pickup.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --melonds C:/tools/melonDS.exe --fixed 60
+```
+
+The English receipt changes from 30 to 60 DP. The ARM loader reads
+130 and 160 DP respectively and an empty collection in both saves.
+Restore `flag_29e8`, the original ranges and the two roll operands.
+Run `ninja pac-sha1` before restoring the previous configure options.
 
 ##### Opening the trade menu
 

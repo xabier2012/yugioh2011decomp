@@ -1160,6 +1160,7 @@ def build_memory_prizes(script: Script, code: bytes, data: bytes, stream: TextIO
 
 # Sparkling item, DP branch. Each path adds the same minimum to the
 # 32-bit payment and to the caption register (a sign-extended byte).
+PICKUP_FLAGS = {"flag_29e8": 0x29E8, "flag_27e0": 0x27E0}
 PICKUP_FIELDS = ["flag_29e8", "minimum_dp", "maximum_dp"]
 PICKUP_ROWS = ((0x3490, 30, 50), (0x34AF, 50, 100))
 
@@ -1185,10 +1186,12 @@ def has_pickup_dp(listing: dict[int, Instruction]) -> bool:
 
 def build_pickup_dp(code: bytes, stream: TextIO) -> bytes:
     reader = csv.reader(stream, strict=True)
-    if next(reader, None) != PICKUP_FIELDS:
-        raise ValueError("invalid pickup_dp.csv header")
+    header = next(reader, [])
+    if not header or header[1:] != PICKUP_FIELDS[1:] or header[0] not in PICKUP_FLAGS:
+        raise ValueError("invalid pickup_dp.csv header (use flag_29e8 or flag_27e0, minimum_dp, maximum_dp)")
     remaining = dict(enumerate(PICKUP_ROWS))
     output = bytearray(code)
+    struct.pack_into("<H", output, 0x3487, PICKUP_FLAGS[header[0]])
     for line, row in enumerate(reader, 2):
         try:
             flag, low, high = map(int, row)

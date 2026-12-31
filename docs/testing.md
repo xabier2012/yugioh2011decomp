@@ -986,6 +986,10 @@ For the [bar DP pickup](formats/rpg_ws.md#change-the-dp-range-of-a-sparkling-ite
 run `python tools/check_story_pickup.py build/eur`. After editing the
 first range, run `python tools/check_story_pickup.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --clear 60 80`.
 Use the two fixed receipts in the guide for the separate melonDS check.
+For the [range selector](formats/rpg_ws.md#choose-when-the-bar-pays-the-higher-dp-range),
+use `--milestone` on the edited ROM with the original ranges and roll.
+Use `--activation` on the base build to exercise the four combinations
+at the original `black01` write. A range-only edit needs neither option.
 
 For [field card grants](formats/rpg_ws.md#double-a-handcuffs-dragon-pickup),
 run `python tools/check_story_grant.py build/eur`. Add affected links

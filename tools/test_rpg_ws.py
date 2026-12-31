@@ -1423,6 +1423,21 @@ def test_bad_pickup_dp(rows):
         ws.build_pickup_dp(code, io.StringIO("flag_29e8,minimum_dp,maximum_dp\n" + rows))
 
 
+def test_pickup_dp_milestone(tmp_path):
+    source, folder, output = tmp_path / "test.lzws", tmp_path / "edit", tmp_path / "out"
+    code = pickup_template()
+    source.write_bytes(ws.Script(SCRIPT.source, 0, code, b"").pack())
+    ws.export(source, folder)
+    table = folder / "pickup_dp.csv"
+    table.write_text(table.read_text().replace("flag_29e8", "flag_27e0"))
+    ws.build(source, folder, output)
+    assert ws.parse(output.read_bytes()).code == code[:0x3487] + b"\xe0\x27" + code[0x3489:]
+    for header in ("flag_4f18", "flag_2c0f", ""):
+        table.write_text(f"{header},minimum_dp,maximum_dp\n0,30,50\n1,50,100\n")
+        with pytest.raises(ValueError, match="pickup_dp.csv"):
+            ws.build(source, folder, output)
+
+
 def test_pickup_dp_guard_and_conflict(tmp_path):
     code = pickup_template()
     changed = bytearray(code)

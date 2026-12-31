@@ -1016,8 +1016,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     melonDS. The linked ARM loader checks both saves. The
     [DP ranges](formats/rpg_ws.md#change-the-dp-range-of-a-sparkling-item)
     are editable in 30 scripts. The bar test covers both flag states in
-    ARM and a second boot after a 60 DP pickup in melonDS. Check which
-    other callers can be reached and how the game sets flag 0x29E8.
+    ARM and a second boot after a 60 DP pickup in melonDS. The
+    [range selector](formats/rpg_ws.md#choose-when-the-bar-pays-the-higher-dp-range)
+    can use the story milestone directly. The first of seven calls in
+    `black01` covers the original write of 0x29E8 in ARM. Check the
+    remaining callers and follow a normal transition to a pickup.
     The [trade menu check](formats/rpg_ws.md#opening-the-trade-menu)
     follows [all 19 direct writes](formats/rpg_ws.md#routes-to-the-black01-roll)
     into the roll using the saved story record. It covers all four flag combinations in

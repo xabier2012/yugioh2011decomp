@@ -3043,6 +3043,19 @@ Mark both `local` in the overlay symbols. These compiler names can
 change with header declarations. Verify the offsets, sizes and
 relocations before accepting new names from `ninja check`.
 
+## Overlay 1 shop pack lists
+
+The [shop pack unit](../src/ov001/shop_packs.c) owns the 22 lists at
+0x0214B760–0x0214B8CC. The contents agree with the corresponding
+[story lists](#overlay-31-story-pack-lists). Equal-sized lists have a
+different order. Check the linked addresses, including the pair tables
+for packs 31, 35 and 36 at 0x0214B760, 0x0214B764 and 0x0214B768.
+
+The 21 signed words copied to the stack occupy 0x0214B08C–0x0214B0E0.
+With the current includes the compiler emits this local initializer as
+`@962`. Split off the following four bytes as `data_ov001_0214b0e0`.
+They are nonzero and do not belong to the initializer.
+
 ## Overlay 31 story pack lists
 
 [Story pack checks](../src/ov031/story_packs.c) own the final 0xE3C

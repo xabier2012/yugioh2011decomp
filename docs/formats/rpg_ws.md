@@ -3179,7 +3179,8 @@ collection after the pickup remains open. Remove all temporary changes and run
 In [story_packs.c](../../src/ov031/story_packs.c), change
 `STORY_PACK_6_MINIMUM` from 50 to 49. This changes which packs a
 sparkling item can draw from. It does not set a profile flag or edit
-the separate routine at 0x021450F8 in overlay 1, called from overlays
+the [shop routine](save.md#unlock-pack-6-earlier-in-the-shop) at
+0x021450F8 in overlay 1, called from overlays
 10 and 18.
 
 ```sh

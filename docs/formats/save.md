@@ -48,6 +48,69 @@ are present, post-duel selectors 0 and 5 set bit 0x10 at profile offset
 next order and current day if unset. Story slots 4 and 8 are separate
 signed halfwords at offsets 0x2C and 0x34 of `gStorySave`.
 
+## Unlock pack 6 earlier in the shop
+
+Change `SHOP_PACK_6_MINIMUM` in [shop_packs.c](../../src/ov001/shop_packs.c)
+from 50 to 49. This changes the shop and the notice on Continue. Keep
+the [story pickup threshold](rpg_ws.md#unlock-pack-6-earlier-in-story-pickups)
+at 50. Both read `STAT_REMAINDER`, the total at profile +0x2A4 minus the
+three results at +0x2AC, +0x2AE and +0x2B0.
+
+```sh
+python tools/check_shop_packs.py build/eur
+python tools/check_melonds_menu_save.py C:/tools/melonDS.exe build/eur --pack6 50
+# Lower SHOP_PACK_6_MINIMUM to 49.
+ninja mod
+python tools/check_shop_packs.py build/eur/mod --pack6 49
+python tools/check_story_pack.py build/eur/mod --pack6 50
+python tools/check_melonds_menu_save.py C:/tools/melonDS.exe build/eur/mod --pack6 49
+```
+
+The [ARM check](../../tools/check_shop_packs.py) fixes the date and
+runs the linked event writer. It covers the boundaries for packs 6,
+10 and 14, including a total of 50 with one deduction. It runs the
+menu caller at 0x0215B4CC in overlay 18 and the shop caller at
+0x0214DE78 in overlay 10 through the second mask at work +0x10AC.
+Each caller uses its own overlay image at the same address.
+
+The [melonDS check](../../tools/check_melonds_menu_save.py) uses a
+temporary English save with stat 1 at 49. Packs 32–34 are already
+registered. A structure deck remains available to trigger the profile
+write in both runs. The test checks the notices, profile checksum,
+directory generation and unchanged story data.
+
+| Observation | Minimum 50 | Minimum 49 |
+| --- | --- | --- |
+| New pack notice | Absent | Before the structure deck notice |
+| Structure deck notice | Present | Present |
+| Pack 6 record at +0x2278 | `00 00 00 00` | `04 00 00 01` |
+| Event 132 at +0x2C58 | Empty | Stamped |
+
+This confirms registration and the saved notification state. The
+test stops before a purchase. Restore the threshold to 50 and run
+`ninja sha1 mod` after testing.
+
+### Pack records and the rotating slot
+
+`ShopPack_AddAvailable` adds bits to a three-word mask. For packs
+1–60 it requests event 126 plus the pack number, except for the
+unconditional packs 1–4 and 32–34. Mode zero also checks collection
+completion for pack 60. Each four-byte profile row starts at
+`0x2264 + 4 * (pack - 1)`. The first registration changes byte 0
+from 0 to 4. It sets byte 3 to 1 for packs above 4 except 28–30.
+Later calls to `ShopPack_AdvanceState` take 4 to 3 and 3 to 2.
+Registration alone leaves a nonzero state unchanged.
+
+The last 21 slots use a separate list of profile flags. The game
+skips rows in state 1. Negative entries have no flag requirement.
+With candidates available, a zero previous choice at +0x3324 or
+a counter of at least 10 at +0x3325 triggers a new draw seeded by
+`gGameState` +0x38. Otherwise the previous choice is reused.
+For one-based choice `k`, the game writes +0x2815, sets bit
+`59 + k` and requests event `185 + k`. The first choice shares
+event 186 with pack 60. The low byte at +0x2814 becomes 1 even
+when there are no candidates.
+
 ## New Game EX story reset
 
 The [title replay](../shift.md#new-game-ex) watches all writes to both

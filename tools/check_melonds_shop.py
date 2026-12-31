@@ -298,7 +298,8 @@ def verify_collection(link, data, board, multiplier=1, *, next_sheet=None, resum
         return copies
 
 
-def start(link, deck, *, salida=False, show_prizes=False, board=None, save_next=False, campaign_event=None):
+def start(link, deck, *, salida=False, show_prizes=False, board=None, save_next=False, campaign_event=None,
+          pack_total=None):
     """Stage a shop visit or a pending duel in a temporary cartridge."""
     with ExitStack() as hooks:
         cart = StorySave(Replay(link), hooks)
@@ -308,6 +309,11 @@ def start(link, deck, *, salida=False, show_prizes=False, board=None, save_next=
         cart.call("Save_InitAppearance")
         cart.call("func_0202df98")
         cart.cpu.mem_write(cart.profile + 0x0C, b"\x01Test\0")
+        if pack_total is not None:
+            cart.cpu.mem_write(cart.profile + 0x2A4, struct.pack("<H", pack_total))
+            for pack in (32, 33, 34):
+                cart.cpu.mem_write(cart.profile + 0x2264 + 4 * (pack - 1), b"\x01")
+            cart.cpu.mem_write(cart.profile + 0x2ACC + 3 * 132, b"\x00\xc0\xff")
         if show_prizes:
             # Mark all six slots of selector 11 as discovered in this private save.
             cart.cpu.mem_write(cart.profile + 0x28DE + 8, b"\xfc")

@@ -49,9 +49,10 @@ def save_outline(pixels, text_x):
     return zlib.crc32(outline) == 0x9A619727
 
 
-def play(root, dim, rgb=DEFAULT_RGB, wifi_rows=None, save_text_x=2):
+def play(root, dim, rgb=DEFAULT_RGB, wifi_rows=None, save_text_x=2, pack6=None):
     # The five-card Salida profile unlocks the pack and structure deck only.
     notices = [step[2] for step in STEPS[1:3]]
+    expected = notices[1:] if pack6 == 50 else notices
     seen = []
     samples = []
     started = False
@@ -80,7 +81,7 @@ def play(root, dim, rgb=DEFAULT_RGB, wifi_rows=None, save_text_x=2):
             time.sleep(0.7)
             press(user, hwnd, "A", 0.13)
         elif crc(STORY) == STEPS[4][2] and crc((55, 197, 196, 211)) == 0x515D3645:
-            expect("pack and structure deck notices", seen, notices)
+            expect("pack and structure deck notices", seen, expected)
             return check_pulse(samples, dim, rgb)
         else:
             pixels = screen.load()
@@ -115,6 +116,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("emulator", type=Path)
     parser.add_argument("link", type=Path)
+    parser.add_argument("--pack6", type=int, choices=(49, 50), help="expect this pack 6 threshold with stat 1 at 49")
     add_pulse_options(parser)
     parser.add_argument("--save-text-x", type=int, choices=range(2, 35), default=2, metavar="X",
                         help="English text origin (2 to 34), keeping the background probes clear")
@@ -122,7 +124,7 @@ def main():
                         help="expect the short Wi-Fi notice during a prepared boot")
     args = parser.parse_args()
     deck = struct.pack("<3I5H170x", 5, 0, 0, *range(4023, 4028))
-    save = start(args.link, deck, salida=True)
+    save = start(args.link, deck, salida=True, pack_total=49 if args.pack6 else None)
     with tempfile.TemporaryDirectory(prefix="byyp-menu-save-") as tmp:
         root = Path(tmp)
         shutil.copyfile(args.emulator, root / "melonDS.exe")
@@ -133,8 +135,16 @@ def main():
         )
         path = root / "test.sav"
         path.write_bytes(save)
-        peak = play(root, args.dim_save, args.save_rgb, args.preview_wifi_rows, args.save_text_x)
-        check_save(save, path.read_bytes())
+        peak = play(root, args.dim_save, args.save_rgb, args.preview_wifi_rows, args.save_text_x, args.pack6)
+        after = path.read_bytes()
+        check_save(save, after)
+        if args.pack6:
+            profile = after[PROFILES[0]:PROFILES[0] + PROFILE_SIZE]
+            expect("pack stat total", struct.unpack_from("<H", profile, 0x2A4)[0], 49)
+            enabled = args.pack6 == 49
+            expect("saved pack 6", profile[0x2278:0x227C], b"\x04\0\0\x01" if enabled else bytes(4))
+            expect("event 132", profile[0x2C58:0x2C5B] != b"\x00\xc0\xff", enabled)
+            print(f"Pack 6 notice, row and stamp at stat 49: {enabled}")
     if args.preview_wifi_rows is not None:
         print(f"Wi-Fi preview OK: {args.preview_wifi_rows} rows, English pixels and A to continue")
     print(f"{args.link} melonDS OK: save text x={args.save_text_x}, brightest sample {peak:#06x}, profile updated, story intact")

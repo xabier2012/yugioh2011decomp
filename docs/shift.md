@@ -9049,6 +9049,53 @@ Restore all three assignments, run `ninja sha1 mod` and check
 `python tools/check_attack_target.py build/eur/mod`. The unmodified
 selector must again produce the attack on Gilasaurus.
 
+#### Choose a defender by damage
+
+To choose between two monster targets for one attacker, enable
+`DUEL_AI_TARGET_DAMAGE_FIRST` in
+[duel_ai_attack_compare.c](../src/ov005/duel_ai_attack_compare.c).
+Leave the other AI options at their defaults, including the preferred
+defender CID. Use the [shop deal and placement steps](#choose-the-defender-for-an-ai-attack)
+with first turn 0 and seed 44967. The original turn 2 comparison sees
+these two forecasts for Jurrac Guaiba.
+
+| Defender | Zone | Outcome | Damage | Extra | Total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Gilasaurus | 2 | 3 | 300 | 4500 | 4800 |
+| Skull Servant | 3 | 3 | 1400 | 2300 | 3700 |
+
+Both targets remain legal and both reach the comparator. The original
+rule picks Gilasaurus. The new rule picks Skull Servant for the larger
+hit, leaving Gilasaurus in play. It applies when the comparator's last
+argument is nonzero, including forced target searches. It also applies
+to other AI opponents and simulations that meet the same conditions.
+It requires different monster zones, the same attacking zone and
+equal nonzero outcomes. Earlier checks still take precedence. Equal
+damage falls through to the original scoring rules.
+
+```sh
+# Fix the deal, leaving the damage preference off.
+ninja mod
+python tools/check_attack_target.py build/eur/mod --fixed-deal
+# Enable DUEL_AI_TARGET_DAMAGE_FIRST.
+ninja mod
+python tools/check_attack_target.py build/eur/mod --fixed-deal --target-damage
+# Restore the switch and both deal settings.
+ninja sha1 mod
+```
+
+The [ARM test](../tools/check_attack_target.py) checks the zone masks
+and both forecasts at the prompt. It also reverses the pair, disables
+the last argument and tests a tie in damage and a lower outcome.
+On copies of this field, excluding either target leaves the other.
+Excluding both leaves an empty candidate mask. The forced search
+still tries the first legal monster, Gilasaurus. The ordinary search
+goes straight to its final check.
+
+In the edited build the comparator moves to 0x023914B8 and grows
+from 0x604 to 0x644 bytes. In melonDS, Guaiba attacked Skull Servant
+on turn 2. The player had 6600 LP with Gilasaurus still in play.
+
 #### Choose the defender for an AI attack
 
 To make Narumi attack Skull Servant instead of Gilasaurus, set

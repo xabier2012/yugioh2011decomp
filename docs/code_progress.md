@@ -192,7 +192,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x023139D0–0x02313C98 | Game | [Fusion checks](#ai-fusion-checks) with three linked callbacks and helpers. The inner evaluator still uses the original object. |
 | Overlay 5 | 0x0235AAE4–0x0235AB04, 0x023909A4–0x02390A70 | Game | [AI attribute votes](#ai-attribute-votes), two linked functions in 236 bytes. |
 | Overlay 5 | 0x023512D4–0x02351450, 0x02352638–0x023526C4 | Game | [AI attack targets](#ai-battle-predictions). The target mask and both cache readers link from C, 520 bytes. |
-| Overlay 5 | 0x022DC804–0x022DCA00, 0x022F0524–0x022F05C0, 0x022F1BB8–0x022F2248, 0x022F28D0–0x022F2948, 0x022F3430–0x022F3B94, 0x02307A60–0x02307A88 | Game | [AI battle predictions](#ai-battle-predictions). Eighteen result helpers, battle preview, two tie checks, the result comparator, two attack search functions, attacker ordering and adjustment, the plan step and update, and attacker selection link from C, 4,376 bytes plus 20 alignment bytes. |
+| Overlay 5 | 0x022DC804–0x022DCA00, 0x022E0050–0x022E0080, 0x022F0524–0x022F05C0, 0x022F1BB8–0x022F2248, 0x022F28D0–0x022F2948, 0x022F3430–0x022F3B94, 0x02307A60–0x02307A88 | Game | [AI battle predictions](#ai-battle-predictions). Eighteen result helpers, status filter, battle preview, two tie checks, the result comparator, two attack search functions, attacker ordering and adjustment, the plan step and update, and attacker selection link from C, 4,424 bytes plus 20 alignment bytes. |
 | Overlay 5 | 0x02351484–0x02351508 | Game | [AI revival preview](#ai-revival-preview). Two functions in 132 bytes including alignment. |
 | Overlay 5 | 0x023830F4–0x023832B4 | Game | [Field score refresh](../src/ov005/duel_ai_field_refresh.c). One function in 448 bytes. |
 | Overlay 5 | 0x0232AF40–0x0232AFD0, 0x02358008–0x02358040 | Game | [Prime Material rule and candidate masks](#ai-field-scores). Two functions in 200 bytes. |
@@ -2322,6 +2322,14 @@ qualify to settle the tie. When both qualify or neither does, comparison
 continues. A later branch calls 0x022F1C08 for targets with a nonzero
 [slot halfword](dsd_fixes.md#overlay-5-battle-target-marker) and nonzero
 predicted damage on the defending side. The meaning of the marker is open.
+
+[DuelAI_GetFilteredBattleStatus](../src/ov005/duel_ai_battle_status.c)
+returns zero immediately for a zero status. For a nonzero status,
+it looks up the AI record for that side and zone at 0x022CC958.
+A positive result from 0x022CC6EC suppresses the status without
+modifying the prediction. The [ARM check](../tools/check_attack_target.py)
+sets the cached bits 5–7 at record +0x26 to 0, 1 or 6 on both sides.
+Value 7 triggers a separate calculation that the test does not cover.
 
 The target search, attack plan and 0x02371994 call the comparator at
 0x022F2828, 0x022F3968 and 0x02371A94. Only the plan call is used to

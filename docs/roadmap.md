@@ -152,7 +152,10 @@ now link from C. The [Guaiba score cap](shift.md#cap-guaibas-extra-score)
 changes the attacker after target selection. All 18 battle result
 helpers and the full result comparator link from C. The comparator
 can [prefer immediate damage](shift.md#prefer-immediate-battle-damage)
-between attackers facing the same monster. Identify the 0x18E5 branch
+between attackers facing the same monster. It can also
+[choose between defenders by damage](shift.md#choose-a-defender-by-damage)
+without changing their eligibility. The battle status filter at
+0x022E0050 links from C. Identify the 0x18E5 branch
 in attacker adjustment and recover the
 individual search step at 0x022F2248 to explain how the
 planner ranks attacks before the target prompt. The [zero-damage case](code_progress.md#ai-battle-predictions)

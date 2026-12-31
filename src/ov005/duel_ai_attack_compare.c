@@ -8,6 +8,9 @@
 // Prefer greater immediate damage between attackers facing the same monster.
 // Zero preserves the original comparison of the full opposing score.
 #define DUEL_AI_DAMAGE_FIRST FALSE
+
+// In forced searches, rate two different monster targets by the damage of the same attacker.
+#define DUEL_AI_TARGET_DAMAGE_FIRST FALSE
 #define CID_PATRICIAN_OF_DARKNESS 0x139C
 
 typedef struct {
@@ -21,7 +24,6 @@ extern DuelAILimits data_ov003_022c33ac;
 
 s32 Duel_CountBits(u32 value);
 s32 Duel_CountOccupiedFieldSlots(s32 side);
-s32 func_ov005_022e0050(const DuelAIBattleResult *result, s32 side);
 BOOL func_ov005_02349120(s32 side, s32 zone);
 BOOL func_ov005_022c5bb8(s32 side, s32 zone);
 s32 func_ov005_022f1890(s32 side, s32 attacker, s32 target);
@@ -33,7 +35,7 @@ BOOL func_ov005_02359cbc(s32 cid);
 #define TOTAL(s) ((s).extra + BASE(s))
 #define ZONE_BIT(side, zone) (1 << ((zone) + (side) * 16))
 #define AFFECTED(result, side) \
-    (func_ov005_022e0050(result, side) || ((result)->zones & ZONE_BIT(side, DuelAI_GetBattleZone(result, side))))
+    (DuelAI_GetFilteredBattleStatus(result, side) || ((result)->zones & ZONE_BIT(side, DuelAI_GetBattleZone(result, side))))
 #define MARK(side, zone) gDuelState.players[(side) & 1].field[zone].unk_06
 
 BOOL DuelAI_PreferAttackResult(s32 side, DuelAIBattleResult *candidate, DuelAIBattleResult *current, s32 option)
@@ -93,11 +95,11 @@ BOOL DuelAI_PreferAttackResult(s32 side, DuelAIBattleResult *candidate, DuelAIBa
                     if (!(current->zones & ZONE_BIT(other, oldTarget))) {
                         return TRUE;
                     }
-                } else if (func_ov005_022e0050(candidate, other)) {
+                } else if (DuelAI_GetFilteredBattleStatus(candidate, other)) {
                     if (current->zones & ZONE_BIT(other, oldTarget)) {
                         return FALSE;
                     }
-                    if (!func_ov005_022e0050(current, other)) {
+                    if (!DuelAI_GetFilteredBattleStatus(current, other)) {
                         return TRUE;
                     }
                 }
@@ -143,6 +145,12 @@ BOOL DuelAI_PreferAttackResult(s32 side, DuelAIBattleResult *candidate, DuelAIBa
     if (count < oldCount) {
         return TRUE;
     }
+#if DUEL_AI_TARGET_DAMAGE_FIRST
+    if (option && attacker == oldAttacker && target != oldTarget && target < 5 && oldTarget < 5
+        && candidate->outcome && candidate->sides[other].damage != current->sides[other].damage) {
+        return candidate->sides[other].damage > current->sides[other].damage;
+    }
+#endif
 #if DUEL_AI_DAMAGE_FIRST
     if (attacker != oldAttacker && target == oldTarget && target < 5
         && candidate->sides[other].damage != current->sides[other].damage) {

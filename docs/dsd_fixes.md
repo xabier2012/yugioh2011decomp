@@ -3463,6 +3463,15 @@ destination of all 65 calls plus the controller call from 0x0226A938
 in overlay 3. Check both the shifted overlay and the grown selector.
 The plan update at 0x022F3B78 already had both of its calls recorded.
 
+## Overlay 5 battle status filter
+
+The [status filter](../src/ov005/duel_ai_battle_status.c) occupies
+0x022E0050–0x022E0080. The Thumb calls at 0x0236EEF2 and 0x0236EF12
+both target 0x022E0050. Add the missing `thumb_call` records with
+owner `overlay(5)`. The [shift check](../tools/check_shift.py)
+scans all 229 calls, including ones whose relative displacement
+stays constant when the whole overlay moves.
+
 ## Overlay 5 battle target marker
 
 The literal at 0x022F1C40 in [the second tie check](../src/ov005/duel_ai_attack_ties.c)

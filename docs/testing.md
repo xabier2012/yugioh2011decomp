@@ -527,6 +527,11 @@ checks 66 calls to the attacker selector and both planner calls.
 The Narumi case also tests one and two candidates, a different
 attacker and the mode and option boundaries.
 
+For [target damage](shift.md#choose-a-defender-by-damage), run
+`python tools/check_attack_target.py build/eur/mod --fixed-deal --target-damage`.
+Remove `--target-damage` for the control. Check that the same two
+forecasts reach the comparator and the exclusion mask stays zero.
+
 For [AI attack targets](shift.md#choose-the-defender-for-an-ai-attack),
 run `python tools/check_attack_target.py build/eur`. Pass
 `build/eur/shift-ov005` for the moved overlay. Use `build/eur/mod` and

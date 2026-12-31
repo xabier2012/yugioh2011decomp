@@ -94,6 +94,7 @@ s32 DuelAI_GetBattleZone(const DuelAIBattleResult *result, s32 side);
 void DuelAI_SetBattleZone(DuelAIBattleResult *result, s32 side, s32 zone);
 BOOL DuelAI_IsDirectAttack(const DuelAIBattleResult *result);
 s32 DuelAI_GetBattleStatus(const DuelAIBattleResult *result, s32 side);
+s32 DuelAI_GetFilteredBattleStatus(const DuelAIBattleResult *result, s32 side);
 void DuelAI_SetBattleStatus(DuelAIBattleResult *result, s32 side, s32 status);
 BOOL DuelAI_GetBattleFlag30(const DuelAIBattleResult *result, s32 side);
 void DuelAI_SetBattleFlag30(DuelAIBattleResult *result, s32 side, BOOL enabled);

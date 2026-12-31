@@ -52,7 +52,7 @@ typedef struct {
     /* 0x0028 */ u32 duelPoints;
     /* 0x002C */ u8 unk_2C[2];
     /* 0x002E */ u8 options[10];
-    /* 0x0038 */ u8 unk_38[0x54 - 0x38];
+    /* 0x0038 */ u32 scriptBits[7];
     /* 0x0054 */ u32 appearance;
     /* 0x0058 */ u16 facePartColor;
     /* 0x005A */ u16 thirdPartColor;

@@ -24,4 +24,14 @@ void StoryCmd_FadeTrackOver(const s32 *args);
 void StoryCmd_SetTrackLevel(const s32 *args);
 void StoryCmd_SetCueParameter(const s32 *args);
 
+void StoryCmd_SetWaitMode(const s32 *args);
+void StoryCmd_Random(const s32 *args);
+void StoryCmd_Wait(s32 *args);
+void StoryCmd_WaitForActor(const s32 *args);
+void StoryCmd_SetProfileBit(const s32 *args);
+void StoryCmd_SetPortraitMark(const s32 *args);
+void StoryCmd_SetTimeLimit(const s32 *args);
+void StoryCmd_SetMapReturnVisible(const s32 *args);
+void StoryCmd_SetMapParameter(const s32 *args);
+
 #endif // OV031_STORY_COMMANDS_H

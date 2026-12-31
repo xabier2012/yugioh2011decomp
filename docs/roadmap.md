@@ -246,7 +246,9 @@ The ITCM touch filter supports a [hold-to-advance example](formats/rpg_ws.md#hol
 The sampler between them remains delinked. The cue can change independently of the cursor and
 character tick. The twelve [field sound commands](formats/rpg_ws.md#skip-one-sound-request-in-std03)
 now link from C. The std03 example skips one request and preserves the
-next cue and both waits. Playback beyond the library dispatch remains open.
+next cue and both waits. The [wait modes and countdown](formats/rpg_ws.md#shorten-one-wait-in-std03)
+also link from C. A one-byte script edit changes the gap between the
+two requests. Playback beyond the library dispatch remains open.
 
 ## Phase 0 — Groundwork (done)
 

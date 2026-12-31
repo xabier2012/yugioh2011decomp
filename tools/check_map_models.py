@@ -290,12 +290,12 @@ class MapModels:
         check("map wait gate", story.cpu.mem_read(state + 0x6C0, 1)[0], 0)
         # Run a held update separately before counting the unblocked ones.
         story.cpu.mem_write(state + 0x6C0, b"\x01")
-        story.call("func_ov031_0216c214")
+        story.call("Story_UpdateWait")
         check("held map wait", word(state + 0xE4), ticks)
         check("held map state", word(state + 0xC8), 5)
         story.cpu.mem_write(state + 0x6C0, b"\x00")
         for remaining in reversed(range(ticks)):
-            story.call("func_ov031_0216c214")
+            story.call("Story_UpdateWait")
             check("map wait remaining", word(state + 0xE4), remaining)
             check("map resume state", word(state + 0xC8), 5 if remaining else 1)
             if draw is not None:

@@ -56,7 +56,7 @@ def dispatch(replay, mapping):
     targets = {cmd: addr[name] for cmd, name in mapping.items()}
     expect("distinct handler addresses", len(set(targets.values())), len(mapping))
     start = addr["func_ov031_02165678"]
-    state = addr["data_ov031_02198318"]
+    state = addr["gStoryVmStatus"]
     # The caller at 0x02162B90 keeps the address of the data pointer in r4.
     saved = addr["data_ov031_02198304"] + 0x24
     cpu.mem_write(saved, struct.pack("<I", SCRIPT_DATA))

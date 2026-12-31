@@ -1,8 +1,7 @@
 #pragma optimize_for_size off
 
 #include "ov042/memory_game.h"
-
-extern int rand(void);
+#include "msl_rand.h"
 
 #define MEMORY_REVEAL_TICKS 180
 

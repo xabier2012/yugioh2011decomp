@@ -2357,6 +2357,57 @@ intercepted. The Windows melonDS trade checks the reward prefix and
 continuation. The awarded card varies, so the screen check excludes
 its name and does not measure individual updates.
 
+#### Shorten one wait in std03
+
+To play the two requests closer together, change the delay in the
+script. Leave `PLAY_CUE_348` at its default `TRUE`. Save your configure
+options and use a new export directory.
+
+```sh
+python tools/rpg_ws.py export extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/std03.lzws ../wait-test/RPG_SCRIPT_J/std03.lzws
+python tools/configure.py eur --rpg-ws ../wait-test
+ninja sha1 pac-sha1
+python tools/check_story_cues.py build/eur
+```
+
+In `../wait-test/RPG_SCRIPT_J/std03.lzws/code.csv` change the operand
+at 0x4A12 from `0x22` to `0xc`. The row becomes
+
+```csv
+0x4a12,"mov ax, imm16",0xc
+```
+
+```sh
+ninja pac
+python tools/check_story_cues.py build/eur --short-wait build/eur/pac
+```
+
+The check requires exactly one changed byte in the decompressed code
+at 0x4A13. It loads the edited archive into the linked ARM interpreter
+and intercepts the sound library. Cue 348 still precedes 349. The
+first countdown takes 12 updates instead of 34. The next two still
+take 120 and 360. The script sets flag 0x295F and requests
+`data/pit01.ws`. In melonDS 1.1 the edited ROM reached pit01 from the
+[second std03 visit](#skip-one-sound-request-in-std03) with the same
+temporary save setup. The tick counts come from ARM execution.
+
+Restore `0x22`, run `ninja pac-sha1` and restore your configure options.
+
+**How the wait works.** [Command 0x502](../../src/ov031/story_wait_command.c)
+sets the mode unless the signed hold byte is positive. In mode zero,
+[command 0xA01](../../src/ov031/story_control.c) changes an argument of
+-1 to 30 and suspends the VM. [The field update](../../src/ov031/story_wait.c)
+decrements the counter when the hold byte is zero or negative. A count
+at or below zero returns to field mode 1 even if held.
+
+A nonzero mode runs a synchronous loop. Avoid negative durations here.
+The loop treats -1 as an unsigned count and blocks the interpreter.
+[The control test](../../tools/check_story_control.py) runs only the
+first 32 instructions of that case. It also checks the actor wait
+(0xA02), which does nothing in this mode, the random remainder,
+profile writes and map arguments. It intercepts the two display
+requests before graphics allocation.
+
 #### Skip one sound request in std03
 
 During the second visit to `std03` in the ending sequence, the script
@@ -2382,9 +2433,9 @@ using 348 or 349. Check again if you change the scripts. Calling
 works, as does command 0x982 with that ID.
 
 The [ARM test](../../tools/check_story_cues.py) starts at 0x4A0C.
-It checks the library requests, runs the countdown including a held
-tick and stops at the second wait. The edited command grows from 16
-to 24 bytes. The shared cue routine moves from 0x0217796C to 0x02177974.
+It checks the library requests, runs each countdown including a held
+tick and follows the script to the pit01 request. The edited command
+grows from 16 to 24 bytes. The shared cue routine moves from 0x0217796C to 0x02177974.
 
 In melonDS 1.1 the edited build continued from the second std03 visit
 (bg16) to pit01 (bg72). The temporary English save started on std03

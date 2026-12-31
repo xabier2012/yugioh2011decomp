@@ -888,6 +888,11 @@ and `--interval 1` on the faster link. The ARM check counts updates
 to the end of Klaus's line. Use `--confirm-caption tap` in the melonDS
 driver for the final pixels and return to the map.
 
+For the [std03 timing edit](formats/rpg_ws.md#shorten-one-wait-in-std03),
+run `python tools/check_story_cues.py build/eur --short-wait build/eur/pac`.
+This compares the edited files to the original and runs the linked VM
+through the request for pit01. For wait handler changes, also run
+`python tools/check_story_control.py build/eur` with affected links.
 For the [std03 sound edit](formats/rpg_ws.md#skip-one-sound-request-in-std03),
 run `tools/check_story_cues.py` on the base build and add `--skip-348`
 on the mod build. Use `--inventory` only to check the direct calls in

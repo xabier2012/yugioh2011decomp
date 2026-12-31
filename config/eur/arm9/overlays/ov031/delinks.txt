@@ -4,6 +4,10 @@
     .data       start:0x02181d00 end:0x02188460 kind:data align:32
     .bss        start:0x02188460 end:0x021cc260 kind:bss align:32
 
+src/ov031/story_wait_mode.c:
+    complete
+    .text       start:0x0215cd5c end:0x0215cd7c
+
 src/ov031/story_touch_mode.c:
     complete
     .text       start:0x0215d0a8 end:0x0215d0b0
@@ -11,6 +15,10 @@ src/ov031/story_touch_mode.c:
 src/ov031/story_touch.c:
     complete
     .text       start:0x0215d0b0 end:0x0215d46c
+
+src/ov031/story_wait_command.c:
+    complete
+    .text       start:0x021642b4 end:0x021642dc
 
 src/ov031/story_choice.c:
     complete
@@ -24,6 +32,14 @@ src/ov031/story_commands.c:
 src/ov031/story_sound_commands.c:
     complete
     .text       start:0x02164c88 end:0x02164d84
+
+src/ov031/story_control.c:
+    complete
+    .text       start:0x02164d84 end:0x02164ed0
+
+src/ov031/story_wait.c:
+    complete
+    .text       start:0x0216c214 end:0x0216c24c
 
 src/ov031/story_clear.c:
     complete

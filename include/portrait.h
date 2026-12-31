@@ -3,6 +3,7 @@
 
 #include "types.h"
 
+#define PORTRAIT_MARK_FLAG 0x08000000
 #define PORTRAIT_NPC_FLAG 0x80000000
 #define PORTRAIT_NPC_PERIOD 1000
 

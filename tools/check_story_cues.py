@@ -5,6 +5,7 @@ The linked ARM code stops at the sound library. No audio is played.
 
 import argparse
 import struct
+from dataclasses import replace
 from pathlib import Path
 
 import pac
@@ -48,6 +49,22 @@ def check_sites(files):
            [("std03.lzws", 0x4A0F, 348), ("std03.lzws", 0x4A1B, 349)])
 
 
+def short_wait(code):
+    """Replace only the immediate of the wait between cues 348 and 349."""
+    expect("std03 wait operand and call", code[0x4A12:0x4A18], b"\xb8\x22\0\xe8\x21\xd5")
+    return code[:0x4A13] + b"\x0c" + code[0x4A14:]
+
+
+def check_short_wait(files, edited):
+    archive = "Data_arc_pac/RPG_SCRIPT_J.pac"
+    members = dict(pac.parse_pac(files[archive]))
+    script = rpg_ws.parse(members["std03.lzws"])
+    members["std03.lzws"] = replace(script, code=short_wait(script.code)).pack()
+    actual = pac.nitrofs_files((edited / "yugioh2011_eur.nds").read_bytes())
+    expect("only std03 wait changed", actual == {**files, archive: pac.pack_pac(list(members.items()))}, True)
+    return actual
+
+
 def cue_request(cue):
     return expected_cue(cue, enabled=False)
 
@@ -58,7 +75,8 @@ class SoundCommands(StoryReplay):
         cpu.reg_write(ARGS[0], 0)
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
-    def verify(self, mapping, skip):
+    def verify(self, mapping, skip, *, ticks=34):
+        self.ticks = ticks
         self.skip = skip
         self.calls = []
         for name in LIBRARY:
@@ -67,25 +85,43 @@ class SoundCommands(StoryReplay):
         self.story_requests("std03", False)
         self.commands(mapping)
 
+    def wait(self, site, ticks):
+        b = self.branches
+        b.expect(site, 0xA01, ticks)
+        self.until(b.dispatch, self.maps.return_pc)
+        expect("cleared wait", self.word(b.data), 0)
+        self.maps.check_wait(b.vm, ticks)
+        self.cpu.reg_write(UC_ARM_REG_SP, self.maps.stack)
+        self.cpu.reg_write(UC_ARM_REG_LR, self.maps.return_pc)
+
     def check_entries(self, stem, script, rows):
         b = self.branches
         b.bind(script)
-        with self.maps.isolated(), b.case("std03 cue pair", {}):
+        with self.maps.isolated(), b.case("std03 cue pair", {0x295F: 0}):
             b.expect(0x4A0F, 0x980, 348, start=0x4A0C)
             self.calls.clear()
             b.finish()
             expect("first cue", self.calls, [] if self.skip else cue_request(348))
             self.calls.clear()
-            b.expect(0x4A15, 0xA01, 34)
-            self.until(b.dispatch, self.maps.return_pc)
-            expect("cleared wait", self.word(b.data), 0)
-            self.maps.check_wait(b.vm, 34)
-            self.cpu.reg_write(UC_ARM_REG_SP, self.maps.stack)
-            self.cpu.reg_write(UC_ARM_REG_LR, self.maps.return_pc)
+            self.wait(0x4A15, self.ticks)
             b.expect(0x4A1B, 0x980, 349, resume="func_ov031_02162bcc")
             b.finish()
-            b.expect(0x4A21, 0xA01, 120)
+            self.wait(0x4A21, 120)
             expect("next cue", self.calls, cue_request(349))
+            self.calls.clear()
+            b.expect(0x4A2A, 0x983, 262, 45, resume="func_ov031_02162bcc")
+            b.finish()
+            b.expect(0x4A33, 0x983, 262, 45)
+            b.finish()
+            self.wait(0x4A39, 360)
+            expect("stop requests", self.calls, [(STOP, 262, 45)] * 2)
+            b.expect(0x4A42, 0x900, 0x295F, 1, resume="func_ov031_02162bcc")
+            b.finish()
+            b.expect(0x4A4B, 0x280, 0x291C, 1)
+            b.finish()
+            expect("next map", self.cpu.mem_read(b.story_save + 4, 14), b"data/pit01.ws\0")
+            expect("map requested", self.word(self.state + 0x77C), 1)
+            expect("scene complete", self.call("Save_GetVariable", 0x295F, thumb=True), 1)
 
     def commands(self, mapping):
         track = self.state + 0x768
@@ -124,16 +160,22 @@ class SoundCommands(StoryReplay):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
-    parser.add_argument("--skip-348", action="store_true", help="expect PLAY_CUE_348 set to FALSE")
+    edit = parser.add_mutually_exclusive_group()
+    edit.add_argument("--short-wait", type=Path, metavar="PAC", help="compare a 12-tick std03 PAC to the first ROM")
+    edit.add_argument("--skip-348", action="store_true", help="expect PLAY_CUE_348 set to FALSE")
     parser.add_argument("--inventory", action="store_true", help="also scan every script in the first ROM")
     args = parser.parse_args()
     mapping = handlers()
     files = pac.nitrofs_files((args.links[0] / "yugioh2011_eur.nds").read_bytes())
     if args.inventory:
         check_sites(files)
+    ticks = 34
+    if args.short_wait:
+        files = check_short_wait(files, args.short_wait)
+        ticks = 12
     for root in args.links:
-        SoundCommands(root, files).verify(mapping, args.skip_348)
-        print(f"{root} OK: 12 commands, std03 cue 348={not args.skip_348}, 34 ticks, cue 349 and next wait")
+        SoundCommands(root, files).verify(mapping, args.skip_348, ticks=ticks)
+        print(f"{root} OK: 12 commands, cue 348={not args.skip_348}, {ticks}/120/360 ticks, cue 349 and pit01")
 
 
 if __name__ == "__main__":

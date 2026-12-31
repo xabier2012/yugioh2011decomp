@@ -16,7 +16,6 @@
 
 s32 func_ov003_021acf68(s32 side);
 BOOL func_ov003_021ba910(s32 side, s32 option);
-u32 func_ov003_02269b00(s32 side, s32 index);
 BOOL func_ov005_02356ec0(s32 side, s32 zone);
 BOOL func_ov003_021a6a98(s32 side, s32 zone);
 BOOL func_ov003_021a6abc(s32 side, s32 zone, s32 option);

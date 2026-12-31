@@ -1616,23 +1616,41 @@ every game system tolerates growth.
 ## AI summon comparison
 
 Run the [summon example](shift.md#change-an-ai-summon-on-a-tied-field-score)
-with `--summon guaiba` or `--summon dino`. The ARM check reads both
+with `--summon guaiba` for the original or `--summon dino` for the
+shared edit. Use `--summon local-dino` for the [summon-only
+edit](shift.md#ignore-a-value-gain-in-the-summon-search). The ARM check reads both
 snapshots at `DuelAI_CompareEffectDetails` and the result and mask
-at 0x02308478 + 0x1D4 in the original link. It leaves the simulation
+at `DuelAI_TrySaveSummonPlan` + 0x1D4. It leaves the simulation
 inputs and registers untouched.
 
-| Update | Candidate score | Original flags | Edited flags |
+| Update | Candidate score | Original and local flags | Shared edit flags |
 | --- | ---: | ---: | ---: |
 | 202 | -1400 | 0 | 0 |
 | 216 | 1700 | 6 | 2 |
 | 221 | 1500 | 0 | 0 |
 
-All three use mask 0x15C. The incumbent on update 221 confirms which
+The original and shared edit use mask 0x15C on all three updates.
+The local edit uses 0x158. At 216 the shared result of 2 fails
+the original mask and the unchanged result of 6 fails the local
+mask. Both keep Dino. The incumbent on update 221 confirms which
 snapshot survived. Check the summon at 253 and the attacker in zone 2
 (Guaiba instance 63 or Dino instance 69). The target, damage and
 destruction events must agree at 338, 377 and 400. The separate
 [candidate order test](#ai-candidate-order) exercises the same comparator
 with supplied scores and a different mask.
+
+The original and local modes also call the linked selector on
+separate snapshots. Only the value changes, from 2800 to 4500.
+Both players see the same result of 4 from the comparator. With
+scores of -3, 0 and 1700 the local rule keeps 2800. Scores -2 and
+-1 bypass the restriction. A prepared Frozen Soul effect also
+sets side flag 5 and keeps the full mask of 0x1FE for every score.
+With the effect absent, a score of 1701 against 1700 gives 0x84,
+which only the original restricted mask accepts. A score of 1699
+loses under either mask. At equal scores, lowering the opposing LP
+by 100 produces 0x4C and both masks accept the plan.
+Check both the saved value and a marker in the 28-byte plan.
+These controls bypass the zone search and do not play the Trap.
 
 ## AI candidate order
 

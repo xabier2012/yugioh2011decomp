@@ -483,12 +483,56 @@ def check_order(m, policy):
           f"{remaining} LP, extra Dino: {extra}")
 
 
+def summon_controls(root, local):
+    """Isolate a value gain and exercise the exceptions to the restricted mask."""
+    from check_duel_opening import read_opening
+    from check_last_turn import STRIDE
+    from check_speed_spells import open_ai
+
+    _, cards, _ = read_opening(root / "yugioh2011_eur.nds")
+    m = open_ai(root, cards)
+    current = m.addr["data_ov003_022c33b4"]
+    saved = m.addr["data_ov003_022a2f90"]
+    best = RETURN - 0x600
+    plan = best + 0x100
+    for side in (0, 1):
+        cache = m.addr["data_ov003_0229deac"] + 0x25F38 + side * 0x1A0
+        head = m.players + side * STRIDE + 0x11A
+        node = 100 + side
+        # A Frozen Soul effect makes side flag 5 true without stubbing the query.
+        m.cpu.mem_write(m.addr["data_ov003_0229d33c"] + 10 * node, struct.pack("<5H", 0x16A1, 0, 1, 0, 0))
+        for frozen in (False, True):
+            m.cpu.mem_write(head, struct.pack("<H", node if frozen else 0))
+            restricted = local and not frozen
+            cases = [(n, n, 7700, 4, not restricted or n in (-2, -1)) for n in (-3, -2, -1, 0, 1700)]
+            if not frozen:
+                cases.extend([
+                    (1701, 1700, 7700, 0x84, not local),
+                    (1699, 1700, 7700, 0, False),
+                    (1700, 1700, 7600, 0x4C, True),
+                ])
+            for score, previous, lp, flags, accept in cases:
+                m.store(cache, 0)
+                for ptr, value, other, field in ((current, 4500, lp, score), (best, 2800, 7700, previous)):
+                    m.cpu.mem_write(ptr, bytes(0xFC))
+                    # Skip the zone search and use a follow-up outside the special card cases.
+                    m.cpu.mem_write(ptr + 2, struct.pack("<HHH4xihhh", 0x1000, 0, 1, value, 8000, other, field))
+                m.cpu.mem_write(plan, bytes(0x1C))
+                m.store(plan + 8, 123)
+                m.store(saved + 8, 0)
+                expect("shared comparison", m.call("DuelAI_CompareEffectDetails", current, best), flags)
+                result = m.call("DuelAI_TrySaveSummonPlan", side, 0, 0, plan, best)
+                expect(f"side {side}, Frozen Soul {frozen}, score {score}", result, int(accept))
+                expect("stored value", m.word(best + 12), 4500 if accept else 2800)
+                expect("stored plan", m.word(saved + 8), 123 if accept else 0)
+
+
 def check_summon(m, root, summon):
     """Observe the engine's simulation inputs and the caller's mask without changing either."""
     inputs = []
     results = []
     compare = m.addr["DuelAI_CompareEffectDetails"]
-    test = m.addr["func_ov005_02308478"] + 0x1D4
+    test = m.addr["DuelAI_TrySaveSummonPlan"] + 0x1D4
 
     def observe(cpu, pc, size, data):
         if pc == compare:
@@ -502,7 +546,8 @@ def check_summon(m, root, summon):
     events = advance(m, 402)
     for hook in hooks:
         m.cpu.hook_del(hook)
-    dino = summon == "dino"
+    dino = summon in ("dino", "local-dino")
+    mask = 0x158 if summon == "local-dino" else 0x15C
     incumbent = (0x8209, 2800, 1700)
     candidate = (0x820A, 4500, 1700)
     expect("simulated summon options", inputs, [
@@ -511,7 +556,7 @@ def check_summon(m, root, summon):
         (221, (0x8401, 3400, 1500), incumbent if dino else candidate),
     ])
     expect("comparison flags and accepted mask", results, [
-        (202, 0, 0x15C), (216, 2 if dino else 6, 0x15C), (221, 0, 0x15C),
+        (202, 0, mask), (216, 2 if summon == "dino" else 6, mask), (221, 0, mask),
     ])
     expect("summon", (253, (26, 65605, 23, 16389) if dino else (26, 65599, 279, 16389)) in events, True)
     expect("attacker", card(m.word(slot(m, 1, 2))), (8563, 69) if dino else (GUAIBA, 63))
@@ -523,6 +568,8 @@ def check_summon(m, root, summon):
 
 
 def check(root, prefer, fixed, passes, salida, attack_order=None, target_damage=False, summon=None):
+    if summon and summon != "dino":
+        summon_controls(root, summon == "local-dino")
     m = deal(root, fixed, SALIDA if salida else NARUMI)
     check_calls(m, root)
     expect("draw", m.advance(31), [(31, (4, 1, 0, 0xFFFFFFFF))])
@@ -637,7 +684,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("link", type=Path)
     choice = parser.add_mutually_exclusive_group()
-    choice.add_argument("--summon", choices=("guaiba", "dino"), help="check the tied simulations before turn two combat")
+    choice.add_argument("--summon", choices=("guaiba", "dino", "local-dino"),
+                        help="check the original, shared or local summon decision before turn two combat")
     choice.add_argument("--prefer-skull", action="store_true")
     choice.add_argument("--target-damage", action="store_true", help="compare both targets by immediate damage")
     choice.add_argument("--pass-guaiba", action="store_true", help="expect Narumi to decline Guaiba's attack")

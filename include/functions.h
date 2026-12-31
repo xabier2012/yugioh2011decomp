@@ -40,6 +40,8 @@ void Duel_QueueCommand(u16 command, u16 argument, u16 low, u16 high);
 s32 Duel_CheckFieldTargetMask(const DuelEffectSource *source, s32 side, s32 slot, u32 mask);
 BOOL Duel_GetChoiceFieldTarget(DuelEffectSource *source, s32 index, s32 *target);
 BOOL Duel_CheckEffectTarget(DuelEffectSource *source, s32 side, s32 slot);
+u32 func_ov003_02269b00(s32 side, s32 index);
+
 typedef struct {
     /* 0x00 */ u16 *map;
     /* 0x04 */ u8 *tiles;

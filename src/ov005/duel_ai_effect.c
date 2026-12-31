@@ -1,6 +1,7 @@
 // Run an effect check to completion for callers that need the result immediately.
 #pragma thumb on
 
+#include "variables.h"
 #include "ov005/duel_ai_target.h"
 
 // Contexts are stacked while the AI evaluates a card from another perspective.
@@ -25,10 +26,8 @@ typedef struct {
     s32 depth : 6;
 } EffectStackState;
 
-extern u8 data_ov003_0229deac[];
 #define EFFECT_WORK ((EffectWork *)data_ov003_0229deac)
 extern EffectStackState data_ov003_0229e6ac;
-extern DuelAIEffectDetails data_ov003_022c33b4;
 
 extern void Duel_ClearMemory(void *dest, u32 size);
 extern s32 func_ov005_022dc718(s32 slot);

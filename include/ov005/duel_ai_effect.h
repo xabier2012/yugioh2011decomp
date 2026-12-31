@@ -3,6 +3,14 @@
 
 #include "types.h"
 
+typedef struct {
+    /* 0x00 */ u16 zonePlusOne : 3;
+    /* 0x00 */ u16 unk_00 : 6;
+    /* 0x00 */ u16 marked : 1;
+    /* 0x00 */ u16 unk_01 : 2;
+    /* 0x00 */ u16 status : 4;
+} DuelAIPlanEntry;
+
 // Optional snapshots copied out after the final step.
 typedef struct {
     u32 unk_00[0x24 / 4];
@@ -17,13 +25,16 @@ typedef struct {
                u16 otherGroup : 3;
                u16 unk_02 : 3;
                u16 priority : 1;
-    /* 0x04 */ u8 unk_04[8];
+    /* 0x04 */ u16 flags;
+    /* 0x06 */ u16 followUpCid;
+    /* 0x08 */ u32 unk_08;
     /* 0x0C */ s32 value;
     /* 0x10 */ s16 ownLP;
     /* 0x12 */ s16 otherLP;
     /* 0x14 */ s16 score;
     /* 0x16 */ s16 secondaryScore;
-    /* 0x18 */ u8 unk_18[0xFC - 0x18];
+    /* 0x18 */ u8 unk_18[0xE8 - 0x18];
+    /* 0xE8 */ DuelAIPlanEntry entries[10];
 } DuelAIEffectDetails;
 
 u32 DuelAI_CompareEffectDetails(const DuelAIEffectDetails *next, const DuelAIEffectDetails *best);

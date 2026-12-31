@@ -3544,6 +3544,20 @@ The [shift check](../tools/check_shift.py) counts three incoming calls.
 The [ARM test](../tools/check_attack_target.py) checks their destinations
 and the calls to the two tie helpers after the comparator grows.
 
+## AI summon plan selection
+
+Run `python tools/rename_symbol.py func_ov005_02308478 DuelAI_TrySaveSummonPlan`.
+Keep the existing Thumb calls at 0x0230C87A and 0x0230E9D2 in overlay 5.
+The shift check requires both. The function ends at 0x023087D0 and
+includes literal pools at 0x0230872C and 0x023087C0.
+
+The simulation header at 0x022C33AC and the snapshot at 0x022C33B4
+refer to overlapping storage. The selector loads both bases, plus
+the AI workspace at 0x0229DEAC. The snapshot begins at workspace
+offset 0x25508. Its last ten halfwords start at 0x022C349C.
+The accepted plan goes to 0x022A2F90. Keep the references distinct
+when checking the [two mask variants](testing.md#ai-summon-comparison).
+
 ## AI effect comparison
 
 Run `python tools/rename_symbol.py func_ov005_02350cc8 DuelAI_CompareEffectDetails`.

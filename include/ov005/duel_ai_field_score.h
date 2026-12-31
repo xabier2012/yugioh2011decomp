@@ -1,6 +1,7 @@
 #ifndef OV005_DUEL_AI_FIELD_SCORE_H
 #define OV005_DUEL_AI_FIELD_SCORE_H
 
+#include "variables.h"
 #include "ov005/duel_ai_battle.h"
 
 enum {
@@ -51,7 +52,6 @@ typedef struct {
     DuelAIAttacker rows[2][5];
 } DuelAIAttackWork;
 
-extern u8 data_ov003_0229deac[];
 #define ATTACKER_ROWS ((DuelAIAttackWork *)data_ov003_0229deac)->rows
 #define ATTACKER_AT(side, zone) ((const DuelAIAttacker *)(ATTACKER_ROWS[side] + (zone)))
 

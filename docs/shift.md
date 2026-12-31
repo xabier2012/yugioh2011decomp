@@ -6153,6 +6153,41 @@ With two draws, it stops at the prompt unless you also supply the
 The resolver calculates the discard request separately. Other cards
 in hand can affect it.
 
+#### Ignore a value gain in the summon search
+
+Set `AI_SUMMON_IGNORE_VALUE` to `TRUE` in
+[duel_ai_summon.c](../src/ov005/duel_ai_summon.c).
+Keep `AI_VALUE_GAIN_FLAG` at `HIGHER_VALUE` in the
+[shared comparator](#change-an-ai-summon-on-a-tied-field-score).
+The comparison still reports a value gain as bit 4. Only the
+restricted branch of `DuelAI_TrySaveSummonPlan` stops accepting it.
+Other accepted bits can still replace the plan. The rule applies
+to both callers and either player, including comparisons with
+unequal scores.
+
+Start with the unmodified sources. For the edit, follow the
+[shop duel setup](#choose-the-defender-for-an-ai-attack) and use
+a fresh save path.
+
+```sh
+ninja sha1 shift-ov005
+python tools/check_attack_target.py build/eur --summon guaiba
+python tools/check_attack_target.py build/eur/shift-ov005 --summon guaiba
+# Set AI_SUMMON_IGNORE_VALUE to TRUE and fix the first turn and seed to 0 and 44967.
+ninja mod
+python tools/check_attack_target.py build/eur/mod --fixed-deal --summon local-dino --save ../local-dino.sav
+python tools/check_ai_candidate_cids.py build/eur/mod
+# Restore FALSE and the two story assignments.
+ninja sha1 mod
+```
+
+With Gilasaurus and Skull Servant on the player's field, Narumi
+summons Jurrac Dino instead of Guaiba. Either monster attacks
+Gilasaurus for 300 damage. The [ARM check](testing.md#ai-summon-comparison)
+distinguishes the two edits even though the same monster appears
+on screen. It also exercises both players, the two special scores
+and the effect of Frozen Soul.
+
 #### Change an AI summon on a tied field score
 
 In [duel_ai_compare.c](../src/ov005/duel_ai_compare.c), change

@@ -10,6 +10,7 @@
 #include "link_adhoc.h"
 #include "overlay.h"
 #include "ov003/duel_last_turn.h"
+#include "ov005/duel_ai_effect.h"
 #include "ov031/story_actor.h"
 #include "save.h"
 #include "task.h"
@@ -388,6 +389,23 @@ extern DuelSelectionResult gDuelSelectionResult;
 extern DuelResponseState gDuelResponse;
 
 extern DuelState gDuelState;
+
+// Overlay 5 addresses the same simulation by its header and by individual fields.
+typedef struct {
+    /* 0x00 */ u8 unk_00[8];
+    /* 0x08 */ DuelAIEffectDetails details;
+} DuelAISimulation;
+
+typedef struct {
+    /* 0x00 */ u8 unk_00[0x30];
+    /* 0x30 */ u16 zonePlusOne : 3;
+    /* 0x30 */ u16 unk_30 : 13;
+} DuelAIAttackerChoice;
+
+extern u8 data_ov003_0229deac[];
+extern DuelAISimulation data_ov003_022c33ac;
+extern DuelAIEffectDetails data_ov003_022c33b4;
+extern DuelAIAttackerChoice data_ov003_022c346c;
 
 typedef struct {
     /* 0x00 */ u16 captionKeys;

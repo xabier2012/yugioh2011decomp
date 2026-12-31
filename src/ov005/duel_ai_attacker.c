@@ -6,14 +6,6 @@
 // Zero allows any attacker. A matching physical CID makes the AI decline this attack.
 #define DUEL_AI_PASS_ATTACKER 0
 
-typedef struct {
-    /* 0x00 */ u8 unk_00[0x30];
-    /* 0x30 */ u16 zonePlusOne : 3;
-    /* 0x30 */ u16 unk_30 : 13;
-} DuelAIAttackerChoice;
-
-extern DuelAIAttackerChoice data_ov003_022c346c;
-
 s32 func_ov005_02307994(s32 side, s32 mode, BOOL fallback, BOOL incremental, s32 option);
 
 s32 DuelAI_ChooseAttacker(s32 side, s32 mode, s32 option)

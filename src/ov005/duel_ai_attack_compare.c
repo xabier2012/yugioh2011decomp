@@ -13,15 +13,6 @@
 #define DUEL_AI_TARGET_DAMAGE_FIRST FALSE
 #define CID_PATRICIAN_OF_DARKNESS 0x139C
 
-typedef struct {
-    s16 unk_00[4];
-    s16 unk_08 : 8;
-    s16 countThreshold : 8;
-    s16 unk_0A[8];
-    s16 damageThreshold;
-} DuelAILimits;
-extern DuelAILimits data_ov003_022c33ac;
-
 s32 Duel_CountBits(u32 value);
 s32 Duel_CountOccupiedFieldSlots(s32 side);
 BOOL func_ov005_02349120(s32 side, s32 zone);
@@ -61,12 +52,12 @@ BOOL DuelAI_PreferAttackResult(s32 side, DuelAIBattleResult *candidate, DuelAIBa
         return FALSE;
     }
     if (current->outcome == 7) {
-        if (BASE(current->sides[other]) >= data_ov003_022c33ac.damageThreshold
+        if (BASE(current->sides[other]) >= data_ov003_022c33ac.details.otherLP
             && BASE(candidate->sides[other]) > BASE(current->sides[other])) {
             return TRUE;
         }
         if (DuelAI_GetBattleCount(current, other)
-            && DuelAI_GetBattleCount(current, other) >= data_ov003_022c33ac.countThreshold
+            && DuelAI_GetBattleCount(current, other) >= data_ov003_022c33ac.details.otherDeck
             && DuelAI_GetBattleCount(candidate, other) > DuelAI_GetBattleCount(current, other)) {
             return TRUE;
         }

@@ -1038,7 +1038,7 @@ func_ov005_0230c1ec kind:function(thumb,size=0x38) addr:0x0230c1ec
 func_ov005_0230c224 kind:function(thumb,size=0x68) addr:0x0230c224
 DuelAI_InitSummonSearch kind:function(thumb,size=0x4d8) addr:0x0230c28c
 DuelAI_StepGeminiSummonSearch kind:function(thumb,size=0x170) addr:0x0230c764
-func_ov005_0230c8d4 kind:function(thumb,size=0xd0) addr:0x0230c8d4
+DuelAI_TryHandSummonVariant kind:function(thumb,size=0xd0) addr:0x0230c8d4
 DuelAI_PrepareHandSummonAction kind:function(thumb,size=0x10c) addr:0x0230c9a4
 DuelAI_EvaluateHandSummonAction kind:function(thumb,size=0x1998) addr:0x0230cab0
 .L_0230d166 kind:label(thumb) addr:0x0230d166 local

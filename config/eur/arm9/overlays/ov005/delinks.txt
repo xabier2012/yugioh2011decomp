@@ -67,6 +67,10 @@ src/ov005/duel_ai_gemini.c:
     complete
     .text       start:0x0230c764 end:0x0230c8d4
 
+src/ov005/duel_ai_hand_action.c:
+    complete
+    .text       start:0x0230c8d4 end:0x0230cab0
+
 src/ov005/duel_ai_hand_summon.c:
     complete
     .text       start:0x0230e448 end:0x0230ea28

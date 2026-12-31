@@ -194,6 +194,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x023683E8–0x02368614 | Game | [Effect check step and loop](#ai-effect-modes) in two linked Thumb functions of 556 bytes. |
 | Overlay 5 | 0x02310888–0x02310918 | Game | [Target counts](#ai-target-counts) and [effect modes](#ai-effect-modes) in four linked Thumb functions. |
 | Overlay 5 | 0x0230C764–0x0230C8D4 | Game | [Gemini summon search](shift.md#skip-a-second-gemini-summon). One function, 368 bytes. A pending simulation resumes in the same monster zone. |
+| Overlay 5 | 0x0230C8D4–0x0230CAB0 | Game | [Hand summon actions](shift.md#lower-the-level-check-for-hand-action-2). Two functions, 476 bytes. Check levels and tributes, compare simulated variants and restore previous results on failure. |
 | Overlay 5 | 0x0230E448–0x0230EA28 | Game | [Hand summon search](shift.md#exclude-one-hand-summon). Three functions, 1,504 bytes. The stepped search and [single-card preview](shift.md#restrict-a-single-card-summon-preview) share the same simulation. |
 | Overlay 5 | 0x0230EA28–0x0230EB00 | Game | [Immediate summon search](shift.md#skip-field-simulations-in-immediate-searches). Two functions, 216 bytes. The automatic wrapper passes 0xFFFF. The search restores 0x56C bytes of work and a separate context word. |
 | Overlay 5 | 0x0230EB00–0x0230EC04 | Game | [Summon search by turn update](shift.md#limit-the-turn-search-to-the-hand). One function, 260 bytes. The field step runs before the hand step. |

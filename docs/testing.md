@@ -1639,6 +1639,37 @@ under `tools/` or exercise edits in the separate PAC ROM. Also run the affected 
 link and behavior checks, including negative cases. A green run cannot prove that
 every game system tolerates growth.
 
+## Hand action level and tributes
+
+Run the [level comparison](shift.md#lower-the-level-check-for-hand-action-2).
+The ARM check uses two deals in memory. In the first, the ordinary
+search summons Apocatequil in both builds. At update 189 the duel
+engine returns mask 0x50 for each level 4 monster. Reuse that state
+for direct calls to the [preview](#single-card-summon-preview).
+
+| Request | Minimum 5 | Minimum 4 |
+| --- | --- | --- |
+| Action 2 | No estimate | 1800 and 1100 ATK, resumes at step 3 |
+| Action 1 | 1800 and 1100 ATK, resumes at step 2 | Same |
+| Action 0 | No estimate | Same |
+| Default mask 7 | As for action 1 | As for action 2 |
+
+The second deal uses 20 copies each of Curse of Dragon and Silver
+Fang. The field is empty. Call `DuelAI_PrepareHandSummonAction`
+directly with all three bits enabled unless specified.
+
+* Silver Fang (level 3) passes action 1 and fails action 2.
+* Curse of Dragon (level 5) needs one tribute. Action 1 fails.
+  Action 2 with option 0 fails to find a tribute and clears the
+  count. Option 2 fails with the estimate still at one.
+* Option 1 matches the estimate, so the AI clears the count and
+  passes action 2. Mask 3 blocks it. The engine offers no summon
+  for Curse of Dragon even when the direct AI check passes.
+
+The direct calls use the game's own estimates and comparisons.
+These tests establish an internal decision change. A visible
+difference during ordinary play remains unverified.
+
 ## Single-card summon preview
 
 Run the [mask comparison](shift.md#restrict-a-single-card-summon-preview)

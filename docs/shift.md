@@ -6197,6 +6197,29 @@ for the moved code. Set the CID back to zero and restore the deck
 row and both story assignments. Run `ninja mod sha1 pac-sha1` before
 restoring your configure options.
 
+#### Lower the level check for hand action 2
+
+In [duel_ai_hand_action.c](../src/ov005/duel_ai_hand_action.c),
+`AI_HAND_ACTION_MIN_LEVEL` sets the lowest printed level the AI
+will consider for action 2. Try 4 instead of 5. The accepted range
+is 1 through 12. Leave the other summon settings at their defaults.
+
+```sh
+ninja sha1
+python tools/check_attack_target.py build/eur --summon level-5
+# Set AI_HAND_ACTION_MIN_LEVEL to 4.
+ninja mod
+python tools/check_attack_target.py build/eur/mod --summon level-4
+# Restore 5.
+ninja sha1 mod
+```
+
+This changes one byte at 0x0230CA44. The AI now estimates ATK
+when asked to preview action 2 for either level 4 monster in the
+[hand test](testing.md#hand-action-level-and-tributes). It still
+checks the action mask, source and tribute options. The engine's
+summon rules and the monster summoned in this turn stay the same.
+
 #### Restrict a single-card summon preview
 
 In [duel_ai_hand_summon.c](../src/ov005/duel_ai_hand_summon.c),
@@ -6218,7 +6241,7 @@ ninja sha1 mod
 The preview tries actions in descending order. An explicit request
 for action 0, 1 or 2 always selects just that bit. Every other
 request, including −1, uses the configured mask. Action 1 requires
-zero estimated tributes and a zero plan CID. Action 2 requires
+zero estimated tributes and a zero plan CID. By default, action 2 requires
 level 5 or higher. Action 0 needs a plan CID. Other checks can
 still reject an action.
 

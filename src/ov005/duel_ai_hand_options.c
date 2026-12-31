@@ -16,7 +16,6 @@
 #define OPTION_WORD(n) options[(n) >> 5]
 #define OPTION_BIT(n) (1u << ((n) & 31))
 
-s32 DuelAI_EstimateSummonTributes(s32 side, s32 instance, s32 arg2, s32 arg3);
 BOOL DuelAI_CanPayChainEnergy(s32 side);
 BOOL func_ov005_023802b0(s32 side);
 u32 func_ov005_0234e874(s32 side, s32 arg1, s32 cid, s32 arg3, s32 zone, s32 action,

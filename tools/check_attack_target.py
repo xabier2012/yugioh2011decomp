@@ -37,7 +37,8 @@ HAND = "DuelAI_StepHandSummonSearch"
 BUILD_OPTIONS = "DuelAI_BuildHandSummonOptions"
 CLEAN_OPTIONS = "DuelAI_PruneAlternateSummons"
 PREVIEW_MASKS = {"preview-7": 7, "preview-5": 5}
-ALTERNATE_CASES = ("alternate-first", "alternate-last", *PREVIEW_MASKS)
+LEVEL_CASES = {"level-5": 5, "level-4": 4}
+ALTERNATE_CASES = ("alternate-first", "alternate-last", *PREVIEW_MASKS, *LEVEL_CASES)
 DOUBLE_CASES = ("double", "preview-double", "last-copy")
 BRONTO_CASES = ("bronto", "skip-bronto", "hand-only", "block-bronto")
 SEED = 44967
@@ -111,7 +112,7 @@ def check_calls(m, root, *, preview=False):
     records = Path("config/eur/arm9/overlays/ov005/relocs.txt").read_text().splitlines()
     growth = {
         HAND_OPTIONS_END: options_size - 0x200,
-        GEMINI_END: m.addr["func_ov005_0230c8d4"] - m.addr[GEMINI] - 0x170,
+        GEMINI_END: m.addr["DuelAI_TryHandSummonVariant"] - m.addr[GEMINI] - 0x170,
         HAND_END: m.addr[IMMEDIATE] - m.addr[HAND] - 0x15C,
         AUTO_END: m.addr[COORDINATOR] - m.addr[AUTO] - 0x18,
     }
@@ -613,7 +614,7 @@ def check_summon(m, root, summon):
     gemini = m.addr[GEMINI]
     selector = "DuelAI_TrySaveSummonPlan"
     hand_call, = thumb_calls(m, hand, m.addr[IMMEDIATE], selector)
-    gemini_call, = thumb_calls(m, gemini, m.addr["func_ov005_0230c8d4"], selector)
+    gemini_call, = thumb_calls(m, gemini, m.addr["DuelAI_TryHandSummonVariant"], selector)
     compare = m.addr["DuelAI_CompareEffectDetails"]
     test = m.addr["DuelAI_TrySaveSummonPlan"] + 0x1D4
 
@@ -666,7 +667,39 @@ def check_summon(m, root, summon):
     print(f"{root} OK: {summon}, {'Dino' if dino else 'Guaiba'} summoned, Gilasaurus destroyed, 7700 LP")
 
 
-def check_hand_preview(m, saved, default_mask):
+def check_tribute_options(root, fixed):
+    """Bracket the level-four cards with Silver Fang and Curse of Dragon on an empty field."""
+    m = deal(root, fixed, NARUMI, main=[0x0FCD] * 20 + [0x0FE7] * 20)
+    play_to_opponent(m)
+    advance(m, 189)
+    saved = bytes(m.cpu.mem_read(0x02000000, 0x400000))
+    search = m.addr["data_ov003_0229deac"] + 0x25674
+    plan = RETURN - 0x980
+    for index, cid, physical, level, actions in ((0, 0x0FE7, 69, 3, 0x50), (1, 0x0FCD, 31, 5, 0)):
+        expect("control card", card(m.word(m.players + STRIDE + 0x124 + index * 4)), (cid, physical))
+        expect("printed level", m.call("Card_GetLevel", cid), level)
+        expect("engine actions", m.call("Duel_GetAvailableSummonActions", 1, physical, 1, 0), actions)
+    # The AI can consume a matching option even though the engine offers no summon.
+    for index, mask, action, option, passed, count in (
+        (0, 7, 1, 0, 1, 0),
+        (0, 7, 2, 0, 0, 0),
+        (1, 7, 1, 0, 0, 1),
+        (1, 7, 2, 0, 0, 0),
+        (1, 7, 2, 1, 1, 0),
+        (1, 7, 2, 2, 0, 1),
+        (1, 3, 2, 1, 0, 0),
+    ):
+        m.cpu.mem_write(0x02000000, saved)
+        cid, physical = card(m.word(m.players + STRIDE + 0x124 + index * 4))
+        m.store(search + 8, mask)
+        m.cpu.mem_write(plan, bytes(0x1C))
+        m.store(plan, option << 27)
+        result = m.call("DuelAI_PrepareHandSummonAction", 1, cid, physical, action, plan, 0, limit=8000000)
+        expect(f"card {cid:#x}, mask {mask}, action {action}, option {option}",
+               (result, m.word(plan) >> 24, m.word(plan + 4)), (passed, option << 3 | count, 0))
+
+
+def check_hand_preview(m, saved, default_mask, minimum=5):
     """Call the single-card preview on copies of the live hand, without supplying simulation results."""
     search = m.addr["data_ov003_0229deac"] + 0x25674
     candidate, plan = RETURN - 0xA00, RETURN - 0x980
@@ -689,6 +722,11 @@ def check_hand_preview(m, saved, default_mask):
     hooks = [m.cpu.hook_add(UC_HOOK_CODE, observe, begin=pc, end=pc) for pc in (step, evaluate, call + 4)]
     try:
         for index, attack, instance_id in ((0, 1800, 69), (1, 1100, 31)):
+            m.cpu.mem_write(0x02000000, saved)
+            cid, physical = card(m.word(m.players + STRIDE + 0x124 + index * 4))
+            expect("preview instance", physical, instance_id)
+            expect("preview level", m.call("Card_GetLevel", cid), 4)
+            expect("preview engine actions", m.call("Duel_GetAvailableSummonActions", 1, physical, 1, 0), 0x50)
             for action, mask in ((-1, default_mask), (0, 1), (1, 2), (2, 4), (3, default_mask)):
                 m.cpu.mem_write(0x02000000, saved)
                 m.cpu.mem_write(candidate, bytes(0x24) + b"guard")
@@ -701,9 +739,10 @@ def check_hand_preview(m, saved, default_mask):
                 result = m.call("DuelAI_PreviewHandSummon", 1, index, candidate, action & 0xFFFFFFFF, plan,
                                 limit=48000000)
                 label = f"hand index {index}, action {action}"
-                evaluated = bool(mask & 2)
+                resume = 3 if minimum == 4 and mask & 4 else 2
+                evaluated = resume == 3 or bool(mask & 2)
                 retries = 2 if evaluated else 0
-                expect(label + " priority", trace, [(mask, 0, 0xFFFFFFFF)] + [(mask, 2, 0x40001)] * retries)
+                expect(label + " priority", trace, [(mask, 0, 0xFFFFFFFF)] + [(mask, resume, 0x40001)] * retries)
                 expect(label + " results", results, [0xFFFFFFFF] * retries + [0])
                 expect(label + " return", result, 0)
                 expect(label + " flags", flags, [0] * 3 if evaluated else [])
@@ -717,7 +756,7 @@ def check_hand_preview(m, saved, default_mask):
             m.cpu.hook_del(hook)
 
 
-def check_alternate_tie(m, last, preview_mask=None):
+def check_alternate_tie(m, last, preview_mask=None, minimum=None):
     """Observe the original evaluator and the option passed to each hand simulation."""
     advance(m, 189)
     saved = bytes(m.cpu.mem_read(0x02000000, 0x400000))
@@ -767,7 +806,10 @@ def check_alternate_tie(m, last, preview_mask=None):
     expect("token", card(m.word(slot(m, 1, 3))), (0x0F5F, 83) if last else (0, 0))
     expect("battle", events[-1], (336 if last else 297, (5, 1, 3, 0)))
 
-    if preview_mask is not None:
+    if minimum is not None:
+        check_hand_preview(m, saved, 7, minimum)
+        print(f"hand action 2 OK: minimum level {minimum}, tribute options and engine controls")
+    elif preview_mask is not None:
         check_hand_preview(m, saved, preview_mask)
         print(f"single-card preview OK: default mask {preview_mask}, explicit actions 0, 1 and 2")
 
@@ -1280,7 +1322,9 @@ def check(root, prefer, fixed, passes, salida, attack_order=None, target_damage=
         m = deal(root, fixed, NARUMI, main=main, deck_rom=deck_rom)
         check_calls(m, root)
         play_to_opponent(m)
-        check_alternate_tie(m, last, PREVIEW_MASKS.get(summon))
+        if summon in LEVEL_CASES:
+            check_tribute_options(root, fixed)
+        check_alternate_tie(m, last, PREVIEW_MASKS.get(summon), LEVEL_CASES.get(summon))
         print(f"{root} OK: {summon}, {'Phantom Skyblaster and token' if last else 'Apocatequil'}")
         return
     if summon in DOUBLE_CASES:

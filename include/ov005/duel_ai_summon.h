@@ -19,7 +19,7 @@ typedef struct {
     /* 0x00 */ s8 index;
     /* 0x01 */ s8 unk_01;
     /* 0x02 */ s8 zone;
-    /* 0x03 */ u8 unk_03 : 3;
+    /* 0x03 */ u8 tributeCount : 3;
     /* 0x03 */ u8 option : 3;
     /* 0x03 */ u8 special : 1;
     /* 0x03 */ u8 unk_03_7 : 1;
@@ -28,7 +28,7 @@ typedef struct {
     /* 0x04 */ u32 found : 1;
     /* 0x04 */ u32 instance : 14;
     /* 0x04 */ u32 cid : 14;
-    /* 0x08 */ u32 unk_08[5];
+    /* 0x08 */ u16 tributes[10]; // Storage up to the next structure. Entries may repeat.
 } DuelAISummonPlan;
 
 typedef struct {
@@ -72,6 +72,7 @@ typedef u32 (*DuelAISummonFilter)(s32 side, s32 zone, s32 index);
 BOOL DuelAI_PreviewExtraSummon(s32 side, const DuelAICandidate *card, s32 mode, s32 argument);
 #endif
 s32 func_ov005_022d10cc(s32 side, s32 cid, s32 a, s32 b, s32 option);
+s32 DuelAI_EstimateSummonTributes(s32 side, s32 instance, s32 arg2, s32 sourceCid);
 s32 DuelAI_AdjustSummonMode(s32 side, s32 instance, s32 arg2, s32 mode);
 BOOL DuelAI_ResetHandSummonOptions(s32 side, u32 *options);
 void DuelAI_BuildHandSummonOptions(s32 side, u32 *options, DuelAISummonFilter filter, s32 mode,
@@ -84,6 +85,7 @@ BOOL DuelAI_RunSummonSearch(s32 side, u32 actions, DuelAISummonFilter filter, s3
 BOOL DuelAI_RunAutoSummonSearch(s32 side, DuelAISummonFilter filter, s32 mode, s32 argument);
 s32 DuelAI_StepSummonSearch(s32 side);
 s32 DuelAI_StepGeminiSummonSearch(s32 side, DuelAISummonFilter filter, s32 mode);
+BOOL DuelAI_PrepareHandSummonAction(s32 side, s32 cid, s32 instance, s32 action, DuelAISummonPlan *plan, s32 mode);
 s32 DuelAI_StepHandSimulation(s32 side, s32 index, DuelAISummonCandidate *candidate, s32 *priority, DuelAISummonPlan *plan,
                                DuelAISummonFilter filter, s32 mode, s32 option);
 s32 DuelAI_PreviewHandSummon(s32 side, s32 index, DuelAISummonCandidate *candidate, s32 action, DuelAISummonPlan *plan);

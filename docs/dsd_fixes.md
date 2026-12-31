@@ -3569,6 +3569,22 @@ checks the external destinations relative to their linked callers.
 The ARM controls exercise the internal call with a legal zone and
 with a spent Normal Summon.
 
+## Hand summon actions
+
+```sh
+python tools/rename_symbol.py func_ov005_0230c8d4 DuelAI_TryHandSummonVariant
+```
+
+Link `duel_ai_hand_action.c` from 0x0230C8D4 to 0x0230CAB0.
+The evaluator calls the variant helper at 24 sites. The hand
+simulation calls the action check at 0x0230E62C. The original
+Thumb records cover all 25 sites.
+
+The comparison reads effect details at `data_ov003_0229deac + 0x25508`.
+On rejection the copy uses the separate symbol `data_ov003_022c33b4`
+for the same address. Keep both references. The action check reads
+the mask at `data_ov003_022c34ec + 0x3C`, eight bytes into the search.
+
 ## Hand summon simulation
 
 ```sh

@@ -25,7 +25,6 @@
 BOOL DuelAI_EndSimulation(void);
 s32 func_ov005_0234e848(s32 side, s32 cid, s32 arg2, s32 zone, s32 action, s32 mode);
 void func_ov005_022f420c(s32 side, s32 arg1, s32 arg2, s32 arg3);
-BOOL DuelAI_PrepareHandSummonAction(s32 side, s32 cid, s32 instance, s32 action, DuelAISummonPlan *plan, s32 mode);
 s32 DuelAI_EvaluateHandSummonAction(s32 side, s32 index, DuelAISummonCandidate *candidate, DuelAISummonPlan *plan, s32 mask);
 
 #define CARD (gDuelState.players[side & 1].hand[index])

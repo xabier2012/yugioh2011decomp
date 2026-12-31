@@ -65,8 +65,9 @@ summon tie break](shift.md#break-a-tie-between-alternate-summons)
 can change which monster Narumi summons and whether a token appears.
 The shared simulation and [single-card preview](shift.md#restrict-a-single-card-summon-preview)
 link from C. The alternate option passes 0 to the evaluator and
-the ordinary option passes 6. Recover the action checks at 0x0230C9A4
-and the evaluator at 0x0230CAB0. Look for an in-game choice that
+the ordinary option passes 6. The [action checks](shift.md#lower-the-level-check-for-hand-action-2)
+and variant comparison link from C. Recover the evaluator at
+0x0230CAB0 and identify how it selects among its 24 variant calls. Look for an in-game choice that
 uses the isolated preview. The signed threshold and full initializer
 remain open.
 The [AI candidate list](shift.md#try-pyramid-energy-first-in-battle-simulations)

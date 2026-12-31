@@ -849,7 +849,10 @@ six fewer updates and both surrounding letters retain their spacing.
 For [shop selection and prices](formats/save.md#change-the-price-of-rise-of-destiny),
 run `python tools/check_shop_list.py build/eur`. For the 100 DP edit,
 run `python tools/check_shop_list.py build/eur/mod --price 100`.
-Check the label and cart in melonDS before confirming payment.
+To verify payment and delivery, run
+`python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur`
+or use `build/eur/mod --price 100`. The test buys one booster in
+melonDS and checks the five copies and balance again on ARM reload.
 
 For [shop pack eligibility](formats/save.md#unlock-pack-6-earlier-in-the-shop), run
 `python tools/check_shop_packs.py build/eur`. Pass `build/eur/mod --pack6 49`

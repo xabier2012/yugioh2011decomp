@@ -200,7 +200,7 @@ def play(root, trade, resume, *, panels=None):
 
 
 @contextmanager
-def field_session(emulator, link, backup, *, trade, resume=False):
+def field_session(emulator, link, backup, *, trade, resume=False, keys=None):
     """Sign a fixture or reuse the emulator's bytes unchanged on an isolated desktop."""
     with ExitStack() as hooks:
         cart = StorySave(Replay(link), hooks)
@@ -215,7 +215,8 @@ def field_session(emulator, link, backup, *, trade, resume=False):
             root = Path(tmp)
             shutil.copyfile(emulator, root / "melonDS.exe")
             shutil.copyfile(link / "yugioh2011_eur.nds", root / "test.nds")
-            keys = KEYS if trade else {k: KEYS[k] for k in ("A", "B")}
+            if keys is None:
+                keys = KEYS if trade else {k: KEYS[k] for k in ("A", "B")}
             keyboard = "".join(f"{button} = {key}\n" for button, (key, _) in keys.items())
             (root / "melonDS.toml").write_text(
                 f"LimitFPS = {str(trade).lower()}\n[Instance0]\n[Instance0.Keyboard]\n{keyboard}"

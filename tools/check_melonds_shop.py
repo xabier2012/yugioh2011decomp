@@ -299,7 +299,7 @@ def verify_collection(link, data, board, multiplier=1, *, next_sheet=None, resum
 
 
 def start(link, deck, *, salida=False, show_prizes=False, board=None, save_next=False, campaign_event=None,
-          pack_total=None):
+          pack_total=None, balance=0, structure_deck=None):
     """Stage a shop visit or a pending duel in a temporary cartridge."""
     with ExitStack() as hooks:
         cart = StorySave(Replay(link), hooks)
@@ -335,11 +335,15 @@ def start(link, deck, *, salida=False, show_prizes=False, board=None, save_next=
         for key, value in flags:
             if value:
                 cart.call("Save_SetVariable", key, value)
+        if balance:
+            cart.store(cart.profile + 0x28, balance)
+        if structure_deck is not None:
+            cart.cpu.mem_write(cart.profile + 0x3324, bytes([structure_deck]))
         before = cart.backup.copy()
         expect("commit", cart.call("Save_CommitStory"), 0)
-        cart.check_commit(0, 0, before)
+        cart.check_commit(0, balance, before)
         expect("signature", cart.call("Save_WriteSignature"), 0)
-        cart.load_copy(1, 0, False, language=1)
+        cart.load_copy(1, balance, False, language=1)
         expect("saved deck", cart.cpu.mem_read(cart.profile + 0xEC, len(named)) == named, True)
         for key, value in flags:
             expect("story flags", cart.call("Save_GetVariable", key), value)

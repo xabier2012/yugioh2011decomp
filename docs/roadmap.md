@@ -974,8 +974,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     The [pack rules](formats/rpg_ws.md#unlock-pack-6-earlier-in-story-pickups) use profile flags, counters and
     duel records. The separate [shop rules](formats/save.md#unlock-pack-6-earlier-in-the-shop)
     now cover the pack mask, menu notices and saved unlock. The [shop cart](formats/save.md#change-the-price-of-rise-of-destiny)
-    now covers selection and the balance check. Follow a purchase
-    through payment, card delivery, save and reload. Trace a story
+    now covers payment for one booster, delivery of five cards in
+    melonDS and an ARM reload of the saved profile. Trace rarity
+    selection and mixed orders with a structure deck. Follow a story
     pickup through save and reload.
     The [trade menu check](formats/rpg_ws.md#opening-the-trade-menu)
     follows [all 19 direct writes](formats/rpg_ws.md#routes-to-the-black01-roll)

@@ -58,9 +58,11 @@ at 50 for this example.
 
 ```sh
 python tools/check_shop_list.py build/eur
+python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur
 # Set SHOP_PACK_6_PRICE to 100.
 ninja mod
 python tools/check_shop_list.py build/eur/mod --price 100
+python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod --price 100
 # Restore 150.
 ninja sha1 mod
 ```
@@ -69,8 +71,32 @@ In melonDS, continue with 500 DP, packs 1–4 and 6 unlocked and 5
 locked. Open Duelist Menu, choose Get Cards and move right four times.
 Check the title RISE OF DESTINY, press A to open the box and A again
 to select one booster. The label and cart both read 150 DP on the
-original and 100 DP on the edit. The balance stays at 500 DP before
-confirmation. This check stops before spending DP.
+original and 100 DP on the edit. Press **X** to buy the booster.
+The game saves before showing the opening animation. Press A to open
+the booster, then B after the five cards appear to return to the shop.
+The cart resets to zero. The remaining balance is 350 DP on the
+original and 400 DP on the edit.
+
+The [purchase check](../../tools/check_melonds_purchase.py) runs this
+route with an isolated English save in Windows melonDS 1.1. Continue
+publishes directory generation 2 with profile 0 and story 1. The
+purchase publishes generation 3 with profile 1 and the same story.
+The test checks both profile checksums and keeps both story slots
+byte-identical. It reloads the emulator's save through the linked ARM
+`Save_Load` with cartridge I/O intercepted. This checks the selected
+copies without a second emulator boot.
+
+The starting collection is empty. Verify the five copies against
+slot 0 of [card_pack.bin](cards.md#card_packbin-record) in the tested
+ROM. The card IDs vary. Repeated cards count toward the five copies
+but only once toward the percentage at profile +0x227A. Five distinct
+cards out of 53 give 9%. The pack's new marker at +0x227B clears.
+
+In the original overlay 10, the X path at 0x0215003C branches to
+0x0214FD24. The call at 0x0214FD28 enters the purchase routine. The booster loop at 0x021553FC calls `Card_AddCopies`
+and `Card_SetFlag4`. The store at 0x02155764 updates profile +0x28
+from the cart total. The game refreshes coverage and pack state,
+then calls `Save_CommitProfile` at 0x02155798.
 
 The [ARM test](../../tools/check_shop_list.py) runs the linked builder
 at 0x0214DE78 in overlay 10 with a fixed date, a temporary card buffer
@@ -80,7 +106,7 @@ Other boosters stay at 150 DP and the structure deck stays at 2,000 DP.
 Selecting boosters 1 and 50 exercises both selection words. The edited
 total is 200 DP, or 2,200 DP with the deck. The button path at
 0x0214FCFC rejects an empty cart and a balance one DP short. It accepts
-the exact total. The check stops at the branch to confirmation.
+the exact total. This ARM check stops before the purchase call.
 
 The [rows](../../include/ov010/shop_list.h) start at work +0x30.
 The builder compacts available boosters in ascending ID order, then

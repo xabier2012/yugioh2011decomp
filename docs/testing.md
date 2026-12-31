@@ -846,6 +846,12 @@ For [inserted names](formats/rpg_ws.md#speed-up-inserted-names), run
 and `--insert-cap 1` on the edited link. Check that the name takes
 six fewer updates and both surrounding letters retain their spacing.
 
+For [pack availability](formats/rpg_ws.md#unlock-pack-6-earlier-in-story-pickups), run
+`python tools/check_story_pack.py build/eur --pack6 50`. Use
+`build/eur/mod --pack6 49` after lowering the threshold. This path
+runs the linked mask builder with a controlled profile and the original
+card tables. It also checks the collection bit that the draw ignores.
+
 For [story pack exclusions](formats/rpg_ws.md#exclude-a-card-from-story-packs), run
 `python tools/check_story_pack.py build/eur` and add affected links
 as needed. Use `build/eur/mod --skip-adhesion` for the extra CID.

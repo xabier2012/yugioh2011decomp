@@ -971,8 +971,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     follow actor updates through the next scene with the same live
     objects and find which writes to 0x2711 reach the roll during play.
     The [story pack draw](formats/rpg_ws.md#exclude-a-card-from-story-packs) now links from C.
-    Trace how the save determines which packs appear in the mask and
-    how the pickup script handles a zero result.
+    The [pack rules](formats/rpg_ws.md#unlock-pack-6-earlier-in-story-pickups) use profile flags, counters and
+    duel records. Compare the separate checks in overlay 1 with the
+    packs shown in the shop. Follow a pickup through save and reload.
     The [trade menu check](formats/rpg_ws.md#opening-the-trade-menu)
     follows [all 19 direct writes](formats/rpg_ws.md#routes-to-the-black01-roll)
     into the roll using the saved story record. It covers all four flag combinations in

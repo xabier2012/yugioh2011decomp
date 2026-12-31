@@ -5,6 +5,7 @@
 #include "ov031/story_actor.h"
 #include "ov031/story_caption.h"
 #include "ov031/story_field.h"
+#include "ov031/story_packs.h"
 #include "ov031/story_sound.h"
 #include "ov029/race.h"
 #include "bytes.h"
@@ -438,7 +439,6 @@ const s32 gStoryExcludedCids[] = {
 
 void *func_ov028_0214c8e4(u32 size);
 void func_ov028_0214c940(void *ptr);
-void func_ov031_0217fd94(u32 *mask, s32 mode);
 
 void StoryCmd_DrawPackCard(const s32 *args)
 {
@@ -459,7 +459,7 @@ void StoryCmd_DrawPackCard(const s32 *args)
     Card_InitFiles(&files);
     Card_LoadAll(SAVE_PROFILE->language);
     GameText_Load(SAVE_PROFILE->language);
-    func_ov031_0217fd94(mask, 0);
+    StoryPack_AddAvailable(mask, 0);
     packCount = 0;
     for (i = 0; i < CARD_PACK_ALL - 1; i++) {
         if (mask[i / 32] & (1u << (i % 32))) {

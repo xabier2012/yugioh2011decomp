@@ -3043,6 +3043,20 @@ Mark both `local` in the overlay symbols. These compiler names can
 change with header declarations. Verify the offsets, sizes and
 relocations before accepting new names from `ninja check`.
 
+## Overlay 31 story pack lists
+
+[Story pack checks](../src/ov031/story_packs.c) own the final 0xE3C
+bytes of code and the 22 lists at 0x021882E8–0x02188454. Split the
+last 12 zero bytes at 0x02188454 into their own symbol. They precede
+BSS at 0x02188460 and fall outside pack 40's nine record indices.
+
+Check the addresses of equal-sized lists in the linked map. With
+file-level IPA, the compiler can permute them even if the symbols
+and their individual contents match. For example, the single-pair
+tables for packs 35, 36 and 31 must land at 0x021882E8, 0x021882EC
+and 0x021882F0 respectively. Preserve their source declaration order
+of 35, 31 and 36 with the current compiler settings.
+
 ## Overlay 31 caption scratch space
 
 At 0x02175984 the body reader stores three bytes at offsets 3–5

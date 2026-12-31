@@ -3161,7 +3161,7 @@ For this comparison only, make the following three temporary changes
 in `story_commands.c` for **both** builds. Return zero from the
 modulo-two roll by passing `args[0] == 2 ? 0 : rand() % args[0]` to
 `Story_SetCommandResult` in `StoryCmd_Random`. In the pack handler,
-use `srand(1)` and replace the call to `func_ov031_0217fd94` with
+use `srand(1)` and replace the call to `StoryPack_AddAvailable` with
 `mask[1] = 1;`. This affects other rolls with bound two as well.
 
 Run `ninja mod` with each list and start from the same prepared save.
@@ -3169,9 +3169,75 @@ Choose Continue and 5D's Story, walk up to the sparkle and press A.
 Advance the dialogue until the card and its name appear. The original
 list gave **Adhesion Trap Hole** and the extended list gave **Royal
 Knight of the Ice Barrier**. This checks presentation under fixed
-conditions. Natural pack availability and the saved collection after
-the pickup remain open. Remove all temporary changes and run
+conditions. For profile-based availability, see the
+[pack 6 example](#unlock-pack-6-earlier-in-story-pickups). The saved
+collection after the pickup remains open. Remove all temporary changes and run
 `ninja sha1 mod` to restore the original build.
+
+##### Unlock pack 6 earlier in story pickups
+
+In [story_packs.c](../../src/ov031/story_packs.c), change
+`STORY_PACK_6_MINIMUM` from 50 to 49. This changes which packs a
+sparkling item can draw from. It does not set a profile flag or edit
+the separate routine at 0x021450F8 in overlay 1, called from overlays
+10 and 18.
+
+```sh
+python tools/check_story_pack.py build/eur --pack6 50
+# Change STORY_PACK_6_MINIMUM to 49.
+ninja mod
+python tools/check_story_pack.py build/eur/mod --pack6 49
+```
+
+[Save_GetStat](../../src/main/save.c) computes `STAT_REMAINDER` by
+subtracting the halfwords at profile offsets 0x2AC, 0x2AE and 0x2B0
+from the total at 0x2A4. Setting the total to 50 and the first deduction
+to 1 exercises the same boundary as a total of 49 and no deductions.
+Packs 10 and 14 keep their thresholds of 100 and 200.
+
+The [ARM test](../../tools/check_story_pack.py) supplies card data and
+skips text I/O. With `--pack6` the dispatcher runs the full availability
+check. Start with a blank profile, flag 0x27E0 set and variable 15 at 7.
+The two random numbers after seeding with 2 are 908 and 22817.
+
+| Stat | Minimum | Available packs | Pack selected | Card ID |
+| --- | --- | --- | --- | --- |
+| 48 | 49 or 50 | 1–4, 32–34 | 33 | 0x1E1F |
+| 49 | 50 | 1–4, 32–34 | 33 | 0x1E1F |
+| 49 | 49 | 1–4, 6, 32–34 | 6 | 0x183A |
+| 50 | 49 or 50 | 1–4, 6, 32–34 | 6 | 0x183A |
+
+**Reading the other rules.** The switch uses one-based pack numbers.
+It adds bits to the supplied mask. Bits 0–58 select packs 1–59.
+The caller starts with a clear mask. Packs 1–4 and 32–34 always
+qualify, so the empty-mask case in the exclusion test is synthetic.
+
+- Packs 8 and 46 illustrate how to change the required single records.
+  Every listed record must have a first byte of at least 3. Pack 46
+  uses indices 113–118, beyond the startup scan. For pairs, use the
+  exact order in [the pair table](../../src/main/duel_records.c).
+  A missing pair returns −1 and the original check uses that index
+  without validating it.
+- Pack 39 checks for any result, including a loss or draw. It skips
+  single indices 0, 1, 72 and 111 and requires pair records 30–48.
+  Packs 47–55 count profile bits. Pack 56 combines four thresholds
+  with flag 0x27E0.
+- Bit 59 is separate. Mode 0 requires a nonzero first byte in each of
+  59 four-byte rows at profile +0x2264 and at least 95 percent of
+  eligible cards acquired. Tokens and 13 specific IDs are excluded.
+  The pickup does not draw from bit 59.
+
+For a screen comparison, use the same `bar01` setup as in the
+[exclusion example](#exclude-a-card-from-story-packs). Before committing
+the test save, add
+`cart.cpu.mem_write(cart.profile + 0x2A4, struct.pack("<H", 49))`.
+Keep the original exclusion list and the call to
+`StoryPack_AddAvailable`. Force only the card branch and `srand(2)`
+in both runs. Build each threshold with `ninja mod` and resume a fresh
+copy of the same save. In melonDS 1.1 the pickup showed **Handcuffs
+Dragon** at 50 and **A-Team: Trap Disposal Unit** at 49. The branch
+override also affects other rolls modulo two. Remove the test changes
+and run `ninja sha1 mod` after the comparison.
 
 ##### Opening the trade menu
 

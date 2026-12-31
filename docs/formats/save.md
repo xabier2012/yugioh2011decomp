@@ -36,6 +36,12 @@ and 0x075C. The second array uses ordered pairs. Its 49 entries end
 exactly where the deck flags start at 0x0820. A separate bitset at
 0x2848 uses the same pair lookup during profile initialization.
 
+The [story pack rules](rpg_ws.md#unlock-pack-6-earlier-in-story-pickups)
+read six additional single records at indices 113–118 for pack 46.
+The startup check still scans 113 entries. Pack 39 counts any nonzero
+byte among the first three of a record. The other opponent lists test
+only the first byte against a minimum.
+
 When the [required results](../code_progress.md#interrupt-setup-and-duel-records)
 are present, post-duel selectors 0 and 5 set bit 0x10 at profile offset
 0xDD and request event 0x142. Its three-byte stamp at 0x2E92 gets the

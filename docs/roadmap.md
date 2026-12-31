@@ -1316,7 +1316,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     saves one copy at the new price in melonDS. [All Cards](formats/cards.md#change-the-order-in-all-cards)
     shows an English row swap in both frame and ABC order. Overlay 8
     also links [initial sort selection](formats/cards.md#open-all-cards-in-abc-order)
-    from C. Test a refused purchase and the other language settings in game.
+    and [list filters](formats/cards.md#open-all-cards-with-spells-only)
+    from C. Trace the filter reset input and test a refused purchase
+    and the other language settings in game.
 72. [Card name search keys](formats/cards.md#edit-card-name-search-keys)
     rebuild all 18 tables. Overlay 3 reads both edited keys for Spanish.
     Verify the search screen and trace any users of the unsuffixed pair.

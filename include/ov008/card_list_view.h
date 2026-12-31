@@ -11,5 +11,9 @@ typedef struct {
 } CardListMenu;
 
 BOOL CardList_InitView(CardListMenu *menu, s32 pack);
+BOOL CardList_SetSortMode(CardListMenu *menu, s32 list, s32 mode);
+s32 CardList_GetSortMode(CardListMenu *menu, s32 list);
+BOOL CardList_SetFilter(CardListMenu *menu, s32 list, s32 filter, s32 value);
+s32 CardList_GetFilter(CardListMenu *menu, s32 list, s32 filter);
 
 #endif // OV008_CARD_LIST_VIEW_H

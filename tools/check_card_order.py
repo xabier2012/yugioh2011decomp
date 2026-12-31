@@ -1,4 +1,4 @@
-"""Check an English row swap or the initial ABC setting in the All Cards list."""
+"""Check name order or an initial spell filter in the All Cards list."""
 
 import argparse
 import struct
@@ -109,6 +109,61 @@ def check_initial(link, mod, save):
     print("All Cards ARM OK: initial ABC order, seven cleared filters and all 50 pack 32 rows unchanged")
 
 
+def check_spells(link, mod, save):
+    original = tables(link / "yugioh2011_eur.nds")
+    expect("unchanged card tables", tables(mod / "yugioh2011_eur.nds") == original, True)
+    ranks = original["card_sort_e.bin"]
+    spells = [(cid, 1) for cid in CIDS[:3]]
+    all_cards = [(CIDS[-1], 1), *spells]
+    expect("original collection", initial_rows(link, save, ranks, 0, 1), all_cards)
+    expect("pack 32", initial_rows(mod, save, ranks, 32, 1), initial_rows(link, save, ranks, 32, 1))
+
+    menu = prepare_menu(mod, save, ranks)
+    cpu = menu.cpu
+    context = menu.addr["data_ov008_021fe2c4"]
+    filters = menu.addr["data_ov008_021fd1a8"]
+    before = cpu.mem_read(menu.profile, PROFILE_SIZE)
+    cpu.mem_write(filters, b"\x22" * 70)
+    expect("open All Cards", menu.call("CardList_InitView", context, 0, thumb=False, limit=8000000), 1)
+    expect("initial order", menu.call("CardList_GetSortMode", context, 0, thumb=False), 1)
+
+    def verify(frame, expected):
+        slots = struct.pack("<7h", -1, frame, -1, -1, -1, -1, -1)
+        expect("filter slots", cpu.mem_read(filters, 70), slots + b"\x22" * 56)
+        menu.call("func_ov008_0215dd60", view, thumb=False)
+        expect("filter active", int.from_bytes(cpu.mem_read(view + 0x15C, 4), "little"), int(frame >= 0))
+        expect("frame filter", menu.call("CardList_GetFilter", context, 0, 1, thumb=False), frame & 0xFFFFFFFF)
+        expect("unfiltered count", int.from_bytes(cpu.mem_read(context + 0x12948, 2), "little"), 4)
+        count = int.from_bytes(cpu.mem_read(context + 0x1D46A, 2), "little")
+        expect("visible count", count, len(expected))
+        rows = list(struct.iter_unpack("<HBx", cpu.mem_read(context + 0x16D18, count * 4)))
+        expect("visible cards", rows, expected)
+        # An extra trap distinguishes spells alone from the combined spell/trap filter.
+        expect("trap frame", menu.call("Card_GetFrame", 4335), 8)
+        expect("trap eligibility", menu.call("func_ov008_0215693c", 0, 4335, thumb=False), int(frame == -1))
+        expect("unchanged profile", cpu.mem_read(menu.profile, PROFILE_SIZE) == before, True)
+
+    view = CONTEXT
+    verify(7, spells)
+
+    def skip_redraw(cpu, pc, size, data):
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    pc = menu.addr["func_ov008_0215c8b0"]
+    cpu.hook_add(UC_HOOK_CODE, skip_redraw, begin=pc, end=pc)
+    # Dispatch the menu's clear-all and set-frame commands on a separate view.
+    for index, value, frame, rows in ((-1, -1, -1, all_cards), (1, 7, 7, spells)):
+        cpu.mem_write(view + 0x178, struct.pack("<iii", 5, index, value))
+        expect("filter command", menu.call("func_ov008_0215d074", view, thumb=False), 1)
+        verify(frame, rows)
+    # Reach the last filter of the last list and read back the signed sentinel.
+    active = cpu.mem_read(filters, 14)
+    expect("last filter write", menu.call("CardList_SetFilter", context, 4, 6, 0xFFFFFFFF, thumb=False), 1)
+    expect("last filter read", menu.call("CardList_GetFilter", context, 4, 6, thumb=False), 0xFFFFFFFF)
+    expect("other list filters", cpu.mem_read(filters, 70), active + b"\x22" * 54 + b"\xff\xff")
+    print("All Cards ARM OK: spells, trap rejection, clear and reapply, 50 unchanged pack 32 rows")
+
+
 def check(link, edited, save):
     original = tables(link / "yugioh2011_eur.nds")
     changed = tables(edited)
@@ -130,6 +185,7 @@ BREEDING = 0x9DD047FC
 INCUBATOR = 0x457296B5
 SCATTER = 0xE9B71686
 DRAGON = 0xEC542AEB
+EMPTY_ROW = 0x9E7A8660
 
 
 def row_names(screen):
@@ -140,7 +196,7 @@ def row_names(screen):
     return tuple(name(y) for y in range(232, 329, 32))
 
 
-def play(root, *, initial_abc=False):
+def play(root, *, initial_abc=False, spells=False):
     from check_melonds_exchange import STEPS, STORY, press
     from check_melonds_purchase import HELP, TITLE
     from check_melonds_shop import tap_screen
@@ -156,7 +212,15 @@ def play(root, *, initial_abc=False):
         ("Card List", HELP, 0xE03CB2ED, "A"),
         ("All Cards", TITLE, 0xDF67C575, "A"),
     ]
-    if initial_abc:
+    if spells:
+        abc = (BREEDING, INCUBATOR, SCATTER, EMPTY_ROW)
+        steps.extend([
+            ("spells only", TITLE, 0x82F87AB9, (40, 14)),
+            ("sort menu", (32, 194, 51, 221), 0x5E137E7A, (42, 39)),
+            ("ABC order", (32, 194, 51, 221), 0x89EEA562, (112, 81)),
+            ("second card", TITLE, 0x148F3702, None),
+        ])
+    elif initial_abc:
         abc = (BREEDING, INCUBATOR, SCATTER, DRAGON)
         steps.extend([
             ("ABC order", TITLE, 0x82F87AB9, (112, 81)),
@@ -186,13 +250,13 @@ def play(root, *, initial_abc=False):
             return
         if name == "All Cards" and crc((96, 196, 157, 209)) != 0x5D4D23CD:
             return
-        if name in ("frame order", "ABC order") and crc((82, 199, 245, 214)) != 0xF190D7B5:
+        if name in ("frame order", "ABC order", "spells only") and crc((82, 199, 245, 214)) != 0xF190D7B5:
             return
         if name in ("Continue", "Story", "Duelist Menu", "All Cards"):
             time.sleep(1.3)
         if name == "frame order":
             expect(name, row_names(screen), (DRAGON, INCUBATOR, BREEDING, SCATTER))
-        if name in ("ABC order", "second card"):
+        if name in ("ABC order", "second card", "spells only"):
             expect(name, row_names(screen), abc)
         if button is None:
             return True
@@ -213,10 +277,14 @@ def main():
     case = parser.add_mutually_exclusive_group(required=True)
     case.add_argument("edited", type=Path, nargs="?", help="PAC ROM with the first two English rows swapped")
     case.add_argument("--initial-abc", type=Path, metavar="LINK", help="mod link with All Cards opening in ABC order")
+    case.add_argument("--spells", type=Path, metavar="LINK", help="mod link with All Cards filtered to spells")
     parser.add_argument("--melonds", type=Path, help="also open All Cards in Windows melonDS 1.1")
     args = parser.parse_args()
     save = cartridge(args.link, INDICES)
-    if args.initial_abc:
+    if args.spells:
+        check_spells(args.link, args.spells, save)
+        rom = args.spells / "yugioh2011_eur.nds"
+    elif args.initial_abc:
         check_initial(args.link, args.initial_abc, save)
         rom = args.initial_abc / "yugioh2011_eur.nds"
     else:
@@ -226,7 +294,7 @@ def main():
         from check_melonds_exchange import field_session
 
         with field_session(args.melonds, args.link, save, trade=True, resume=True, rom=rom) as (_, root, _):
-            play(root, initial_abc=bool(args.initial_abc))
+            play(root, initial_abc=bool(args.initial_abc), spells=bool(args.spells))
         print("All Cards melonDS OK: row order and both card titles")
 
 

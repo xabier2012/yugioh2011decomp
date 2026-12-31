@@ -1177,6 +1177,32 @@ enabled for booster lists. The [ARM check](../testing.md#check-the-all-cards-ord
 also compares all 50 rows of pack 32 before and after the edit.
 Restore `SORT_BY_FRAME` and run `ninja mod sha1`.
 
+### Open All Cards with spells only
+
+Set `ALL_CARDS_FRAME_FILTER` to `CARD_FRAME_SPELL` in
+[card_list_view.c](../../src/ov008/card_list_view.c). Leave
+`ALL_CARDS_SORT_MODE` at `SORT_BY_FRAME`. This changes the initial
+selection in **Duelist Menu → Card List → All Cards**. The collection
+and individual booster lists stay intact. Use the original build as
+the control and leave the card tables unchanged.
+
+```sh
+ninja mod
+python tools/check_card_order.py build/eur --spells build/eur/mod --melonds C:/tools/melonDS.exe
+```
+
+On the English test profile the three "A" Cell spells fill the first
+three rows. The fourth row is empty. Select ABC and tap the second row.
+Incubator appears and Blue-Eyes White Dragon stays hidden. To show
+all cards on entry again, restore `FILTER_OFF` and run `ninja mod sha1`.
+
+[CardList_SetFilter](../../src/ov008/card_list_settings.c) writes one
+signed halfword per filter. Each of five lists has seven slots. Slot 1
+selects the frame. The spell frame is 7 and the disabled value is -1.
+The [ARM test](../testing.md#check-the-all-cards-order) clears the
+filters and applies the spell filter again through the internal menu
+command. The touch input for clearing filters on this screen is unverified.
+
 ### Check card table lookups
 
 With Unicorn 2.1.4 installed, use the rebuilt ROM for data and one or

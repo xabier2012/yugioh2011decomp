@@ -1670,6 +1670,17 @@ and the unchanged profile. The same allocation and row formatting
 hooks apply. With `--melonds C:/tools/melonDS.exe`, the mod must show
 the expected ABC rows and first card before any sort input.
 
+For the [spell filter](formats/cards.md#open-all-cards-with-spells-only),
+run `python tools/check_card_order.py build/eur --spells build/eur/mod`.
+This compares the four original rows with the three visible spells.
+It also probes a trap outside the collection to rule out the combined
+spell and trap filter. With formatting and redraw intercepted, command
+5 at `0215D074` clears the filters with index -1 and sets the frame with
+index 1. Check that the source count stays at four, the profile stays
+intact and all 50 rows of pack 32 match the original. Add
+`--melonds C:/tools/melonDS.exe` to check the empty fourth row before
+and after switching to ABC and the detail panel for the second card.
+
 ## Check a password purchase
 
 For the [1,234 DP example](formats/cards.md#buy-a-card-at-the-edited-price),

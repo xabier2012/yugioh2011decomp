@@ -340,17 +340,17 @@ Story_LoadActorPositions kind:function(arm,size=0x70) addr:0x02164f40
 StoryCmd_SetFieldMode13 kind:function(arm,size=0x3c) addr:0x02164fb0
 StoryCmd_PrepareDuel kind:function(arm,size=0x58) addr:0x02164fec
 StoryCmd_PrepareRace kind:function(arm,size=0x11c) addr:0x02165044
-func_ov031_02165160 kind:function(arm,size=0x54) addr:0x02165160
-func_ov031_021651b4 kind:function(arm,size=0x54) addr:0x021651b4
-func_ov031_02165208 kind:function(arm,size=0x54) addr:0x02165208
-func_ov031_0216525c kind:function(arm,size=0x5c) addr:0x0216525c
-func_ov031_021652b8 kind:function(arm,size=0x54) addr:0x021652b8
-func_ov031_0216530c kind:function(arm,size=0x54) addr:0x0216530c
-func_ov031_02165360 kind:function(arm,size=0x4c) addr:0x02165360
-func_ov031_021653ac kind:function(arm,size=0x34) addr:0x021653ac
-func_ov031_021653e0 kind:function(arm,size=0x34) addr:0x021653e0
-func_ov031_02165414 kind:function(arm,size=0x34) addr:0x02165414
-func_ov031_02165448 kind:function(arm,size=0x4c) addr:0x02165448
+StoryCmd_RequestMode2 kind:function(arm,size=0x54) addr:0x02165160
+StoryCmd_RequestMode3 kind:function(arm,size=0x54) addr:0x021651b4
+StoryCmd_RequestMode4 kind:function(arm,size=0x54) addr:0x02165208
+StoryCmd_RequestMode5 kind:function(arm,size=0x5c) addr:0x0216525c
+StoryCmd_RequestMode6 kind:function(arm,size=0x54) addr:0x021652b8
+StoryCmd_RequestMode7 kind:function(arm,size=0x54) addr:0x0216530c
+StoryCmd_OpenTrade kind:function(arm,size=0x4c) addr:0x02165360
+StoryCmd_RequestMode10 kind:function(arm,size=0x34) addr:0x021653ac
+StoryCmd_RequestCredits kind:function(arm,size=0x34) addr:0x021653e0
+StoryCmd_RequestMode12 kind:function(arm,size=0x34) addr:0x02165414
+StoryCmd_RequestMode13 kind:function(arm,size=0x4c) addr:0x02165448
 func_ov031_02165494 kind:function(arm,size=0x1e4) addr:0x02165494
 func_ov031_02165678 kind:function(arm,size=0x11e0) addr:0x02165678
 func_ov031_02166858 kind:function(arm,size=0x1ec) addr:0x02166858
@@ -877,8 +877,8 @@ func_ov031_0217fce0 kind:function(arm,size=0x54) addr:0x0217fce0
 func_ov031_0217fd34 kind:function(arm,size=0x30) addr:0x0217fd34
 func_ov031_0217fd64 kind:function(arm,size=0x30) addr:0x0217fd64
 func_ov031_0217fd94 kind:function(arm,size=0xd44) addr:0x0217fd94
-@1033 kind:data(any) addr:0x02180ad8 local
-@868 kind:data(any) addr:0x02180af8 local
+@1047 kind:data(any) addr:0x02180ad8 local
+@879 kind:data(any) addr:0x02180af8 local
 data_ov031_02180b78 kind:data(any) addr:0x02180b78
 data_ov031_02180ca0 kind:data(any) addr:0x02180ca0
 data_ov031_02180cb0 kind:data(any) addr:0x02180cb0

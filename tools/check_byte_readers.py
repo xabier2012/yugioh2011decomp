@@ -141,6 +141,41 @@ def check_byte_readers(root, addresses, table):
                 if flags != queries:
                     raise SystemExit(f"post-duel mode {mode}: flag queries {flags}")
 
+    # Commands skip mode 9. Five request an in-memory actor snapshot on exit.
+    actors = addresses["data_ov031_021bd348"]
+    snapshot = bytearray(0x118)
+    for i in range(20):
+        xyz = struct.pack("<iii", -i - 1, i + 2, i << 12)
+        angle = struct.pack("<H", 0x8001 + i)
+        cpu.mem_write(actors + i * 0x3F4, xyz + angle)
+        snapshot[12 * i:12 * i + 12] = xyz
+        snapshot[0xF0 + 2 * i:0xF2 + 2 * i] = angle
+    blank = b"\xCC" * len(snapshot)
+    for opcode, mode in enumerate((2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13), 0xA83):
+        for offset in (0, 0x100):
+            store(COMMAND, 4)
+            store(COMMAND + 4, offset)
+            store(addresses["gStoryVmStatus"], 1)
+            store(addresses["data_ov031_021bca0c"], 0)
+            store(state + 0x2C, 0)
+            store(setup + 0x7A8, 0x12345678)
+            cpu.mem_write(story + 4, b"Keep\0")
+            cpu.mem_write(story + 0x26, b"\x25\x00")
+            cpu.mem_write(story + 0x390, blank)
+            call(dispatcher, opcode, COMMAND)
+            label = f"{opcode:#x} name offset {offset:#x}"
+            check(label + " selector", word(state + 0x2C), 0x10000 | mode)
+            check(label + " suspend", word(addresses["gStoryVmStatus"]), 2)
+            check(label + " request", word(addresses["data_ov031_021bca0c"]), 1)
+            check(label + " setup", word(setup + 0x7A8), 0x5678 if mode == 5 else 0x12345678)
+            used = offset and mode not in (10, 11, 12)
+            if cpu.mem_read(story + 4, 5) != (b"Test\0" if used else b"Keep\0"):
+                raise SystemExit(label + " return path")
+            copied = mode in (2, 3, 4, 6, 7)
+            check(label + " variable 1", word(story + 0x26) & 0xFFFF, 2 if copied else 37)
+            if cpu.mem_read(story + 0x390, len(blank)) != (snapshot if copied else blank):
+                raise SystemExit(label + " actor snapshot")
+
     # Ordered pair lookups use both halves. Team name selection uses only the low one.
     for index in range(49):
         packed = call(addresses["DuelRecords_GetPackedPair"] | 1, index)

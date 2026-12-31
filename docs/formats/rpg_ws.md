@@ -3147,7 +3147,8 @@ or transition in all four cases. With both flags set, A on Trade
 opens portrait slot 1 and [Helio's question](rpg_text.md#helios-trade-question).
 Confirming releases the portrait. The script sets 0x272E at 0x3623,
 then calls 0x2174 at 0x362C. Command 0xA89 passes a record at data
-offset 0x220C and `data/car02.ws` at 0x2256 through 0x02165360 to
+offset 0x220C and `data/car02.ws` at 0x2256 through
+[`StoryCmd_OpenTrade`](../../src/ov031/story_commands.c) at 0x02165360 to
 `Story_SetPostDuelMode8`. The two halfwords at 0x020B908C + 0xAC
 change from zero to 8 and 1.
 
@@ -3171,6 +3172,48 @@ script. They covered both menu conditions, the Trade and question
 rows, the return flag and value, the script pointer and the command.
 The [melonDS trade](save.md#trading-with-helio-in-melonds) starts
 with both menu flags supplied.
+
+##### Offer Trade without winning the roll
+
+Keep the story milestone at 0x27E0. To make Trade available after
+that milestone regardless of the last draw, change the body of
+[`StoryCmd_GetVariable`](../../src/ov031/story_commands.c) to the following.
+
+```c
+    if (args[0] == 0x2730 && strcmp(SAVE_STORY->path, "data/car02.ws") == 0) {
+        Story_SetCommandResult(1);
+        return;
+    }
+    Story_SetCommandResult(Save_GetVariable(args[0]));
+```
+
+The roll in `black01` still happens. The script sees one for 0x2730
+while the saved path is `data/car02.ws`. The only direct read of this
+flag in the original 97 scripts is at 0x3527 in `car02`. Future reads
+with that path will see the same override. Clearing the flag after a
+trade will no longer hide the option. The earlier milestone test still
+runs and can skip this read.
+
+```sh
+ninja mod
+python tools/check_exchange_entry.py build/eur/mod --skip-roll --melonds C:/tools/melonDS.exe
+```
+
+Omit `--melonds` for ARM only. The test checks the actual draw and
+next random number, reads the flag with both `car01` and `car02` paths
+and tries all four pairs of flags in the menu. It cancels with B and
+checks the entire collection, the stored flags and cartridge I/O.
+Then it accepts with the roll clear and follows the transition into
+overlay 8. The second walk uses a winning roll and an edited question.
+
+**Windows melonDS 1.1.** With 0x27E0 set and 0x2730 clear, the original
+English menu had three rows. B on Duel Statistics returned to the map.
+With the edit, the third row opened Helio's question and the selection
+screen showed Hydro Pressure Cannon. The emulator test stops there,
+before offering a card. It does not check payment or a subsequent save.
+
+Restore the single call to `Story_SetCommandResult` with the saved
+value and run `ninja sha1 mod`. Rerun the ARM test without `--skip-roll`.
 
 ##### Routes to the black01 roll
 
@@ -4387,6 +4430,22 @@ directly. The following results use controlled arguments.
   and incremented by 9 with 32-bit wraparound, then multiplied by
   0x82EA and divided by 0xFA00 for the [time limit](#change-a-story-time-limit)
   at +0x18.
+
+### Activity requests after 0xA82
+
+[Commands 0xA83–0xA8D](../../src/ov031/story_commands.c) suspend the
+script with status 2 and set the activity request at 0x021BCA0C to 1.
+The selector skips mode 9. The [linked ARM test](../../tools/check_byte_readers.py)
+enters the dispatcher with and without a name and checks the selector,
+the previous path, variable 1 and the full actor snapshot.
+
+| Commands | Modes | Additional behavior |
+| --- | --- | --- |
+| 0xA83–0xA85, 0xA87–0xA88 | 2–4, 6–7 | [Capture 20 actors](save.md#story-actors-and-variable-1) with restore mode 2 in RAM. |
+| 0xA86 | 5 | Clear the halfword at `gGameState` +0x12AA. |
+| 0xA89 | 8 | [Open the trade menu](#opening-the-trade-menu). |
+| 0xA8A–0xA8C | 10–12 | Ignore both arguments and retain the path. Mode 11 starts the [credits](#credits-and-the-return-to-the-title). |
+| 0xA8D | 13 | Pass the record and optional path to the mode setter. |
 
 ### Deck selection in 0xA81
 

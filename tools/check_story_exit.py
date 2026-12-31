@@ -31,7 +31,7 @@ from unicorn.arm_const import (
 )
 
 DISPATCH = "func_ov031_0215f568"
-REQUESTS = {10: "func_ov031_021653ac", 11: "func_ov031_021653e0", 12: "func_ov031_02165414"}
+REQUESTS = {10: "StoryCmd_RequestMode10", 11: "StoryCmd_RequestCredits", 12: "StoryCmd_RequestMode12"}
 NONE = 0xFFFFFFFF
 CUE = 0x1234
 

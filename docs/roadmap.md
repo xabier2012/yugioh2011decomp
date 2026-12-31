@@ -974,7 +974,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     follows [all 19 direct writes](formats/rpg_ws.md#routes-to-the-black01-roll)
     into the roll using the saved story record. It covers all four flag combinations in
     `car02` and an [edited question](formats/rpg_text.md#helios-trade-question)
-    through the overlay 8 load. The [card exchange check](formats/rpg_ws.md#card-exchange-and-scene-cleanup)
+    through the overlay 8 load. The [entry rule in C](formats/rpg_ws.md#offer-trade-without-winning-the-roll)
+    can retain the milestone requirement while ignoring the roll in Helio's menu.
+    The [card exchange check](formats/rpg_ws.md#card-exchange-and-scene-cleanup)
     builds sorted lists from a controlled collection, reserves one
     copy and checks cancellation and a rejected second offer. It tests
     the [edited selection header](formats/game_text.md#card-exchange-prompt)

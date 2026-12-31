@@ -845,6 +845,12 @@ For [inserted names](formats/rpg_ws.md#speed-up-inserted-names), run
 `tools/check_story_sound.py` with `--insert-cap 0` on the original
 and `--insert-cap 1` on the edited link. Check that the name takes
 six fewer updates and both surrounding letters retain their spacing.
+For [Helio's trade condition](formats/rpg_ws.md#offer-trade-without-winning-the-roll),
+run `python tools/check_exchange_entry.py build/eur/mod --skip-roll`.
+With `--melonds C:/tools/melonDS.exe` this stops at the first card before
+offering it. Without `--skip-roll` the emulator expects the original rule
+and checks a completed trade.
+
 Use the Helio trade in `tools/check_exchange_entry.py --melonds`
 for the return to dialogue after the card award.
 

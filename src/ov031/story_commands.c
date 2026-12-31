@@ -1,4 +1,4 @@
-// Field script commands 0x888 through 0xA82 and actor save helpers.
+// Field script commands 0x888 through 0xA8D and actor save helpers.
 #pragma optimize_for_size off
 
 #include "ov031/story_commands.h"
@@ -265,7 +265,7 @@ void Story_LoadActorPositions(void)
     Save_SetVariable(1, 0);
 }
 
-// Field commands 0xA80 through 0xA82 set up the next activity.
+// Field commands 0xA80 through 0xA8D set up the next activity.
 enum {
     REQUEST_ACTIVITY = 1
 };
@@ -273,6 +273,12 @@ enum {
 extern s32 data_ov031_021bca0c;
 
 void *func_ov031_0215f744(s32 offset);
+
+static inline void RequestActivity(void)
+{
+    gStoryVmStatus = VM_SUSPENDED;
+    data_ov031_021bca0c = REQUEST_ACTIVITY;
+}
 
 void StoryCmd_SetFieldMode13(s32 *args)
 {
@@ -288,8 +294,7 @@ void StoryCmd_PrepareDuel(const s32 *args)
 
     Story_PrepareDuel(record, name);
     Save_SetVariable(4, 0);
-    gStoryVmStatus = VM_SUSPENDED;
-    data_ov031_021bca0c = REQUEST_ACTIVITY;
+    RequestActivity();
 }
 
 void StoryCmd_PrepareRace(const s32 *args)
@@ -317,6 +322,102 @@ void StoryCmd_PrepareRace(const s32 *args)
     settings->timeLimit = (u64)(seconds * 1000 + 9) * 0x82EA / 0xFA00;
     settings->lapLimit = 2;
     settings->lineup = Bytes_ReadLE32(record + 8);
-    gStoryVmStatus = VM_SUSPENDED;
-    data_ov031_021bca0c = REQUEST_ACTIVITY;
+    RequestActivity();
+}
+
+// Commands 0xA83 through 0xA8D skip mode 9. Only five save the actors.
+void StoryCmd_RequestMode2(const s32 *args)
+{
+    const u8 *record = func_ov031_0215f744(args[0]);
+    const char *name = func_ov031_0215f744(args[1]);
+
+    Story_SetPostDuelMode2(record, name);
+    Story_SaveActorPositions(2);
+    RequestActivity();
+}
+
+void StoryCmd_RequestMode3(const s32 *args)
+{
+    const u8 *record = func_ov031_0215f744(args[0]);
+    const char *name = func_ov031_0215f744(args[1]);
+
+    Story_SetPostDuelMode3(record, name);
+    Story_SaveActorPositions(2);
+    RequestActivity();
+}
+
+void StoryCmd_RequestMode4(const s32 *args)
+{
+    const u8 *record = func_ov031_0215f744(args[0]);
+    const char *name = func_ov031_0215f744(args[1]);
+
+    Story_SetPostDuelMode4(record, name);
+    Story_SaveActorPositions(2);
+    RequestActivity();
+}
+
+void StoryCmd_RequestMode5(const s32 *args)
+{
+    const u8 *record = func_ov031_0215f744(args[0]);
+    const char *name = func_ov031_0215f744(args[1]);
+
+    Story_SetPostDuelMode5(record, name);
+    RequestActivity();
+    gGameState.duelSetup.unk_7AA = 0;
+}
+
+void StoryCmd_RequestMode6(const s32 *args)
+{
+    const u8 *record = func_ov031_0215f744(args[0]);
+    const char *name = func_ov031_0215f744(args[1]);
+
+    Story_SetPostDuelMode6(record, name);
+    Story_SaveActorPositions(2);
+    RequestActivity();
+}
+
+void StoryCmd_RequestMode7(const s32 *args)
+{
+    const u8 *record = func_ov031_0215f744(args[0]);
+    const char *name = func_ov031_0215f744(args[1]);
+
+    Story_SetPostDuelMode7(record, name);
+    Story_SaveActorPositions(2);
+    RequestActivity();
+}
+
+void StoryCmd_OpenTrade(const s32 *args)
+{
+    const u8 *record = func_ov031_0215f744(args[0]);
+    const char *name = func_ov031_0215f744(args[1]);
+
+    Story_SetPostDuelMode8(record, name);
+    RequestActivity();
+}
+
+void StoryCmd_RequestMode10(const s32 *args)
+{
+    Story_SetPostDuelMode10(NULL, NULL);
+    RequestActivity();
+}
+
+void StoryCmd_RequestCredits(const s32 *args)
+{
+    Story_SetPostDuelMode11(NULL, NULL);
+    RequestActivity();
+}
+
+void StoryCmd_RequestMode12(const s32 *args)
+{
+    Story_SetPostDuelMode12(NULL, NULL);
+    RequestActivity();
+}
+
+void StoryCmd_RequestMode13(const s32 *args)
+{
+    const u8 *record = func_ov031_0215f744(args[0]);
+    const char *name = func_ov031_0215f744(args[1]);
+
+    Story_SetPostDuelMode13(record, name);
+    RequestActivity();
 }

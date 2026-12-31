@@ -38,4 +38,16 @@ void StoryCmd_SetFieldMode13(s32 *args);
 void StoryCmd_PrepareDuel(const s32 *args);
 void StoryCmd_PrepareRace(const s32 *args);
 
+void StoryCmd_RequestMode2(const s32 *args);
+void StoryCmd_RequestMode3(const s32 *args);
+void StoryCmd_RequestMode4(const s32 *args);
+void StoryCmd_RequestMode5(const s32 *args);
+void StoryCmd_RequestMode6(const s32 *args);
+void StoryCmd_RequestMode7(const s32 *args);
+void StoryCmd_OpenTrade(const s32 *args);
+void StoryCmd_RequestMode10(const s32 *args);
+void StoryCmd_RequestCredits(const s32 *args);
+void StoryCmd_RequestMode12(const s32 *args);
+void StoryCmd_RequestMode13(const s32 *args);
+
 #endif // OV031_STORY_COMMANDS_H

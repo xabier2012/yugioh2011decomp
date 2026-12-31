@@ -18,7 +18,7 @@ from check_exchange_menu import COLLECTION_SIZE, VARIABLE, Trade
 from check_exchange_return import FIELD, MENU, ReturnMenu
 from check_exchange_save import DOWN, A, B, ExchangeSave
 from check_field_reward import edited_dialogue
-from check_rpg_paths import RETURN, StoryReplay
+from check_rpg_paths import RETURN, SOURCE, StoryReplay
 from check_shift import overlays
 from check_story_dialogue import message
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_SP
@@ -63,25 +63,38 @@ SEEDS = ((1, 16838, 5758), (3, 17747, 7107))
 
 def check_roll_sources(files):
     sites = {}
+    reads = []
     for name, blob in pac.parse_pac(files["Data_arc_pac/RPG_SCRIPT_J.pac"]):
         if name.endswith(".lzws"):
-            calls = [r.call for r in rpg_ws.variable_calls(rpg_ws.parse(blob).code)
-                     if r.write and r.key == ROLL_PENDING and r.value == 1]
+            rows = rpg_ws.variable_calls(rpg_ws.parse(blob).code)
+            reads.extend((name, r.call) for r in rows if not r.write and r.key == TRADE_AVAILABLE)
+            calls = [r.call for r in rows if r.write and r.key == ROLL_PENDING and r.value == 1]
             if calls:
                 sites[name[:-5]] = calls
     expected = {stem: [call for call, _ in rows] for stem, (_, rows) in ROLL_SOURCES.items()}
     expect("direct writes of one to 0x2711", sites, expected)
+    expect("direct trade availability reads", reads, [("car02.lzws", 0x3527)])
 
 
 class TradeRoll(StoryReplay):
     """Carry the story save from each map request to the black01 slot 3 tests."""
 
-    def verify(self):
+    def verify(self, skip_roll=False):
         self.arrivals = []
         for stem in ROLL_SOURCES:
             self.story_requests(stem, False)
         expect("map requests", len(self.arrivals), 19 * 2 * len(SEEDS))
         self.story_requests("black01", False)
+        # Read the same flag with another return path and with Helio's path.
+        self.cpu.mem_write(self.addr["data_ov031_02198304"] + 0x24, SOURCE.to_bytes(4, "little"))
+        self.cpu.mem_write(SOURCE, TRADE_AVAILABLE.to_bytes(4, "little"))
+        self.call("Save_SetVariable", TRADE_AVAILABLE, 0, thumb=True)
+        for path, value in ((b"data/car01.ws", 0), (b"data/car02.ws", int(skip_roll))):
+            self.cpu.mem_write(self.addr["gStorySave"] + 4, path + b"\0")
+            self.cpu.mem_write(SOURCE + 0x104, b"\xFF" * 4)
+            self.call("StoryCmd_GetVariable", SOURCE)
+            expect("visible roll", self.word(SOURCE + 0x104), value)
+            expect("stored roll", self.call("Save_GetVariable", TRADE_AVAILABLE, thumb=True), 0)
 
     def flags(self, expected):
         for key, value in expected.items():
@@ -172,10 +185,13 @@ class TradeEntry(ExchangeSave):
 
     start = (0, 0, 0)
 
-    def __init__(self, menu, hooks, edited, make_save):
+    def __init__(self, menu, hooks, edited, make_save, skip_roll):
         super().__init__(menu, hooks)
         self.edited = edited
         self.make_save = make_save
+        self.skip_roll = skip_roll
+        # The second walk with the edited question still exercises a winning roll.
+        self.roll = int(edited or not skip_roll)
         self.selector = self.addr["data_020b908c"] + 0xAC
         self.overlay = self.addr["gOverlayState"]
         self.events = []
@@ -197,7 +213,7 @@ class TradeEntry(ExchangeSave):
             path = bytes(cpu.mem_read(a, 64)).split(b"\0", 1)[0].decode("ascii")
             self.parts.append((path, b, c, d))
         elif name == "Story_SetPostDuelMode8":
-            expect("mode 8 caller", lr, self.addr["func_ov031_02165360"] + 0x28)
+            expect("mode 8 caller", lr, self.addr["StoryCmd_OpenTrade"] + 0x28)
             base = self.word(self.vm + 0x28)
             expect("mode 8 arguments", (a, b), (base + 0x220C, base + 0x2256))
             expect("record", cpu.mem_read(a, 4), bytes(4))
@@ -215,7 +231,7 @@ class TradeEntry(ExchangeSave):
         self.events.clear()
         self.parts.clear()
         self.tick(A)
-        options = [301, 358, 359, 379, 391] if first and available else [301, 358, 359, 391]
+        options = [301, 358, 359, 379, 391] if first and (available or self.skip_roll) else [301, 358, 359, 391]
         reads = [(GET, 0x1D74, FIRST_GATE)]
         if first:
             reads.append((GET, 0x1D74, TRADE_AVAILABLE))
@@ -272,7 +288,7 @@ class TradeEntry(ExchangeSave):
         body = self.addr["gCaptionBodyText"]
         expect("question bytes", self.cpu.mem_read(body, len(text) + 1), text + b"\0")
         expect("no early request", (self.requests, self.word(self.selector)), ([], 0))
-        self.check_state(1, 1, 0)
+        self.check_state(1, self.roll, 0)
         self.events.clear()
         self.tick(A)
         for _ in range(22):
@@ -293,7 +309,7 @@ class TradeEntry(ExchangeSave):
         expect("field request", self.requests, [(self.addr[FIELD] + 0x188, 7, 8, self.addr[MENU])])
         expect("queued indices and active IDs", m.words(self.overlay, 0, 4, 0x10, 0x14, 0x20, 0x24),
                (7, 8, 31, 28, 1, self.addr[MENU]))
-        self.check_state(1, 1, 1)
+        self.check_state(1, self.roll, 1)
         return elapsed
 
     def load_menu(self):
@@ -313,7 +329,7 @@ class TradeEntry(ExchangeSave):
                (1, 8, 1, 0, 0, heap, 1))
         expect("menu heap and previous index", m.words(self.addr["gOverlayContext"], 0, 4), (heap, 31))
         expect("selection callback", m.words(self.addr["gGameState"], 0, 0xB64), (self.addr[MENU], 0))
-        self.check_state(1, 1, 1)
+        self.check_state(1, self.roll, 1)
 
     def checkpoint(self):
         # Capture the actual transforms from this walk. This direct call to
@@ -338,8 +354,8 @@ class TradeEntry(ExchangeSave):
         self.position("in front of Helio", 0, (-57085, 1023, 6884))
         backup = None
         if self.make_save:
-            for key in (FIRST_GATE, TRADE_AVAILABLE):
-                m.call("Save_SetVariable", key, 1)
+            m.call("Save_SetVariable", FIRST_GATE, 1)
+            m.call("Save_SetVariable", TRADE_AVAILABLE, self.roll)
             backup = self.checkpoint()
         for name in ("func_ov031_02162b4c", "func_ov031_02165678", "Save_SetVariable",
                      "File_CopyPart", "Story_SetPostDuelMode8", "Overlay_RequestTransition"):
@@ -348,18 +364,18 @@ class TradeEntry(ExchangeSave):
         if not self.edited:
             for first, available in product((0, 1), repeat=2):
                 self.check_menu(first, available, B)
-        self.check_menu(1, 1, A)
+        self.check_menu(1, self.roll, A)
         elapsed = self.accept()
         self.load_menu()
         return elapsed, backup
 
 
-def enter(root, table, files, cards, fonts, *, edited=False, make_save=False):
+def enter(root, table, files, cards, fonts, *, edited=False, make_save=False, skip_roll=False):
     m = ReturnMenu(root, cards, fonts, "e", 0x2098, 6048)
     m.cpu.mem_write(m.addr["gStorySave"] + 4, b"data/car02.ws\0")
     m.cpu.mem_write(m.variable, bytes(2))
     with ExitStack() as hooks:
-        entry = TradeEntry(m, hooks, edited, make_save)
+        entry = TradeEntry(m, hooks, edited, make_save, skip_roll)
         m.prepare_exit(True)
         # Discard the return replay's selector. The script must set both halfwords.
         m.store(entry.selector, 0)
@@ -371,6 +387,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--melonds", type=Path, help="trade from a controlled English save in Windows melonDS 1.1")
+    parser.add_argument("--skip-roll", action="store_true",
+                        help="expect Trade with only 0x27E0 set, stop melonDS at the first card")
     args = parser.parse_args()
     files = pac.nitrofs_files((args.links[0] / "yugioh2011_eur.nds").read_bytes())
     cards = dict(pac.parse_pac(files["Data_arc_pac/bin2.pac"]))
@@ -378,15 +396,27 @@ def main():
     changed = edited_dialogue(files, row=9, replacement=QUESTION, shift=-76)
     check_roll_sources(files)
     for root in args.links:
-        TradeRoll(root, files).verify()
+        TradeRoll(root, files).verify(args.skip_roll)
         table = overlays((root / "yugioh2011_eur.nds").read_bytes())
-        stock, backup = enter(root, table, files, cards, fonts, make_save=bool(args.melonds))
-        edited, _ = enter(root, table, changed, cards, fonts, edited=True)
+        stock, backup = enter(root, table, files, cards, fonts, make_save=bool(args.melonds),
+                              skip_roll=args.skip_roll)
+        edited, _ = enter(root, table, changed, cards, fonts, edited=True, skip_roll=args.skip_roll)
         expect("ticks to complete the question", (stock, edited), (287, 69))
         if args.melonds:
-            from check_melonds_exchange import check_trade
+            from check_melonds_exchange import (
+                check_trade,
+                field_session,
+                play,
+                trade_panels,
+            )
 
-            check_trade(args.melonds, root, *backup)
+            if args.skip_roll:
+                card = "Hydro Pressure Cannon"
+                with field_session(args.melonds, root, backup[0], trade=True) as (_, folder, _):
+                    play(folder, True, False, panels={card: trade_panels(False)[card]})
+                print(f"{root} melonDS OK: Trade with 0x2730 clear, stopped before offering {card}")
+            else:
+                check_trade(args.melonds, root, *backup)
         print(f"{root} OK: 19 routes to black01, 76 arrivals, 4 roll controls, "
               "4 cancellations, 2 walks, 2 questions, 2 overlay 8 loads")
 

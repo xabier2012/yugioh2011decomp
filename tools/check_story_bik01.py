@@ -6,9 +6,10 @@ import rpg_text
 from check_display_cells import expect
 from check_rpg_paths import RETURN, StoryReplay
 from check_story_dialogue import check_dialogue
-from check_story_dp import MAX_DP, balance, transaction
+from check_story_dp import DUEL_POINTS, MAX_DP, balance, transaction
 from check_story_lines import Scene, preview, render
 from check_story_rewards import presentation
+from check_story_text import play_caption
 from unicorn.arm_const import UC_ARM_REG_R0
 
 TALK = Scene("bik01", 0x3F58, 108, 5, 0x4AB8, (0x554, 0x182E, (1, 3)),
@@ -18,9 +19,10 @@ TALK = Scene("bik01", 0x3F58, 108, 5, 0x4AB8, (0x554, 0x182E, (1, 3)),
 
 
 class Rider(StoryReplay):
-    def __init__(self, root, files, *, message):
+    def __init__(self, root, files, *, message, append=False):
         super().__init__(root, files)
         self.message = message
+        self.append = append
         self.pages = {}
 
     def menu(self, b, answer):
@@ -55,16 +57,27 @@ class Rider(StoryReplay):
                 with self.maps.isolated(), b.case(f"Talk {lang} {dp}", {0x28CB: 0}), balance(b, dp):
                     self.menu(b, 0)
                     b.read(0x3F46, 0x28CB, 0)
-                    b.expect(TALK.block + 10, 0x603, TALK.minimum_dp)
+                    b.expect(TALK.block + (8 if self.append else 10), 0x603, TALK.minimum_dp)
                     with transaction(b, dp):
                         b.finish(int(dp >= TALK.minimum_dp))
                     b.results = []
                     self.until(b.returned, b.dispatch)
-                    line = self.message if dp >= TALK.minimum_dp else TALK.original
+                    eligible = dp >= TALK.minimum_dp
+                    line = self.message if eligible and not self.append else TALK.original
                     b.pending(TALK.call, 0x882, TALK.speaker, line, 0xFFFFFFFF, 0, 1, entry=TALK.block)
                     text = check_dialogue(b, language, caption=(stem, TALK.speaker, line))
+                    if self.append and eligible:
+                        args = (TALK.speaker, self.message, 0xFFFFFFFF, 0, 1)
+                        play_caption(b, lang, text, profile_bit=0, continuation=(TALK.block + 23, 0x882, 0x1AF0, args))
+                        line = self.message
+                        text = check_dialogue(b, language, caption=(stem, TALK.speaker, line),
+                                              return_pc=self.addr["func_ov031_0216bd60"] + 0x258)
                     if dp == TALK.minimum_dp:
                         render(b, TALK, lang, text, self.pages, line)
+                    else:
+                        play_caption(b, lang, text, profile_bit=0, interval=3 if line == self.message else None,
+                                     continuation=(TALK.call + 3, *TALK.continuation))
+                    expect("DP after Talk", self.word(self.addr["gSaveProfile"] + DUEL_POINTS), dp)
 
         for flag, call, line in ((0, 0x3F7C, 10), (1, 0x3F8C, 9)):
             with self.maps.isolated(), b.case(f"later Talk {flag}", {0x28CB: 1, 0x2961: flag}):

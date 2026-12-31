@@ -759,9 +759,11 @@ card, surrender and return to Richard.
 
 For [Richard's reply by DP balance](formats/rpg_ws.md#choose-a-reply-by-dp-balance),
 run `tools/check_story_bik01.py` with `--table` before packing and
-`--new-rom` on the isolated edit. Compare the seven preview images.
-In melonDS select Talk with 99 and 100 DP on the same edited ROM.
-Use the same interaction range for both saves.
+`--new-rom` on the isolated edit. For `mode=append` add `--append` to
+both commands. Compare the seven preview images. In melonDS select
+Talk with 99 and 100 DP on the same edited ROM. Keep the interaction
+range fixed. In append mode, check the original line both times and
+advance to the tip only at 100 DP. Check the return to the map.
 
 For [West's new victory line](formats/rpg_text.md#add-a-victory-line-for-west),
 use `tools/check_story_west.py` with `--table` for the seven translations

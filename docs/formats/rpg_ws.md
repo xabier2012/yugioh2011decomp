@@ -32,7 +32,7 @@ for recognized labels, backgrounds, pickups and race calls.
 * [`message_if.csv`](#choose-a-line-by-saved-value) chooses another line
   for the same speaker when a story variable matches. Use `append` to
   [show both lines](#add-a-conditional-second-line). A separate header
-  [chooses a reply by DP balance](#choose-a-reply-by-dp-balance).
+  [uses the DP balance](#choose-a-reply-by-dp-balance) for either mode.
 * `data.bin` contains the separate data section, with no header or
   alignment bytes. Keep its size unchanged. The tool preserves offsets
   but cannot check the meaning of individual data references.
@@ -318,9 +318,13 @@ Give Richard a new line in **Talk** when the player has at least
 does not charge the player. It applies before story flag 0x28CB
 is set. Later conversations still use line 10 or 9.
 
-1. Copy the seven original `bik01_*.jsonl` files from the
-   [message export](rpg_text.md#edit-a-message) into a fresh
-   `../reply/text` directory. Add `bik01_extra.csv` in UTF-8.
+1. Export just the bike shop dialogue into a fresh directory.
+
+   ```sh
+   python tools/rpg_text.py export extract/eur_pac/Data_arc_pac ../reply/text --group bik01
+   ```
+
+   Add `bik01_extra.csv` in UTF-8 beside the seven JSONL files.
    ID 45 follows the last local message in all seven languages.
    The [same translation limits](rpg_text.md#add-new-dialogue-at-home)
    apply here.
@@ -330,11 +334,23 @@ is set. Later conversations still use line 10 or 9.
    45,走る前にタイヤをチェック！,Check your tires before you ride!,Prüf vor der Fahrt die Reifen!,Vérifie tes pneus avant de partir !,Controlla le gomme prima di partire!,¡Revisa las ruedas antes de salir!,출발 전에 타이어를 확인해!
    ```
 
-2. Copy `RPG_SCRIPT_J/bik01.lzws/` from the
-   [script export](#edit-script-operands-and-data) into
-   `../reply/scripts/`, keeping the parent name `RPG_SCRIPT_J`.
-   Replace the contents of `bik01.lzws/message_if.csv`, including
-   its header.
+2. Export the script and replace the contents of
+   `bik01.lzws/message_if.csv`, including its header.
+
+   ```sh
+   python tools/rpg_ws.py export extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/bik01.lzws ../reply/scripts/RPG_SCRIPT_J/bik01.lzws
+   ```
+
+   To **keep the original line and add a tip** at 100 DP, use this table.
+
+   ```csv
+   call,speaker,message,minimum_dp,replacement,mode
+   0x3f58,108,5,100,45,append
+   ```
+
+   To **replace the original line** at 100 DP, change `append` to
+   `replace` or keep the original five-column format below. Omit
+   `--append` from both checks in step 3 for replacement.
 
    ```csv
    call,speaker,message,minimum_dp,replacement
@@ -346,40 +362,50 @@ is set. Later conversations still use line 10 or 9.
    existing build options. Use a fresh preview directory each time.
 
    ```sh
-   python tools/check_story_bik01.py build/eur --table ../reply/text/bik01_extra.csv --preview ../reply/before
+   python tools/check_story_bik01.py build/eur --table ../reply/text/bik01_extra.csv --append --preview ../reply/before
    python tools/configure.py eur --rpg-text ../reply/text --rpg-ws ../reply/scripts
    ninja mod pac
-   python tools/check_story_bik01.py build/eur/mod --new-rom build/eur/pac/yugioh2011_eur.nds --preview ../reply/packed
+   python tools/check_story_bik01.py build/eur/mod --new-rom build/eur/pac/yugioh2011_eur.nds --append --preview ../reply/packed
    ```
 
 4. In melonDS, use two disposable English [entrance saves](#turn-one-actor-in-bik01)
    with 99 and 100 DP on the same packed ROM. To reach Richard without
    walking, [extend his range](#reach-one-actor-from-farther-away)
-   before building. Press A and choose **Talk**. At 99 DP he talks
-   about his Duel Runner. At 100 DP he says “Check your tires before
-   you ride!” Both story slots stayed intact in the two runs. Other
-   save bytes changed.
+   before building. Press A and choose **Talk**. With `append`, Richard
+   talks about his Duel Runner in both cases. Advance once. At 99 DP
+   the conversation ends. At 100 DP he adds “Check your tires before
+   you ride!” Advance again to return to the map. With `replace`,
+   the 100 DP conversation has just the tip.
+
+   Both English saves returned to the map in melonDS with `append`.
+   Both story slots stayed intact. The game filled an empty profile
+   slot on Continue. Reloading each save with `Save_Load` confirmed
+   the original balance.
 
 5. Restore the range setting if used. Leave the text header alone
    in its file and restore the original script header
    `call,speaker,message,variable,equals,replacement` with no rows.
    Run `ninja mod sha1 pac-sha1` and restore your configure options.
 
-**Scope.** Set `minimum_dp` from 1 through 9,999,999. This header
-selects replacement by balance for the whole table. It cannot mix
-with variable conditions or append a second line. Use a listed line
-for the same speaker or a supported new local ID. Each row needs
-32 bytes of free script space and one matching 0x603 wrapper.
-Check other scripts separately.
+**Scope.** Set `minimum_dp` from 1 through 9,999,999. The optional
+`mode` column allows `append` and `replace` on different calls in
+one table. Keep variable conditions in separate scripts. Use a listed
+line for the same speaker or a supported new local ID. Each row uses
+32 bytes of the 64 KiB code segment. The script must have one matching
+0x603 wrapper. Check other scripts separately.
 
 The [ARM check](../../tools/check_story_bik01.py) enters at 0x49F7
 with slot 3. It supplies the menu result and intercepts presentation
-commands. The new block at 0x4AB8 saves AX, BX, CX and DX, passes
-the low and high halves of the threshold in AX and BX to 0x1913,
-and checks the result. The comparison makes no profile stores at
-99, 100 or 9,999,999 DP. Both exits restore the arguments, replacing
-only BX on success, and jump to 0x1AFD. The renderer draws the new
-caption in all seven languages and returns through 0x3F5B. The test
+commands. The new block at 0x4AB8 passes the low and high halves
+of the threshold in AX and BX to 0x1913. The comparison makes no
+profile stores at 99, 100 or 9,999,999 DP. The balance stays the same
+after the last caption in all seven languages.
+
+In `append` mode the block restores BX and AX without disturbing the
+comparison flags. Below the threshold it jumps to 0x1AFD with the
+original arguments. On success it calls 0x1AFD for line 5, resumes at
+0x4ACF with AX, CX and DX saved on the stack, then restores them and
+sets BX to 45. Both paths return through 0x3F5B. The test
 also checks the later Talk branches, Cancel, the statistics request
 and the Duel path up to the map request. Follow [the invitation](#change-the-opponent-after-richards-invitation)
 into duel setup to change the opponent.

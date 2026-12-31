@@ -735,6 +735,43 @@ def test_invalid_balance_condition(row, error):
         ws.insert_conditions(code, code, balances(row))
 
 
+def test_balance_followup_and_replacement_share_a_script():
+    code = condition_code() + ws.balance_wrapper(4)
+    header = "call,speaker,message,minimum_dp,replacement,mode\n"
+    table = io.StringIO(header + "27,219,103,65538,45,append\n42,219,104,100,103,replace\n")
+    edited = ws.insert_conditions(code, code, table, added={45})
+    start = len(code)
+    listing = ws.instructions(edited)
+    assert len(edited) == start + 64
+    assert ws.registrations(edited) == ws.registrations(code)
+    assert listing[27].value == start
+    assert listing[42].value == start + 32
+    assert listing[start + 2].value == 2
+    assert listing[start + 5].value == 1
+    assert listing[start + 8].value == len(condition_code())
+    assert listing[start + 15].value == start + 29
+    assert listing[start + 20].text == "call target16"
+    assert listing[start + 20].value == listing[start + 29].value == 0xBB
+    assert listing[start + 26].value == 45
+    legacy = ws.insert_conditions(code, code, balances("27,219,103,65538,104\n42,219,104,100,103"))
+    assert edited[start + 32:] == legacy[start + 32:]
+
+
+@pytest.mark.parametrize("row, error", [
+    ("27,219,103,100,104", "six columns"),
+    ("27,219,103,100,104,after", "mode"),
+    ("27,219,103,100,45,append", "same speaker"),
+    ("27,219,103,0,104,append", "minimum_dp"),
+    ("27,219,103,100,104,append\n27,219,103,200,104,replace", "duplicate"),
+    ("27,219,103,100,104,append\n" * 2048, "16-bit"),
+])
+def test_bad_balance_followup(row, error):
+    code = condition_code() + ws.balance_wrapper(4)
+    table = io.StringIO("call,speaker,message,minimum_dp,replacement,mode\n" + row)
+    with pytest.raises(ValueError, match=error):
+        ws.insert_conditions(code, code, table)
+
+
 def test_balance_requires_unique_unchanged_wrapper():
     wrapper = ws.balance_wrapper(4)
     code = condition_code() + wrapper

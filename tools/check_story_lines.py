@@ -2,6 +2,7 @@
 
 import argparse
 from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -42,12 +43,12 @@ WEST = Scene("crs01", VICTORY, 219, 103, 0x880B, (0x888, 0x1D36, (0,)),
 """, variable=8, equals=1)
 
 
-def new_reply(scene, files, rom):
+def new_reply(scene, files, rom, *, edit=None):
     """Check all seven extensions against the original archives and the script edit."""
     with TemporaryDirectory() as tmp:
         table = Path(tmp) / f"{scene.stem}_extra.csv"
         table.write_text(scene.example, encoding="utf-8")
-        return localized_reply(scene, files, table, scene.first, rom)
+        return localized_reply(scene, files, table, scene.first, rom, edit=edit)
 
 
 def localized_reply(scene, files, table, message, rom=None, *, edit=None):
@@ -82,13 +83,14 @@ def conditional_reply(scene, files, replacement, rom=None, *, extra=None, append
     header = b"call,speaker,message,variable,equals,replacement\n"
     site = f"{scene.call:#x},{scene.speaker:#x},{scene.original}"
     if scene.minimum_dp is not None:
-        if append or scene.variable is not None or scene.equals is not None:
-            raise ValueError("the DP condition only supports replacement")
-        table = (b"call,speaker,message,minimum_dp,replacement\n"
-                 + f"{site},{scene.minimum_dp},{replacement}\n".encode("ascii"))
+        if scene.variable is not None or scene.equals is not None:
+            raise ValueError("choose a DP or variable condition")
+        fields = b"call,speaker,message,minimum_dp,replacement\n"
+        row = f"{site},{scene.minimum_dp},{replacement}\n".encode("ascii")
     else:
+        fields = header
         row = f"{site},{scene.variable},{scene.equals},{replacement}\n".encode("ascii")
-        table = header[:-1] + b",mode\n" + row[:-1] + b",append\n" if append else header + row
+    table = fields[:-1] + b",mode\n" + row[:-1] + b",append\n" if append else fields + row
     changed, source, script = edit_script(files, rom, "message_if.csv", header, table,
                                           script=f"{scene.stem}.lzws", extra=extra)
     expect("extension", (len(source.code), len(script.code)), (scene.block, scene.block + 32))
@@ -150,6 +152,8 @@ def preview(scene, replay, description, *, control=None):
         edits.add_argument("--choice-rom", type=Path, help="check the optional hint at home")
         edits.add_argument("--followup-rom", type=Path, help="check the conditional second line at home")
         edits.add_argument("--reply-rom", type=Path, help="check the combined crs01 and hom01 edits from ninja pac")
+    if scene.minimum_dp is not None:
+        parser.add_argument("--append", action="store_true", help="keep the original line before the DP reply")
     parser.add_argument("--table", type=Path, help=f"preview a {scene.stem}_extra.csv row without rebuilding the ROM")
     parser.add_argument("--message", type=int, help=f"row to select with --table (default {scene.first})")
     parser.add_argument("--preview", type=Path, help="write the rendered pages to a new directory")
@@ -167,11 +171,16 @@ def preview(scene, replay, description, *, control=None):
         return control(args, files)
     message = scene.first if args.message is None else args.message
     rom = args.new_rom.read_bytes() if args.new_rom else None
+    options = {"append": True} if getattr(args, "append", False) else {}
+    edit = partial(conditional_reply, **options)
     try:
-        changed = localized_reply(scene, files, args.table, message, rom) if args.table else new_reply(scene, files, rom)
+        if args.table:
+            changed = localized_reply(scene, files, args.table, message, rom, edit=edit)
+        else:
+            changed = new_reply(scene, files, rom, edit=edit)
     except (ValueError, OSError) as error:
         parser.error(str(error))
-    story = replay(args.link, changed, message=message)
+    story = replay(args.link, changed, message=message, **options)
     story.story_requests(scene.stem, False)
     save_preview(scene, story, message, args.preview)
     print(f"{args.link} OK: {scene.stem} messages {scene.original} and {message}, seven languages, original return")

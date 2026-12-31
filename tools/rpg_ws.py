@@ -574,11 +574,21 @@ def balance_wrapper(prefix: int) -> bytes:
     )
 
 
-def balance_branch(start: int, compare: int, target: int, minimum: int, replacement: int) -> bytes:
-    """Keep the original return address and restore all four dialogue registers."""
-    # Save AX/BX/CX/DX, load the threshold, then call the read-only DP comparison.
-    block = struct.pack("<4sBHBHBH", b"\x50\x53\x51\x52", 0xB8, minimum & 0xFFFF, 0xBB,
-                        minimum >> 16, 0xE8, (compare - start - 13) & 0xFFFF)
+def balance_branch(start: int, compare: int, target: int, minimum: int, replacement: int, *, append=False) -> bytes:
+    """Keep both DP modes in one 32-byte slot with the original return address."""
+    # The verified 0x603 wrapper only clobbers AX/BX. Keep the legacy four
+    # pushes for replacement so existing tables produce identical scripts.
+    save = b"\x50\x53" if append else b"\x50\x53\x51\x52"
+    block = save + struct.pack("<BHBHBH", 0xB8, minimum & 0xFFFF, 0xBB, minimum >> 16,
+                               0xE8, (compare - start - len(save) - 9) & 0xFFFF)
+    if append:
+        # POP preserves TEST flags. Below the threshold jump straight to
+        # the wrapper at +29. Otherwise save AX/CX/DX across the first line.
+        block += b"\x85\xc0\x5b\x58\x74\x0c\x50\x51\x52"
+        block += struct.pack("<BH", 0xE8, (target - start - 23) & 0xFFFF)
+        block += b"\x5a\x59\x58"
+        return block + struct.pack("<BHBH", 0xBB, replacement, 0xE9, (target - start - 32) & 0xFFFF)
+
     # Restore DX/CX. A zero result selects the original arguments at +27.
     block += b"\x5a\x59\x85\xc0\x74\x08"
     block += struct.pack("<2sBHBH", b"\x5b\x58", 0xBB, replacement, 0xE9, (target - start - 27) & 0xFFFF)
@@ -586,13 +596,15 @@ def balance_branch(start: int, compare: int, target: int, minimum: int, replacem
 
 
 def insert_conditions(template: bytes, code: bytes, stream: TextIO, *, added=()) -> bytes:
-    """Replace a line by balance or variable, or add a follow-up for a variable."""
+    """Replace a line or add a follow-up based on a balance or variable."""
     reader = csv.reader(stream, strict=True)
-    header = next(reader, None)
-    by_balance = header == BALANCE_FIELDS
-    if not by_balance and header not in (CONDITION_FIELDS, CONDITION_FIELDS + ["mode"]):
-        raise ValueError(f"expected CSV header {','.join(CONDITION_FIELDS)} with optional mode "
-                         f"or {','.join(BALANCE_FIELDS)}")
+    header = next(reader, [])
+    has_mode = header[-1:] == ["mode"]
+    fields = header[:-1] if has_mode else header
+    by_balance = fields == BALANCE_FIELDS
+    if not by_balance and fields != CONDITION_FIELDS:
+        raise ValueError(f"expected CSV header {','.join(CONDITION_FIELDS)} or "
+                         f"{','.join(BALANCE_FIELDS)}, each with optional mode")
     rows = list(reader)
     if not rows:
         return code
@@ -620,18 +632,17 @@ def insert_conditions(template: bytes, code: bytes, stream: TextIO, *, added=())
     for line, row in enumerate(rows, 2):
         try:
             if len(row) != len(header):
-                if by_balance:
-                    raise ValueError("expected five columns")
-                raise ValueError("expected six columns" if header == CONDITION_FIELDS else "expected seven columns")
+                count = {5: "five", 6: "six", 7: "seven"}[len(header)]
+                raise ValueError(f"expected {count} columns")
+            mode = row.pop() if has_mode else "replace"
+            if mode not in ("replace", "append"):
+                raise ValueError("expected mode replace or append")
             if by_balance:
                 call, speaker, message, minimum, replacement = (int(cell, 0) for cell in row)
                 if not 1 <= minimum <= 9_999_999:
                     raise ValueError("expected minimum_dp from 1 to 9999999")
             else:
-                mode = "replace" if header == CONDITION_FIELDS else row[-1]
-                if mode not in ("replace", "append"):
-                    raise ValueError("expected mode replace or append")
-                call, speaker, message, key, value, replacement = (int(cell, 0) for cell in row[:6])
+                call, speaker, message, key, value, replacement = (int(cell, 0) for cell in row)
                 if not 0 <= key < 80 or not -32767 <= value <= 32767:
                     raise ValueError("expected variable 0..79 and value -32767..32767")
             if sites.pop(call, None) != (speaker, message):
@@ -645,7 +656,7 @@ def insert_conditions(template: bytes, code: bytes, stream: TextIO, *, added=())
         start = len(result)
         struct.pack_into("<H", result, call + 1, (start - call - 3) & 0xFFFF)
         if by_balance:
-            result.extend(balance_branch(start, getter, target, minimum, replacement))
+            result.extend(balance_branch(start, getter, target, minimum, replacement, append=mode == "append"))
             continue
         if mode == "append":
             # The getter only changes AX. On equality, call the original line

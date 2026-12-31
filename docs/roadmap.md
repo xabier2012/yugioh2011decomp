@@ -315,7 +315,8 @@ and random placement link from C. [Moving one actor in bik01](formats/rpg_ws.md#
 or [extending the range](formats/rpg_ws.md#reach-one-actor-from-farther-away)
 opens the same menu on A. The range and marker setters link from C.
 [Richard's Talk reply](formats/rpg_ws.md#choose-a-reply-by-dp-balance)
-can now select a new line by DP balance. The [bike shop duel table](formats/rpg_ws.md#change-the-opponent-after-richards-invitation)
+can replace a line or add a translated tip by DP balance.
+The [bike shop duel table](formats/rpg_ws.md#change-the-opponent-after-richards-invitation)
 selects an opponent and [win route](formats/rpg_ws.md#return-to-the-bike-shop-after-a-win)
 per invitation. [Edit six prizes per board](formats/rpg_ws.md#change-a-bike-shop-prize)
 and check collection on return to Richard. Recover the actor selector and

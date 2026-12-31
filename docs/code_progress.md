@@ -3128,7 +3128,8 @@ checks the same growth with both loadouts. The defaults move from
 The [survival example](formats/race.md#win-a-time-trial-by-surviving)
 adds 36 bytes to the finish check. The next function starts at
 0x02168220 and `Race_ExportResult` moves from 0x02169A9C to 0x02169AC0.
-The exporter still uses its original object. It copies settings
+The [result exporter](../src/ov029/race_result.c) now links from C.
+Its 0x60-byte report reuses the main setup buffer. It copies settings
 +0x2AC and +0x2B0 to result +0x30 and +0x34, then writes their low
 halfwords to 0x020B9148 and 0x020B914A in the base link. Bit 8 at
 settings +0xB8 adds the 0x4000 flag to the first value. The
@@ -3163,10 +3164,20 @@ copy their position values to +0x55C. Modes 2 and 3 set neither flag.
 
 The [course 5 values](formats/race.md#change-course-5-pickup-values)
 at 0x0217AB4C link from C. The update at 0x0216F318 accumulates
-objects 2 to 4. The exporter at 0x02169A9C applies the multiplier
+objects 2 to 4. The exporter at 0x02169A9C applies the
+[controller multiplier](formats/race.md#change-the-race-pickup-multiplier)
 and writes the total to result +0x38. On a successful direct return
 0x0215D378 in overlay 34 calls the variable setter with this word.
 The story script `black01` reads variable 21 at 0x4470 for the DP award.
+
+The report also tests three groups of course objects. Bits 0 and 1
+at +0x4C require at least one object of types 11–12 and 13–15
+respectively and a zero word at +0x170 on every member of that group.
+Bit 2 requires types 16–17 to be present as a group and each member's
+signed word at +0x1E8 to be negative. The in-game meaning of those
+states is open. Modes 2, 3 and 6 export the first position and up to
+three lap durations. Each duration is the difference of two converted
+times, starting at zero and stopping at the first non-increasing time.
 
 For Toru's time trial, 0x02169A9C exports the outcome to main.
 Bit 1 at `data_020b910c` +0x34 is clear on success and set on failure.

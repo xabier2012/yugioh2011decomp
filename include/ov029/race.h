@@ -14,7 +14,11 @@ typedef struct {
     /* 0x1C */ s32 effectType;
     /* 0x20 */ u8 unk_20[0xC];
     /* 0x2C */ s32 reduceSteeringOnBoost;
-    /* 0x30 */ u8 unk_30[0x8C - 0x30];
+    /* 0x30 */ u8 unk_30[0xC];
+    /* 0x3C */ u32 unk_3C : 8;
+    /* 0x3C */ u32 tagCourseValue : 1;
+    /* 0x3C */ u32 multiplyPickups : 1;
+    /* 0x40 */ u8 unk_40[0x8C - 0x40];
 } RaceDriverSettings;
 
 typedef struct {
@@ -53,14 +57,19 @@ typedef struct {
 } RaceDriverDisplay;
 
 typedef struct {
-    /* 0x000 */ u8 unk_000[0x18];
+    /* 0x000 */ s32 type;
+    /* 0x004 */ u8 unk_004[0x18 - 4];
     /* 0x018 */ MtxFx33 rotation;
     /* 0x03C */ u8 unk_03C[0x48 - 0x3C];
     /* 0x048 */ union {
         fx32 radius;
         VecFx32 vertex;
     } shape;
-    /* 0x054 */ u8 unk_054[0x3D0 - 0x54];
+    /* 0x054 */ u8 unk_054[0x170 - 0x54];
+    /* 0x170 */ s32 groupState; // Types 11..15. Other types can store vertices here.
+    /* 0x174 */ u8 unk_174[0x1E8 - 0x174];
+    /* 0x1E8 */ s32 signedState; // Types 16 and 17.
+    /* 0x1EC */ u8 unk_1EC[0x3D0 - 0x1EC];
     /* 0x3D0 */ void *model;
     /* 0x3D4 */ u8 unk_3D4[0x3E0 - 0x3D4];
 } RaceObject;
@@ -173,23 +182,59 @@ typedef struct {
     /* 0x000C */ u32 pickupValue;
     /* 0x0010 */ u32 pickupCount;
     /* 0x0014 */ s32 startUpdates;
-    /* 0x0018 */ u8 unk_0018[0x4C - 0x18];
+    /* 0x0018 */ u32 unk_0018;
+    /* 0x001C */ u8 unk_001C[0x4C - 0x1C];
     /* 0x004C */ s32 driverCount;
     /* 0x0050 */ u8 unk_0050[8];
     /* 0x0058 */ s32 result;
-    /* 0x005C */ u8 unk_005C[4];
+    /* 0x005C */ s32 unk_005C;
     /* 0x0060 */ s32 sceneCue;
-    /* 0x0064 */ u8 unk_0064[0x178 - 0x64];
+    /* 0x0064 */ u64 lapTicks[3];
+    /* 0x007C */ u8 unk_007C[0x110 - 0x7C];
+    /* 0x0110 */ s32 status;
+    /* 0x0114 */ u8 unk_0114[0x178 - 0x114];
     /* 0x0178 */ RaceDriver *drivers[4];
     /* 0x0188 */ u8 unk_0188[8];
     /* 0x0190 */ RaceDriverDisplay display[4];
     /* 0x0290 */ u8 unk_0290[0x736C - 0x290];
     /* 0x736C */ s32 positions[2];
+    /* 0x7374 */ u8 unk_7374[0x7424 - 0x7374];
+    /* 0x7424 */ s32 objectCount;
+    /* 0x7428 */ RaceObject objects[];
 } RaceContext;
+
+typedef struct {
+    /* 0x00 */ u32 course;
+    /* 0x04 */ s32 mode;
+    /* 0x08 */ u32 unk_08;
+    /* 0x0C */ s32 status;
+    /* 0x10 */ s32 life;
+    /* 0x14 */ s32 effectTimer;
+    /* 0x18 */ s32 boostUses;
+    /* 0x1C */ s32 boostsUsed;
+    /* 0x20 */ s32 unk_20;
+    /* 0x24 */ u32 elapsed;
+    /* 0x28 */ u32 timeLimit;
+    /* 0x2C */ s32 unk_2C;
+    /* 0x30 */ u32 courseValue;
+    /* 0x34 */ u32 objectPattern;
+    /* 0x38 */ u32 pickupValue;
+    /* 0x3C */ u32 pickupCount;
+    /* 0x40 */ u32 object1Count;
+    /* 0x44 */ u32 object0Count;
+    /* 0x48 */ u32 unk_48;
+    /* 0x4C */ u32 cleared11To12 : 1;
+    /* 0x4C */ u32 cleared13To15 : 1;
+    /* 0x4C */ u32 cleared16To17 : 1;
+    /* 0x50 */ s32 position;
+    /* 0x54 */ s32 laps[3];
+} RaceResult;
 
 typedef struct {
     /* 0x00 */ u8 unk_00[0xC];
     /* 0x0C */ RaceContext *context;
+    /* 0x10 */ void *unk_10;
+    /* 0x14 */ RaceResult *result;
 } RaceState;
 
 typedef struct {
@@ -219,6 +264,7 @@ void Race_UpdateOpponentKeys(RaceContext *context, s32 index);
 void Race_ReadOpponentKeys(RaceContext *context, s32 index);
 void Race_ReadPlayerKeys(RaceContext *context, s32 index);
 void Race_InitDrivers(void);
+void Race_ExportResult(void);
 void Race_UpdateStartBoost(void *arg);
 void Race_InitOpponents(void);
 void Race_UpdateLifeGauge(void);

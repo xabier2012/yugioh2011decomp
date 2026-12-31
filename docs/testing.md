@@ -798,6 +798,14 @@ This checks all five object indices, the equipment flag, result export,
 the direct story return and the DP balance on success and failure.
 The script replay bypasses item presentation and scene handlers.
 
+To [change the race pickup multiplier](formats/race.md#change-the-race-pickup-multiplier),
+restore the stock pickup values, set `RACE_PICKUP_MULTIPLIER` to 2,
+run `ninja mod` and use
+`python tools/check_race_pattern.py build/eur --edited build/eur/mod --multiplier 2`.
+The controller 7 total falls from 480 to 320. Controllers 1 and 2
+keep 160. The same test checks object groups, finish flags and
+lap times exported by the shared routine.
+
 For the [course 5 object pattern](formats/race.md#choose-the-course-5-object-pattern),
 run `python tools/check_race_pattern.py build/eur` on the original.
 After changing the macro to 2 and running `ninja mod`, add

@@ -1198,7 +1198,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     The [course 5 pattern](formats/race.md#choose-the-course-5-object-pattern)
     changes timing and object weights from the story handler. The
     [pickup values](formats/race.md#change-course-5-pickup-values) link
-    from C. The direct story return pays the sum through variable 21.
+    from C. The [result exporter](formats/race.md#change-the-race-pickup-multiplier)
+    also links from C. It applies the controller bonus before the direct
+    story return pays the sum through variable 21.
     Check the separate results screen and replay the original route
     from `lan03`.
     The [steering check](formats/race.md#slow-the-steering-of-one-frame)

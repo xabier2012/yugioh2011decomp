@@ -1205,6 +1205,50 @@ ninja sha1 mod
 python tools/check_race_steering.py build/eur/mod --driver-cues stock
 ```
 
+## Change the race pickup multiplier
+
+In [race_result.c](../../src/ov029/race_result.c), change
+`RACE_PICKUP_MULTIPLIER` from 3 to 2. Keep the three original pickup
+values and the original scripts for the ARM comparison.
+
+```sh
+ninja mod
+python tools/check_race_pattern.py build/eur --edited build/eur/mod --multiplier 2
+```
+
+With one pickup each of types 2, 3 and 4, the sum is 160. The check
+uses the flags produced by `DuelRunner_ApplyEquipment` for each controller.
+Controllers 1 and 2 keep 160. Controller 7 (KPC-DG) sets bit 9 of the
+word at settings +0xB8 and gives 320 instead of 480. The rule applies
+whenever the bit is set. Only the instruction at 0x02169C54 changes
+in overlay 29 in the default layout.
+
+`Race_ExportResult` multiplies the accumulated value in place. Export
+once per race. The [direct story payment](#change-course-5-pickup-values)
+uses the full word. Keep the final sum within 0 to 32,767. The linked
+test checks the amount passed to variable 21, the balance cap and a
+loss without payment. It also checks the independent course tag and
+[other result fields](../code_progress.md#race-finish).
+
+**Controlled comparison in melonDS.** Use the [temporary course 5
+request](#choose-the-course-5-object-pattern) with pattern 0. For each
+factor, prepare a fresh race and [place object 2 at the rider](#change-course-5-pickup-values).
+After contact, note the sum and count at context +0xC and +0x10.
+In mode 5, set bit 9 at settings +0xB8, preserving the other bits,
+and copy the eight elapsed bytes at +0x10 to the limit at +0x18.
+Break at `Race_ExportResult` and again at its return address. Compare
+the total at `data_020b6d90` +0x38 with the input sum times the factor,
+and verify that +0x3C retains the count.
+
+The original run had already collected one object worth 10 before
+the prepared contact. It exported 60 from 20 with two pickups. The
+edited run exported 20 from 10 with one pickup. Both kept the count.
+These are controlled finishes with different starting sums. The
+same-input comparison and the direct story payout were checked in ARM.
+
+Restore 3, the script and the original configure options. Run
+`ninja sha1 mod` and, if using the temporary script, `ninja pac-sha1`.
+
 ## Change course 5 pickup values
 
 Edit `gRacePickupValues` in [race_pickups.c](../../src/ov029/race_pickups.c).

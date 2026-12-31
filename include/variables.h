@@ -148,7 +148,10 @@ typedef struct {
     /* 0x038 */ u32 unk_38;
     /* 0x03C */ u8 unk_03C[0xB00 - 0x3C];
     /* 0xB00 */ DuelSetup duelSetup;
-    /* 0x12E8 */ u8 unk_12E8[0x14CC - 0x12E8];
+    /* 0x12E8 */ u8 unk_12E8[0x14B8 - 0x12E8];
+    /* 0x14B8 */ u8 raceObject0Count;
+    /* 0x14B9 */ u8 raceObject1Count;
+    /* 0x14BA */ u8 unk_14BA[0x14CC - 0x14BA];
     /* 0x14CC */ s32 storyParamsA[2];
     /* 0x14D4 */ s32 storyParamsB[3];
     /* 0x14E0 */ DisplayTransfer transfers[DISPLAY_TRANSFER_COUNT];
@@ -203,7 +206,10 @@ typedef struct {
     /* 0x30 */ u32 unk_30;
     /* 0x34 */ u32 unk_34 : 1;
     /* 0x34 */ u32 alternateResult : 1;
-    /* 0x38 */ u8 unk_38[8];
+    /* 0x38 */ u16 unk_38;
+    /* 0x3A */ u16 racePickupValue;
+    /* 0x3C */ u16 raceCourseValue;
+    /* 0x3E */ u16 raceObjectPattern;
     /* 0x40 */ s32 unk_40;
     /* 0x44 */ s32 requestOverlay42;
     /* 0x48 */ s32 unk_48;
@@ -232,6 +238,7 @@ extern DuelRecordState data_020b988c;
 
 extern DisplayState data_020b908c;
 extern DisplayEffects data_020b910c;
+extern u32 data_020b9140; // Same word as the flags at DisplayEffects +0x34.
 
 // The loader and heap manager also address some of these fields separately.
 typedef struct {

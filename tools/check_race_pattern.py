@@ -55,7 +55,7 @@ def race_machine(link, overlay):
     return game
 
 
-def check_objects(link, settings, pattern, values):
+def check_objects(link, settings, pattern, values, multiplier):
     game = race_machine(link, "ov029")
     cpu, addr = game.cpu, game.addr
 
@@ -115,15 +115,19 @@ def check_objects(link, settings, pattern, values):
     result = addr["data_020b6d90"]
     effects = addr["data_020b910c"]
     dp = addr["gSaveProfile"] + DUEL_POINTS
-    for controller in (1, 7):
+    equipment = {}
+    for controller in (1, 2, 7):
         cpu.mem_write(result, settings)
         cpu.mem_write(addr["gSaveProfile"] + 0x2E, bytes((4, 1, controller)) + bytes(7) + b"\xff" * 28)
         game.call("DuelRunner_ApplyEquipment", thumb=False)
-        expect("equipment multiplier", word(result + 0xB8) & 0x200, 0x200 if controller == 7 else 0)
+        equipment[controller] = word(result + 0xB8)
+        expect("equipment multiplier", equipment[controller] & 0x200, 0x200 if controller == 7 else 0)
 
     reports = []
     store(options + 4, 5)  # Course 5 overrides the requested mode during setup.
-    for flags, initial in ((0, 0), (0x100, 0), (0x200, 0), (0x300, 65535), (0, 0xFFFFFFFF)):
+    cases = [(flags, 0) for flags in equipment.values()]
+    cases.extend(((0x100, 0), (0x300, 65535), (0, 0xFFFFFFFF)))
+    for flags, initial in cases:
         cpu.mem_write(context, bytes(0x20000))
         store(context, options)
         store(context + 0x178, driver)
@@ -149,18 +153,65 @@ def check_objects(link, settings, pattern, values):
             expect("all counters", tuple(word(context + i) for i in (4, 8, 12, 16)),
                    (int(index >= 1), 1, total, max(0, index - 1)))
         game.call("Race_ExportResult", thumb=False)
-        final = total * (3 if flags & 0x200 else 1) & 0xFFFFFFFF
+        final = total * (multiplier if flags & 0x200 else 1) & 0xFFFFFFFF
         expect("total in context", word(context + 12), final)
         expect("result counters", tuple(word(result + i) for i in (0x38, 0x3C, 0x40, 0x44)), (final, 3, 1, 1))
         expect("result halfword", word(effects + 0x3A) & 0xFFFF, final & 0xFFFF)
         expect("course tag", word(result + 0x30), word(options + 0x2AC) | (0x4000 if flags & 0x100 else 0))
         expect("DP after export", word(dp), 1234)
         print(f"flags {flags:#x}, initial {initial}: total {final}, halfword {final & 0xFFFF}")
-        if not initial and flags in (0, 0x200):
+        if not initial and flags in equipment.values():
             expect("success", word(effects + 0x34) & 2, 0)
             expect("returned mode and pattern", (word(result + 4), word(result + 0x34)), (5, pattern))
             reports.append((bytes(cpu.mem_read(result, 0x60)), final))
+    check_results(game, context, driver, options, result, effects)
     return reports
+
+
+def check_results(game, context, driver, options, result, effects):
+    """Cover the other fields written alongside the reward, including signed tests."""
+    cpu, addr = game.cpu, game.addr
+
+    def put(base, offset, fmt, *values):
+        cpu.mem_write(base + offset, struct.pack("<" + fmt, *values))
+
+    def get(offset, fmt="I"):
+        return struct.unpack("<" + fmt, cpu.mem_read(result + offset, struct.calcsize("<" + fmt)))
+
+    # At exactly 33514 ticks the report gains 64000 ms. Stop at a repeated time.
+    for mode, position, status, life, failed, mask in (
+        (0, 1, 0, 0, True, 0), (2, 1, 0, 1, False, 7),
+        (3, 1, 0, 1, True, 5), (5, 1, 6, 0, False, 2),
+        (6, 0, 0, 0, False, 1), (6, 1, 0, 0, True, 4),
+    ):
+        cpu.mem_write(context, bytes(0x20000))
+        put(context, 0, "I", options)
+        put(context, 0x178, "I", driver)
+        put(context, 0x110, "I", status)
+        put(context, 0x58, "i", -1)
+        put(context, 0x736C, "i", position)
+        put(driver, 0x540, "i", life)
+        put(options, 4, "I", mode)
+        put(options, 0xB8, "I", 0)
+        put(options, 0x10, "QQ", 33514, 2 * 33514)
+        put(context, 0x64, "QQQ", 33514, 3 * 33514, 3 * 33514)
+        put(effects, 0x34, "I", 0x55)
+        # One failing member must clear its whole group. Ignore the two outer types.
+        if mask:
+            put(context, 0x7424, "I", 9)
+            for i, kind in enumerate(range(10, 19)):
+                obj = context + 0x7428 + i * 0x3E0
+                put(obj, 0, "I", kind)
+                put(obj, 0x170, "I", int(kind in (10, 18) or (kind == 12 and not mask & 1)
+                                         or (kind == 15 and not mask & 2)))
+                put(obj, 0x1E8, "i", -1 if kind == 16 or mask & 4 else 0)
+        game.call("Race_ExportResult", thumb=False)
+        expect("object groups", get(0x4C), (mask,))
+        expect("elapsed and limit", get(0x24, "II"), (64000, 128000))
+        laps = (position, 64000, 128000, 0) if mode in (2, 3, 6) else (0,) * 4
+        expect("position and lap differences", get(0x50, "4i"), laps)
+        expect("result bit only", cpu.mem_read(effects + 0x34, 4), struct.pack("<I", 0x57 if failed else 0x55))
+        expect("shared report", cpu.mem_read(addr["gRaceState"] + 0x14, 4), struct.pack("<I", result))
 
 
 def story_rewards(link, reports):
@@ -249,22 +300,25 @@ def main():
     parser.add_argument("--pattern", type=int, choices=range(3), default=0)
     parser.add_argument("--values", type=int, nargs=3, default=(10, 50, 100), metavar=("OBJ2", "OBJ3", "OBJ4"),
                         help="expected values before the export multiplier")
+    parser.add_argument("--multiplier", type=int, default=3, help="expected bonus factor in Race_ExportResult")
     args = parser.parse_args()
+    if not 0 <= args.multiplier <= 0xFFFFFFFF:
+        parser.error("multiplier must fit in an unsigned 32-bit word")
     if any(not 0 <= v <= 0xFFFFFFFF for v in args.values):
         parser.error("pickup values must fit in unsigned 32-bit words")
     if args.pattern and not args.edited:
         parser.error("supply --edited with a nonzero pattern")
     link = args.edited or args.base
     settings = compare(args.base, link, args.pattern)
-    reports = check_objects(link, settings, args.pattern, args.values)
-    if sum(args.values) * 3 > 32767:
-        print("Warning: the tripled set exceeds the positive story variable range")
+    reports = check_objects(link, settings, args.pattern, args.values, args.multiplier)
+    if sum(args.values) * max(1, args.multiplier) > 32767:
+        print("Warning: the pickup total exceeds the positive story variable range")
     payout = Payout(link, pac.nitrofs_files((link / ROM).read_bytes()))
     payout.rewards = sorted(set(story_rewards(link, reports)))
     payout.story_requests("black01", False)
     expect("script balance checks", payout.checked, len(payout.rewards) * 2)
     print(f"{link} OK: pattern {args.pattern}, seven story requests, seven controls, "
-          f"five exports and {payout.checked} script balance checks")
+          f"six pickup exports at factor {args.multiplier}, six result cases and {payout.checked} script balance checks")
 
 
 if __name__ == "__main__":

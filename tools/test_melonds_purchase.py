@@ -45,6 +45,35 @@ def purchase():
     return cart, output, packs
 
 
+@pytest.mark.parametrize(("rarity", "cleared"), [(4, 0x50), (3, 0x44), (2, 0x14)])
+def test_counter_writeback_uses_the_drawn_tier(purchase, rarity, cleared):
+    cart, output, packs = purchase
+    packs[8 * 5] = rarity
+    first, second = PROFILES
+    output[first + 0x2279] = 0x54
+    output[first + 0x22E1] = output[second + 0x22E1] = 0xA8
+    output[second + COLLECTION:second + COLLECTION + 3] = bytes([0x10, 0x11, 0x11])
+    output[second + COLLECTION + FLAGS + 5] = 0x19
+    output[second + 0x227A] = 9
+
+    def run(mode, value):
+        output[second + 0x2279] = value
+        for offset in PROFILES:
+            end = offset + PROFILE_SIZE - 4
+            struct.pack_into("<I", output, end, zlib.crc32(output[offset:end]))
+        cart.cpu.mem_read.return_value = output[second:second + PROFILE_SIZE]
+        return check_purchase(cart, output, packs, 150, counters=mode)
+
+    expected = dict.fromkeys(range(1, 6), 1)
+    assert run("row", 0x54) == run("pack", cleared) == expected
+    for mode, value in (("row", cleared), ("pack", 0x54), ("pack", 0)):
+        with pytest.raises(SystemExit, match="pack 6 after purchase"):
+            run(mode, value)
+    output[second + 0x22E1] ^= 1
+    with pytest.raises(SystemExit, match="pack 32 counters unchanged"):
+        run("pack", cleared)
+
+
 def test_repeated_card_counts_twice_but_only_once_for_coverage(purchase):
     cart, output, packs = purchase
     assert check_purchase(cart, output, packs, 150) == {1: 2, 2: 1, 3: 1, 4: 1}
@@ -343,7 +372,7 @@ def test_reopen_checks_the_two_visible_boxes_and_empty_cart(monkeypatch, price):
 @pytest.mark.parametrize(("price", "split"), [(100, False), (150, False), (150, True)])
 def test_retry_only_on_the_same_pack_or_deck_preview(monkeypatch, price, split):
     clock = Mock()
-    clock.monotonic.return_value = 10
+    clock.monotonic.return_value = 7
     press = Mock()
     monkeypatch.setattr(shop, "time", clock)
     monkeypatch.setattr(shop, "press", press)
@@ -363,8 +392,15 @@ def test_retry_only_on_the_same_pack_or_deck_preview(monkeypatch, price, split):
         title = (55, 197, 196, 211)
         assert show({shop.STORY: shop.STEPS[4][2], title: 0x515D3645}) == ["Down"]
         assert show({title: 0x738047C9}) == ["A"]
-        for help_crc, key in ((0x3B6241BA, "Down"), (0xB6134BEB, "Down"), (0x5763B792, "A")):
-            assert show({shop.HELP: help_crc}) == [key]
+        assert show({shop.HELP: 0x3B6241BA}) == ["Down"]
+        turbo = {shop.TITLE: 0x790C5A8C, shop.HELP: 0xB6134BEB}
+        assert show(turbo) == ["Down"]
+        assert not show(turbo)
+        clock.monotonic.return_value = 10
+        assert not show({shop.HELP: turbo[shop.HELP]})
+        assert show(turbo) == ["Down"]
+        assert not show(turbo)
+        assert show({shop.HELP: 0x5763B792}) == ["A"]
         menu = {shop.TITLE: 0x790C5A8C, shop.HELP: 0x5763B792}
         assert not show(menu)
         clock.monotonic.return_value = 13

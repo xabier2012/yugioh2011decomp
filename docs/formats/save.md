@@ -290,6 +290,59 @@ least four distinct commons and at least one candidate for each tier
 that can occur. Otherwise the draw can retry indefinitely or divide
 by zero.
 
+## Save booster counters by pack ID
+
+Set `SHOP_SAVE_COUNTERS_BY_PACK` to `TRUE` in
+[shop_purchase.c](../../src/ov010/shop_purchase.c). This changes which
+[draw counters](#choose-the-fifth-card-rarity-in-rise-of-destiny)
+survive a purchase. It keeps the original card pools, prices and
+structure deck rules.
+
+```sh
+# Start with FALSE.
+python tools/check_shop_list.py build/eur
+python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur --counters row
+# Enable the edit.
+ninja mod
+python tools/check_shop_list.py build/eur/mod --by-pack
+python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod --counters pack
+# Restore FALSE.
+ninja sha1 mod
+```
+
+The shop builds a compact list. The availability mask uses bit
+`pack ID - 1`. The original function at 0x0214DA10 tests the bit for
+the zero-based row instead. It writes the low byte of the row's
+counters to profile +0x2265 + 4 × (ID − 1). Selection controls a
+separate update of the state and new marker.
+
+| Pack 5 | Rows of packs 6 and 32 | Original saves | Edit saves |
+| --- | --- | --- | --- |
+| Locked | 4 and 5 | 32 only | 6 and 32 |
+| Available | 5 and 6 | 6 only | 6 and 32 |
+
+The [ARM test](../../tools/check_shop_list.py) stages distinct counters
+after building each list. It compares the entire profile and rebuilds
+the rows without resetting the save. The original also visits empty
+rows. A set mask bit there can write to the opaque byte at +0x2261
+because the row ID is zero. The edit ignores unused rows, checks the
+ID before shifting and writes counters only for available boosters.
+Buying Dragon's Roar still clears its stock and the high byte at +0x2814.
+
+The [melonDS test](../../tools/check_melonds_purchase.py) starts with
+pack 5 locked and an empty collection. It seeds one miss per tier in
+pack 6 (0x54) and two per tier in pack 32 (0xA8). Buy a single
+RISE OF DESTINY booster for 150 DP. Expect 350 DP, five new cards
+and 9% coverage. The original leaves 0x54 at +0x2279. The edit clears
+only the drawn tier. Fifth-card rarity 4 gives 0x50, rarity 3 gives
+0x44 and rarity 2 gives 0x14. Pack 32 stays at 0xA8. The linked ARM
+loader checks these bytes again from the emulator's save. In
+melonDS the original kept 0x54 with rarity 3. The edit saved 0x14
+with rarity 2. The cards vary between runs. The ARM test uses
+identical counter inputs on both links to isolate the writeback.
+The edit grows this function from 256 to 288 bytes and moves the
+purchase call from 0x02155770 to 0x02155790.
+
 ## Discount a booster as the collection grows
 
 In [shop_list.c](../../src/ov010/shop_list.c), set `SHOP_PACK_6_PRICE`
@@ -406,8 +459,8 @@ appends the structure deck. `ShopList_UpdateCompletion` counts acquired
 cards and writes the percentage to profile +0x2264 + 4 × (ID − 1) + 2.
 Deck rows have −1 instead of a percentage. `ShopList_UpdateTotal`
 checks all 81 slots, including unused ones, and writes work +0x10A8.
-Keep the row order intact. The writeback at 0x0214DA10 tests a mask
-bit by position before it indexes a profile record by ID.
+Keep the row order intact. The original [purchase writeback](#save-booster-counters-by-pack-id)
+tests a mask bit by position before it indexes a profile record by ID.
 
 ## Unlock pack 6 earlier in the shop
 

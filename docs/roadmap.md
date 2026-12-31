@@ -1000,8 +1000,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     now reaches the saved collection with duplicates. [Independent tiers for two boxes](formats/save.md#set-different-rarities-for-two-boxes)
     cover packs 6 and 32 with Dragon's Roar. The [collection discount](formats/save.md#discount-a-booster-as-the-collection-grows)
     covers a second boot in melonDS. Both boxes refill and the deck
-    stays sold out. Check display limits and how the shop writes back
-    draw counters when visible row numbers differ from pack IDs.
+    stays sold out. [Purchase writeback](formats/save.md#save-booster-counters-by-pack-id)
+    now links from C. Check display limits and the effect of saved
+    counters on a later purchase with a partially owned card pool.
     The [bar pickup](formats/rpg_ws.md#double-a-handcuffs-dragon-pickup)
     now reaches a field save in melonDS and a reload in ARM. The
     [DP ranges](formats/rpg_ws.md#change-the-dp-range-of-a-sparkling-item)

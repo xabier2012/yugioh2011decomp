@@ -8,7 +8,8 @@ from pathlib import Path
 import pac
 from check_deck_index import expected_deck
 from check_display_cells import ARGS, SCRATCH, STACK, expect
-from check_shop_packs import PACKS, Shop
+from check_shift import destination
+from check_shop_packs import PACKS, Shop, bits
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -177,7 +178,7 @@ class ShopList(Shop):
         total(price + deck_price)
         self.checkout(price + deck_price - 1, False)
         self.checkout(price + deck_price, True)
-        self.call("func_ov010_0214da10", WORK, thumb=False)
+        self.call("ShopList_SavePurchases", WORK, thumb=False)
         expect("deck stock cleared", self.read(self.profile + 0x3326, 1), 0)
         expect("deck status", self.cpu.mem_read(self.profile + 0x2354, 4), bytes([1, 0, 0, 0]))
 
@@ -188,6 +189,53 @@ class ShopList(Shop):
             expect(f"full row {i}", self.read(ROWS + STRIDE * i + 4), 100)
             expect(f"saved percent {pack}", self.read(self.profile + PACKS + 4 * (pack - 1) + 2, 1), 100)
         expect("locked pack 5", self.read(self.profile + PACKS + 4 * 4 + 2, 1), 0)
+
+    def counter_writes(self, packs, by_pack):
+        """Keep pack IDs fixed while the fifth unlock moves both purchased rows."""
+        site = self.addr["func_ov010_02155188"] + 0x5E8
+        expect("purchase writeback", destination("arm_call", site, self.read(site)), self.addr["ShopList_SavePurchases"])
+        expect("available pack mask", self.read(WORK + 0x10AC, 12), bits(packs))
+        # Make masked writes to empty rows observable, even if the shop initialized them to zero.
+        self.cpu.mem_write(self.profile + PACKS - 3, b"\xA5")
+        for i, pack in enumerate(packs):
+            row = ROWS + STRIDE * i
+            self.cpu.mem_write(row + 0x28, struct.pack("<I", 0x100 + pack))
+            self.cpu.mem_write(self.profile + PACKS + (pack - 1) * 4 + 1, b"\xA5")
+            if pack in (6, 32, 61):
+                self.cpu.mem_write(row + 0x10, b"\x01")
+        expected = self.cpu.mem_read(self.profile, 0x3338)
+        if by_pack:
+            saved = set(packs) - {61}
+        else:
+            # With 5 locked, mask bit 5 covers row 5 (pack 32). Unlocking 5 moves 6 there.
+            saved = {1, 2, 3, 4, 5, 6} if 5 in packs else {1, 2, 3, 4, 32}
+            expected[PACKS - 3] = 0
+        for pack in saved:
+            expected[PACKS + (pack - 1) * 4 + 1] = pack
+        for pack in (6, 32, 61):
+            record = PACKS + (pack - 1) * 4
+            expected[record] = 1
+            expected[record + 3] = 0
+        expected[0x2815] = expected[0x3326] = 0
+        self.call("ShopList_SavePurchases", WORK, thumb=False)
+        actual = self.cpu.mem_read(self.profile, len(expected))
+        for pack in (6, 32, 61, 0):
+            offset = PACKS + (pack - 1) * 4 + 1
+            expect(f"counter slot {pack}, pack 5 available: {5 in packs}", actual[offset], expected[offset])
+        expect("no other profile writes", actual == expected, True)
+
+        # Rebuild from this profile without resetting the flags or injecting new counters.
+        self.cpu.mem_write(WORK, bytes(0x10E0))
+        self.icons = []
+        self.call("func_ov010_0214de78", WORK, thumb=False, limit=12000000)
+        for i, pack in enumerate(packs):
+            row = ROWS + STRIDE * i
+            expect("reopened pack ID", self.read(row, 2), pack)
+            if pack == 61:
+                expect("deck sold out", self.read(row + 0xC, 2), 0)
+            else:
+                expect("fresh box", self.read(row + 0xC, 2), 50)
+                expect(f"reopened counters {pack}", self.read(row + 0x28), expected[PACKS + (pack - 1) * 4 + 1])
 
     def coverage_price(self, price, minimum, deck_price):
         """Cross the threshold in both directions with one booster from each box selected."""
@@ -233,6 +281,7 @@ def main():
     parser.add_argument("--rom", type=Path, help="read deck.pac from this rebuilt ROM")
     parser.add_argument("--price", type=int, choices=(150, 100), default=150)
     parser.add_argument("--deck-price", type=int, choices=(2000, 1000), default=2000)
+    parser.add_argument("--by-pack", action="store_true", help="expect counters indexed by available pack ID")
     parser.add_argument("--min-percent", type=int, default=0, help="minimum pack 6 coverage for --price")
     args = parser.parse_args()
     if not 0 <= args.min_percent <= 100:
@@ -244,6 +293,8 @@ def main():
         shop.build_rows(50, False, initial, args.deck_price, age=10)
         for fifth in (False, True):
             packs = shop.build_rows(50, fifth, initial, args.deck_price, age=9)
+            shop.counter_writes(packs, args.by_pack)
+            shop.build_rows(50, fifth, initial, args.deck_price, age=9)
             shop.cart(packs, initial, args.deck_price)
             if not fifth:
                 shop.collection(packs)
@@ -252,7 +303,7 @@ def main():
         shop.structure_decks(args.rom)
         print(f"{link} OK: 21 deck loads, pack 6 at {args.price} DP from {args.min_percent}%, "
               f"Dragon's Roar at {args.deck_price} DP, "
-              "rotation, collection, mixed cart, checkout and RNG")
+              f"counters by {'pack' if args.by_pack else 'row'}, rotation, collection, mixed cart, checkout and RNG")
 
 
 if __name__ == "__main__":

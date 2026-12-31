@@ -915,6 +915,13 @@ and `python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod -
 The first checks both draws with a shared seed. The second verifies
 stock, payment and each box's coverage through a profile reload.
 
+For [booster counters](formats/save.md#save-booster-counters-by-pack-id),
+run `python tools/check_shop_list.py build/eur/mod --by-pack` and
+`python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod --counters pack`.
+On the original link omit `--by-pack` and use `--counters row`.
+The ARM test toggles pack 5 and rebuilds the shop after saving.
+The emulator uses a prepared counter byte and an empty collection.
+
 For the [collection discount](formats/save.md#discount-a-booster-as-the-collection-grows),
 run `python tools/check_shop_list.py build/eur/mod --price 100 --min-percent 9`
 and `python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod --split --reopen-price 100`.

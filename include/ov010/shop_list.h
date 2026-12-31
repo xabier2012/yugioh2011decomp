@@ -36,6 +36,7 @@ typedef struct {
     /* 0x10DC */ s32 structureDeck;
 } ShopList;
 
+void ShopList_SavePurchases(ShopList *list);
 void ShopList_UpdateCompletion(ShopList *list);
 u32 ShopList_CountBits(ShopList *list, u32 bits);
 u32 ShopList_CountSelected(ShopList *list, s32 index);

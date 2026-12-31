@@ -5,6 +5,7 @@ import zlib
 
 import pytest
 from check_melonds_new_game import check_profile
+from check_profile_recovery import damage
 from check_story_save import DIRECTORIES, DUEL_POINTS, PROFILE_SIZE, PROFILES
 
 
@@ -17,6 +18,16 @@ def cartridge(amount):
     struct.pack_into("<I", profile, DUEL_POINTS, amount)
     struct.pack_into("<I", profile, PROFILE_SIZE - 4, zlib.crc32(profile[:-4]))
     return data
+
+
+@pytest.mark.parametrize("count", (0, 1, 2))
+def test_damage_only_selected_profile_checksums(count):
+    data = cartridge(1500)
+    original = bytes(data)
+    damaged = damage(data, count)
+    assert data == original
+    changes = {i: a ^ b for i, (a, b) in enumerate(zip(damaged, original, strict=True)) if a != b}
+    assert changes == {offset + PROFILE_SIZE - 1: 1 for offset in PROFILES[:count]}
 
 
 @pytest.mark.parametrize("amount", [1500, 5000])

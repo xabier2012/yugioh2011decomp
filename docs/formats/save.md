@@ -1291,8 +1291,9 @@ the English test have flags 0x09 (acquired and new).
 
 Set `SAVE_INITIAL_DP` in [save.c](../../src/main/save.c) to an integer
 from 0 to 9,999,999. The original amount is 1,500. This sets the balance
-at profile initialization, including a reset or recovery when neither
-profile can be loaded. A valid profile supplies its own balance. A
+at profile initialization, including a reset. The
+[replacement balance](#set-dp-after-a-corrupt-profile-notice) follows
+this value by default. A valid profile supplies its own balance. A
 [retry](#duel-points-across-saves-and-retries) keeps the live balance.
 The edit leaves transaction limits, prices and rewards alone.
 
@@ -1326,6 +1327,53 @@ edit shows 5,000. Continue in the edited ROM with the original profile
 still shows 1,500 and leaves the entire 64 KiB save unchanged. The
 screen check covers this pair of amounts. Use `--initial-dp` in the
 ARM test for other amounts.
+
+### Set DP after a corrupt profile notice
+
+In [save.c](../../src/main/save.c), leave `SAVE_INITIAL_DP` at 1500
+and change `SAVE_RECOVERY_DP` from `SAVE_INITIAL_DP` to 5000 after
+building the original ROM. Valid amounts range from 0 to 9,999,999.
+This applies when a valid directory lists a profile and both copies
+fail the startup check. The game still deletes the
+damaged save. This changes the balance of the replacement profile
+without recovering lost progress.
+
+[Startup](../../src/main/game_startup.c) calls `Save_IsProfileCorrupt`
+before `Save_Load`. The [notice](../../src/main/save_notice.c) rewrites
+the signature and clears the directory tags. The mod remembers the
+failed probe in RAM across repeated profile resets. The first successful
+directory write with a profile clears that flag. Restarting before
+saving also loses it. An empty cartridge or a signature error alone
+does not set it.
+
+```sh
+ninja sha1
+python tools/check_profile_recovery.py build/eur
+# Set SAVE_RECOVERY_DP to 5000.
+ninja mod
+python tools/check_profile_recovery.py build/eur/mod --recovery-dp 5000 --melonds C:/tools/melonDS.exe
+# Restore SAVE_RECOVERY_DP to SAVE_INITIAL_DP.
+ninja sha1 mod
+```
+
+The [check](../../tools/check_profile_recovery.py) creates its own
+64 KiB cartridge with two generations. It flips a checksum bit in
+each selected profile and leaves both directories intact.
+A separate blank cartridge starts with 1,500 DP in both builds.
+
+| Damaged profiles | Original DP | Edited DP |
+| --- | ---: | ---: |
+| Neither | 1,410 | 1,410 |
+| Newest only | 1,510 | 1,510 |
+| Both, then New Game | 1,500 | 5,000 |
+| Another reset after saving | 1,500 | 1,500 |
+
+The ARM test runs the probe, loading, saving and retry logic with
+simulated cartridge transfers. It calls the two notice writes directly
+and skips display, starter deck and limit setup. The Windows melonDS
+1.1 check uses only the two damaged copies. It waits for the English
+deletion confirmation, starts New Game and checks the menu and first
+saved profile. Omit `--melonds` for ARM alone.
 
 ### Duel Points across saves and retries
 

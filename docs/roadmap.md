@@ -447,6 +447,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    while keeping the result and Nico's next invitation.
    [Set starting DP](formats/save.md#change-starting-duel-points) and
    compare New Game with Continue from an earlier save in melonDS.
+   [Set a separate balance after profile corruption](formats/save.md#set-dp-after-a-corrupt-profile-notice)
+   and test the fallback to an older save.
    [Cap download counters](formats/save.md#limit-downloaded-duel-results)
    in overlay 7 and reload two records from a simulated cartridge.
    [Change the main menu limit](formats/save.md#change-only-the-main-menu-limit)

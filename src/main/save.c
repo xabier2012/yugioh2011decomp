@@ -80,6 +80,15 @@ u16 GetCRC16(u32 seed, const void *buf, u32 size);
 #error SAVE_INITIAL_DP must be between 0 and 9999999
 #endif
 
+// Only the first replacement profile after the startup corruption notice.
+#define SAVE_RECOVERY_DP SAVE_INITIAL_DP
+#if SAVE_RECOVERY_DP < 0 || SAVE_RECOVERY_DP > 9999999
+#error SAVE_RECOVERY_DP must be between 0 and 9999999
+#endif
+#if SAVE_RECOVERY_DP != SAVE_INITIAL_DP
+static BOOL sReplacingCorruptProfile;
+#endif
+
 #define EVENT_UNSET 0x3FF
 #define SAVE_TRANSFER_READ 6
 #define SAVE_TRANSFER_WRITE 8
@@ -265,6 +274,11 @@ BOOL Save_WriteDirectory(void) {
     if (length) {
         gSaveIoError |= !Save_WriteBackup(address, dir, length);
     }
+#if SAVE_RECOVERY_DP != SAVE_INITIAL_DP
+    if (!gSaveIoError && directory->hasProfile) {
+        sReplacingCorruptProfile = FALSE;
+    }
+#endif
     return gSaveIoError;
 }
 
@@ -1198,6 +1212,10 @@ BOOL Save_IsProfileCorrupt(void) {
         Heap_Free(profile);
     }
     Save_ReportIoError();
+#if SAVE_RECOVERY_DP != SAVE_INITIAL_DP
+    // The notice clears the directory tags before Save_Load can inspect them.
+    sReplacingCorruptProfile = failed;
+#endif
     return failed;
 }
 
@@ -1896,7 +1914,11 @@ void Save_InitProfile(void) {
     for (i = 0; i < 8; i++) {
         SAVE_PROFILE->unk_3327[i] = 0;
     }
+#if SAVE_RECOVERY_DP != SAVE_INITIAL_DP
+    SAVE_PROFILE->duelPoints = sReplacingCorruptProfile ? SAVE_RECOVERY_DP : SAVE_INITIAL_DP;
+#else
     SAVE_PROFILE->duelPoints = SAVE_INITIAL_DP;
+#endif
     SAVE_PROFILE->language = language;
     SAVE_PROFILE->playerName[0] = 0;
     SaveProfile *profile = SAVE_PROFILE;

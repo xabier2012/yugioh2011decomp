@@ -37,8 +37,11 @@ SETUP = (
 DIGITS = {0xCCBD4B83: "1", 0xA4A0CEDA: "5", 0x3218D092: "0"}
 
 
-def play(root, amount, resume):
+def play(root, amount, resume, *, recovery=False):
     steps = (STEPS[0],) if resume else SETUP
+    if recovery:
+        # Wait for the deletion confirmation before starting a replacement profile.
+        steps = (("deleted save", (17, 264, 238, 314), 0xB0695641, "A"), *SETUP)
     index = 0
 
     def inspect(user, hwnd, image):

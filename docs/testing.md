@@ -71,6 +71,10 @@ For [starting DP](formats/save.md#change-starting-duel-points), pass
 `--initial-dp` to `check_story_save.py` on the edited link, then check
 the starter decks and the New Game and Continue paths. The boot test
 alone stops before the profile is saved.
+For [corrupt profiles](formats/save.md#set-dp-after-a-corrupt-profile-notice),
+run `check_profile_recovery.py` with the link and `--recovery-dp`.
+Add `--melonds` and the executable path to check the deletion notice,
+menu and replacement save. The script creates disposable cartridges.
 For a [story price edit](formats/rpg_ws.md#change-a-price-in-one-place),
 use `--script bik01` or the affected script in `check_story_prices.py`
 and `check_story_save_menu.py` with `--rom` pointing to the rebuilt PAC ROM.

@@ -61,8 +61,9 @@ The [ARM9 code map](docs/arm9_main.md) covers cartridge and archive reads, decks
 script interpreter, [card data and archetypes](docs/formats/cards.md) and
 [cartridge saves](docs/formats/save.md). You can [edit either starter deck](docs/formats/cards.md#change-a-starter-card),
 including [Extra and Side](docs/formats/cards.md#change-extra-and-side-together),
-or [set the starting Duel Points](docs/formats/save.md#change-starting-duel-points)
-and verify that Continue preserves an existing profile.
+or [set the starting Duel Points](docs/formats/save.md#change-starting-duel-points).
+[Choose a separate balance after profile corruption](docs/formats/save.md#set-dp-after-a-corrupt-profile-notice)
+and verify that a surviving copy keeps its own balance.
 [Choose who starts a shop duel](docs/formats/rpg_ws.md#choose-who-starts-a-shop-duel)
 and [see a starter edit in the opening hand](docs/formats/cards.md#follow-a-starter-into-a-duel).
 You can also [borrow Narumi's deck for one duel](docs/formats/cards.md#borrow-narumis-deck-for-one-duel)

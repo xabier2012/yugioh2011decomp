@@ -34,7 +34,7 @@ class Draw(Shop):
     def draw(self, name, *args):
         return self.call("ShopDraw_" + name, DRAW, *args, thumb=False, limit=2000000)
 
-    def orders(self, override):
+    def orders(self, override, tier32):
         self.cpu.mem_write(self.work, bytes(0x10E0))
         self.store(DRAW + 0xCC10, "h", 3)
         self.store(self.rows, "H", 6)
@@ -44,7 +44,7 @@ class Draw(Shop):
         self.store(second, "H", 32)
         self.store(second + 0x10, "I", 1)
         self.store(second + 0x18, "I", 2)
-        for order, (row, offset, tier) in enumerate(((0, 0, override or 2), (0, 1, override or 1), (3, 0, 2))):
+        for order, (row, offset, tier) in enumerate(((0, 0, override or 2), (0, 1, override or 1), (3, 0, tier32 or 2))):
             expect("row", self.draw("GetRowIndex", order), row)
             expect("offset", self.draw("GetRowOffset", order), offset)
             expect("tier", self.draw("GetTier", order, 0), tier)
@@ -88,6 +88,38 @@ class Draw(Shop):
         self.store(row + 0x14, "I", 0)
         self.store(DRAW + 0xCC10, "h", 1)
         expect("one booster and a deck", self.draw("GetRowOffset", 0), 0)
+
+    def split(self, tier6, tier32):
+        """One slot in each box, with Dragon's Roar still selected."""
+        self.reset(50)
+        self.cpu.mem_write(self.work, bytes(0x10E0))
+        first = self.rows + 4 * 0x34
+        second = first + 0x34
+        deck = self.rows + 8 * 0x34
+        self.store(first, "H", 6)
+        self.store(first + 0x10, "I", 1)
+        self.store(first + 0x18, "I", 1)
+        self.store(second, "H", 32)
+        self.store(second + 0x14, "I", 1 << 17)
+        self.store(second + 0x24, "I", 2 << 2)
+        self.store(deck, "H", 61)
+        self.store(deck + 0x10, "I", 1)
+        self.store(DRAW + 0xCC10, "h", 2)
+        self.store(self.work + 0x10BC, "I", 1)
+        # Pack 32 continues from pack 6's final seed, without a reset.
+        draws = (DRAWS[6], ((7535, 7541, 7530, 4964), (6653, 7547, 7549), 0x6DF109FD))
+        for order, (pack, tier) in enumerate(((6, tier6 or 1), (32, tier32 or 2))):
+            expect("split row", self.draw("GetRowIndex", order), 4 + order)
+            expect("split offset", self.draw("GetRowOffset", order), 0)
+            self.call("Card_ListPackCards", pack, DRAW + 0x88BC, 4306, limit=3000000)
+            self.draw("FillBooster", OUT, order)
+            common, last, seed = draws[order]
+            expect(f"pack {pack} draw", struct.unpack("<5H", self.cpu.mem_read(OUT, 10)), (*common, last[tier - 1]))
+            expect(f"seed after {pack}", self.word(self.work + 0x10BC), seed)
+            expect("consume tier", self.draw("GetTier", order, 1), tier)
+            expect("first box", self.word(first + 0x18), 0)
+            expect("second box", self.word(second + 0x24), 0 if order else 2 << 2)
+            expect("deck selection intact", self.word(deck + 0x10), 1)
 
     def cursors(self):
         base = self.addr["gShopDrawCursors"]
@@ -172,17 +204,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--tier", type=int, choices=(1, 2, 3), help="expect this pack 6 tier override")
+    parser.add_argument("--tier32", type=int, choices=(1, 2, 3), help="expect this pack 32 tier override")
     parser.add_argument("--booster-only", action="store_true", help="ignore structure decks in box offsets")
     args = parser.parse_args()
     for link in args.links:
         shop = Draw(link)
         shop.cursors()
-        shop.orders(args.tier)
+        shop.orders(args.tier, args.tier32)
+        shop.split(args.tier, args.tier32)
         shop.mixed(args.tier, args.booster_only)
         shop.boosters(6, args.tier)
-        shop.boosters(32, None)
+        shop.boosters(32, args.tier32)
         print(f"{link} OK: slots 1 and 50, mixed offsets {('0,1' if args.booster_only else '1,0')}, "
-              f"54 cursors, filters, pack 6 tier {args.tier or 'stock'}, pack 32, counters and RNG")
+              f"54 cursors, filters, pack 6 tier {args.tier or 'stock'}, pack 32 tier {args.tier32 or 'stock'}, "
+              "split cart, counters and RNG")
 
 
 if __name__ == "__main__":

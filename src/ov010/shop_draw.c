@@ -13,6 +13,10 @@
 #if SHOP_PACK_6_TIER < 0 || SHOP_PACK_6_TIER > 3
 #error SHOP_PACK_6_TIER must be between 0 and 3
 #endif
+#define SHOP_PACK_32_TIER 0
+#if SHOP_PACK_32_TIER < 0 || SHOP_PACK_32_TIER > 3
+#error SHOP_PACK_32_TIER must be between 0 and 3
+#endif
 
 // The filter addresses the rows directly, 0x30 bytes into gShopList.
 extern ShopList gShopList;
@@ -65,6 +69,11 @@ s32 ShopDraw_GetTier(ShopDraw *draw, s32 order, BOOL clear)
 #if SHOP_PACK_6_TIER != 0
     if (list->rows[row].pack == 6) {
         return SHOP_PACK_6_TIER;
+    }
+#endif
+#if SHOP_PACK_32_TIER != 0
+    if (list->rows[row].pack == 32) {
+        return SHOP_PACK_32_TIER;
     }
 #endif
     if (tier == 0) {

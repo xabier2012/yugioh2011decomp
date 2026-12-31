@@ -149,6 +149,43 @@ def test_starter_deck_extra_and_pack_coverage(purchase, shared):
         check_purchase(cart, output, packs, 150, deck=deck, deck_price=2000, starter=True)
 
 
+@pytest.mark.parametrize("shared", [False, True])
+def test_split_cart_uses_secondary_pack_and_rarity(purchase, shared):
+    _, _, packs = purchase
+    for i in range(60, 110):
+        packs[8 * i + 4] = 32
+    packs[8 * 5] = 3
+    packs[8 * 64 + 1] = 2
+    before = bytes(PROFILE_SIZE)
+    after = bytearray(before)
+    # Dragon's Roar adds one Synchro card, possibly already drawn.
+    deck = {64 if shared else 65: 1, **dict.fromkeys(range(120, 133), 3)}
+    draws = dict.fromkeys([*range(1, 6), *range(60, 65)], 1)
+    for group in (deck, draws):
+        for i, count in group.items():
+            after[COLLECTION + i // 2] += count << (4 * (i % 2))
+            after[COLLECTION + FLAGS + i] = 0x19
+    after[0x2278:0x227C] = bytes([1, 0, 9, 0])
+    after[0x22E0:0x22E4] = bytes([1, 0, 10 if shared else 12, 0])
+    received = shop.check_cards(before, after, packs, deck, 2, split=True)
+    assert received == draws
+    assert shop.split_rarities(received, packs, 2, 3) == [3, 2]
+    with pytest.raises(SystemExit, match="fifth rarity"):
+        shop.split_rarities(received, packs, 2, 1)
+    after[0x22E2] ^= 1
+    with pytest.raises(SystemExit, match="pack 32 after purchase"):
+        shop.check_cards(before, after, packs, deck, 2, split=True)
+    after[0x22E2] ^= 1
+    for value in (32, 6):
+        packs[8 * 60 + 3] = value
+        packs[8 * 60 + 4] = 32 if value == 6 else 0
+        with pytest.raises(SystemExit, match="matches one box"):
+            shop.check_cards(before, after, packs, deck, 2, split=True)
+    packs[8 * 60 + 4] = 0
+    with pytest.raises(SystemExit, match="pack 6 copies"):
+        shop.check_cards(before, after, packs, deck, 2, split=True)
+
+
 def test_two_boosters_can_share_commons_and_the_fifth_card():
     packs = bytearray(8 * 7)
     packs[8 * 5] = 3
@@ -188,8 +225,8 @@ def test_two_boosters_and_deck_reload(purchase):
         check_purchase(cart, output, packs, 150, **options)
 
 
-@pytest.mark.parametrize("price", [100, 150])
-def test_retry_only_on_the_same_pack_or_deck_preview(monkeypatch, price):
+@pytest.mark.parametrize(("price", "split"), [(100, False), (150, False), (150, True)])
+def test_retry_only_on_the_same_pack_or_deck_preview(monkeypatch, price, split):
     clock = Mock()
     clock.monotonic.return_value = 10
     press = Mock()
@@ -213,10 +250,16 @@ def test_retry_only_on_the_same_pack_or_deck_preview(monkeypatch, price):
         assert show({title: 0x738047C9}) == ["A"]
         for help_crc, key in ((0x3B6241BA, "Down"), (0xB6134BEB, "Down"), (0x5763B792, "A")):
             assert show({shop.HELP: help_crc}) == [key]
+        menu = {shop.TITLE: 0x790C5A8C, shop.HELP: 0x5763B792}
+        assert not show(menu)
+        clock.monotonic.return_value = 13
+        assert not show({shop.TITLE: menu[shop.TITLE]})
+        assert show(menu) == ["A"]
+        assert not show(menu)
         first = {shop.TITLE: 0x22EAB1D8, shop.ACTIONS: 0xA1CD92BF}
         assert show(first) == ["Right"]
         assert not show(first)
-        clock.monotonic.return_value = 13
+        clock.monotonic.return_value = 16
         assert not show({shop.TITLE: first[shop.TITLE]})
         assert not show({**first, shop.TITLE: shop.RISE})
         assert show(first) == ["Right"]
@@ -229,15 +272,42 @@ def test_retry_only_on_the_same_pack_or_deck_preview(monkeypatch, price):
         box = {shop.TITLE: shop.RISE, shop.BALANCE: 0xAF48C460, (52, 198, 98, 210): shop.PRICES[150][0]}
         assert show({**box, (15, 229, 60, 243): 0xDB78F314}) == ["A"]
         one = {**box, shop.TOTAL: shop.PRICES[150][1]}
+        if split:
+            assert show(one) == ["B"]
+            marked = {**one, (22, 240, 50, 268): 0x938A97AE}
+            assert not show(marked)
+            clock.monotonic.return_value += 3
+            assert not show(one)
+            assert show(marked) == ["B"]
+            assert not show(marked)
+            row = {shop.DECK_ICON: 0xB700C13E, shop.TITLE: shop.RISE, shop.ACTIONS: 0xC7ED9F04}
+            assert show(row) == ["Right"]
+            assert not show(row)
+            clock.monotonic.return_value += 3
+            assert not show({**row, shop.TITLE: 0x9A25E165})
+            assert not show({**row, shop.ACTIONS: 0xCEB76CC5})
+            assert show(row) == ["Right"]
+            assert not show(row)
+            assert show({shop.TITLE: shop.SYNCHRO}) == ["A"]
+            second = {**one, shop.TITLE: shop.SYNCHRO}
+            assert not show(second)
+            assert show({**second, (22, 240, 50, 268): 0x31A96133}) == ["A"]
+            assert show({**second, shop.TOTAL: 0x21469BE5, (22, 240, 50, 268): 0x61898A9B}) == ["B"]
+            row = {**row, shop.TITLE: shop.SYNCHRO, shop.ACTIONS: 0x08114582}
+            assert show(row) == ["Right"]
+            clock.monotonic.return_value += 3
+            assert show(row) == ["Right"]
+            assert show({shop.TITLE: 0x9A25E165}) == ["Right"]
+            return True
         assert show(one) == ["Right"]
         first_slot = {**one, (22, 240, 50, 268): 0x938A97AE, (64, 240, 89, 268): 0xE7B53421}
         assert not show(first_slot)
-        clock.monotonic.return_value = 16
+        clock.monotonic.return_value = 19
         assert show({**first_slot, (19, 218, 20, 284): 0x85AA3ED3}) == ["Right"]
         second_slot = {**first_slot, (59, 218, 60, 284): 0x85AA3ED3}
         assert show(second_slot) == ["A"]
         assert not show(second_slot)
-        clock.monotonic.return_value = 19
+        clock.monotonic.return_value = 22
         assert show(second_slot) == ["A"]
         assert show({**box, shop.TOTAL: 0x21469BE5, (22, 240, 50, 268): 0x938A97AE,
                      (64, 240, 89, 268): 0x6B7CAD32}) == ["B"]
@@ -257,7 +327,7 @@ def test_retry_only_on_the_same_pack_or_deck_preview(monkeypatch, price):
         preview = {shop.TITLE: 0xB065EE7F, shop.ACTIONS: 0xD7B0A9DA}
         assert show(preview) == ["B"]
         assert not show(preview)
-        clock.monotonic.return_value = 22
+        clock.monotonic.return_value = 25
         assert not show({shop.ACTIONS: preview[shop.ACTIONS]})
         assert not show({shop.TITLE: preview[shop.TITLE]})
         assert show(preview) == ["B"]
@@ -268,4 +338,4 @@ def test_retry_only_on_the_same_pack_or_deck_preview(monkeypatch, price):
     if price == 100:
         shop.play(None, price)
     else:
-        shop.play(None, price, 2000, 2)
+        shop.play(None, price, 2000, 2, split=split)

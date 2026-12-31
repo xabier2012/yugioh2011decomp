@@ -1,4 +1,4 @@
-"""Buy RISE OF DESTINY with an optional structure deck in Windows melonDS 1.1 and reload the save."""
+"""Buy one or two boosters with an optional structure deck in Windows melonDS 1.1 and reload the save."""
 
 import argparse
 import struct
@@ -26,6 +26,7 @@ TOTAL = (66, 365, 115, 377)
 BALANCE = (193, 198, 251, 210)
 ACTIONS = (10, 360, 245, 380)
 RISE = 0xFDE5BEAA
+SYNCHRO = 0x7E866FB0
 EMPTY = 0xE1C09428
 PRICES = {150: (0x277742E6, 0x419C2351), 100: (0xB0C985FC, 0x7765107D)}
 
@@ -42,7 +43,7 @@ def check_amount(crc, x, y, amount):
         x += 11
 
 
-def play(root, price, deck_price=None, boosters=1, *, starter=False):
+def play(root, price, deck_price=None, boosters=1, *, starter=False, split=False):
     title = STARTER if starter else DRAGON
     box_icon, selected_icon = (0x6B5DAB0F, 0xDDEC32D2) if starter else (0xC7F72325, 0x9C1FD6D6)
     preview = 0x2710C4B1 if starter else 0xB065EE7F
@@ -63,9 +64,9 @@ def play(root, price, deck_price=None, boosters=1, *, starter=False):
         ("pack 4", TITLE, 0x40901F13, "Right"),
         ("pack 6", TITLE, RISE, "A"),
         ("box", (15, 229, 60, 243), 0xDB78F314, "A"),
-        ("one booster", TOTAL, total, "Right" if boosters == 2 else "B" if deck_price else "X"),
+        ("one booster", TOTAL, total, "Right" if boosters == 2 and not split else "B" if deck_price else "X"),
     ]
-    if boosters == 2:
+    if boosters == 2 and not split:
         steps.extend([
             ("second slot", TOTAL, total, "A"),
             ("two boosters", TOTAL, 0x21469BE5, "B"),
@@ -73,7 +74,15 @@ def play(root, price, deck_price=None, boosters=1, *, starter=False):
     if deck_price:
         steps.extend([
             ("back to list", DECK_ICON, 0xB700C13E, "Right"),
-            ("pack 32", TITLE, 0x7E866FB0, "Right"),
+            ("pack 32", TITLE, SYNCHRO, "A" if split else "Right"),
+        ])
+        if split:
+            steps.extend([
+                ("second box", (22, 240, 50, 268), 0x31A96133, "A"),
+                ("split cart", TOTAL, 0x21469BE5, "B"),
+                ("leave second box", DECK_ICON, 0xB700C13E, "Right"),
+            ])
+        steps.extend([
             ("pack 33", TITLE, 0x9A25E165, "Right"),
             ("pack 34", TITLE, 0xFEECBAF0, "Right"),
             ("deck title", TITLE, title, "A"),
@@ -99,9 +108,10 @@ def play(root, price, deck_price=None, boosters=1, *, starter=False):
         ])
     step = 0
     moved = 0.0
+    previous_pack = None
 
     def inspect(user, hwnd, image):
-        nonlocal step, moved
+        nonlocal step, moved, previous_pack
         screen = image.crop((0, image.height - HEIGHT * 2, WIDTH, image.height)).convert("RGB")
 
         def crc(rect):
@@ -124,6 +134,15 @@ def play(root, price, deck_price=None, boosters=1, *, starter=False):
         elif name == "second slot":
             return
         if crc(box) != expected:
+            if (name == "pack 1" and time.monotonic() - moved > 2.5
+                    and crc(TITLE) == 0x790C5A8C and crc(HELP) == 0x5763B792):
+                press(user, hwnd, "A", 0.11, keys=BUTTONS)
+                moved = time.monotonic()
+            if name in ("back to list", "leave second box") and time.monotonic() - moved > 2.5:
+                expected_box = (SYNCHRO, 0x61898A9B) if name == "leave second box" else (RISE, 0x938A97AE)
+                if (crc(TITLE), crc((22, 240, 50, 268))) == expected_box:
+                    press(user, hwnd, "B", 0.11, keys=BUTTONS)
+                    moved = time.monotonic()
             # Retry a missed B only while the deck preview is still open.
             if (name == "sold out" and time.monotonic() - moved > 2.5
                     and crc(TITLE) == preview and crc(ACTIONS) == 0xD7B0A9DA):
@@ -131,17 +150,19 @@ def play(root, price, deck_price=None, boosters=1, *, starter=False):
                 moved = time.monotonic()
             # The first title can appear while the shop still ignores input.
             # Only retry a move if the previous pack is still selected.
-            if (moved and time.monotonic() - moved > 2.5 and crc(TITLE) == steps[step - 1][2]
-                    and crc(ACTIONS) in (0xA1CD92BF, 0xC7ED9F04)):
+            if (previous_pack is not None and time.monotonic() - moved > 2.5 and crc(TITLE) == previous_pack
+                    and crc(ACTIONS) in (0xA1CD92BF, 0xC7ED9F04, 0x08114582)):
                 press(user, hwnd, "Right", 0.09, keys=BUTTONS)
                 moved = time.monotonic()
             return
         if name == "Story" and crc((55, 197, 196, 211)) != 0x515D3645:
             return
-        if name in ("box", "one booster", "second slot", "two boosters"):
-            expect("pack title", crc(TITLE), RISE)
+        if name in ("box", "one booster", "second slot", "two boosters", "second box", "split cart"):
+            expect("pack title", crc(TITLE), SYNCHRO if name in ("second box", "split cart") else RISE)
             expect("unit price", crc((52, 198, 98, 210)), label)
             expect("starting DP", crc(BALANCE), 0xAF48C460 if deck_price else 0x01173829)
+        if name == "split cart":
+            expect("pack 32 check mark", crc((22, 240, 50, 268)), 0x61898A9B)
         if name == "two boosters":
             expect("first check mark", crc((22, 240, 50, 268)), 0x938A97AE)
             expect("second check mark", crc((64, 240, 89, 268)), 0x6B7CAD32)
@@ -156,13 +177,20 @@ def play(root, price, deck_price=None, boosters=1, *, starter=False):
             return
         if key is None:
             if crc(TOTAL) == EMPTY and crc(ACTIONS) == 0xA1CD92BF:
-                if boosters == 2:
+                if split:
+                    expect("49 RISE boosters left", crc((60, 313, 78, 324)), 0x4FBFB696)
+                    expect("49 Synchro boosters left", crc((100, 313, 118, 324)), 0x4FBFB696)
+                elif boosters == 2:
                     expect("48 boosters left", crc((60, 313, 78, 324)), 0x507E131E)
                 return True
             return
-        time.sleep({"Continue": 1.5, "Story": 1.5, "Duelist Menu": 1.5, "pack 1": 3.0}.get(name, 0.8))
+        # Returning to the list matches an icon, so keep the title separately.
+        previous_pack = crc(TITLE) if key == "Right" and name != "one booster" else None
+        delays = {"Continue": 1.5, "Story": 1.5, "Duelist Menu": 1.5, "pack 1": 3.0,
+                  "back to list": 1.5, "leave second box": 1.5}
+        time.sleep(delays.get(name, 0.8))
         press(user, hwnd, key, 0.09 if key == "Right" else 0.11, keys=BUTTONS)
-        moved = time.monotonic() if key == "Right" or name in ("deck cards", "second slot") else 0.0
+        moved = time.monotonic() if key in ("Right", "B") or name in ("Get Cards", "second slot") else 0.0
         step += 1
 
     if not run_window(root, 150 if boosters == 2 else 120, inspect):
@@ -183,7 +211,7 @@ def structure_cards(files, cards, starter):
     return Counter(ids[(cid & CID_MASK) - CID_FIRST] & INDEX_MASK for cid in cids)
 
 
-def check_cards(before, after, packs, deck=None, boosters=1):
+def check_cards(before, after, packs, deck=None, boosters=1, *, split=False):
     """Count copies, including repeated draws, independently of the shop RNG."""
     received = {}
     for index in range(RECORD_COUNT):
@@ -198,19 +226,28 @@ def check_cards(before, after, packs, deck=None, boosters=1):
             new -= deck.get(index, 0)
             expect(f"deck copies {index}", new >= 0, True)
         if new:
-            expect(f"card {index} primary pack", packs[8 * index + 3], 6)
+            if split:
+                # These two pools are disjoint in BYYP. Reject ambiguous edits.
+                matches = (packs[8 * index + 3] == 6) + (packs[8 * index + 4] == 32)
+                expect(f"card {index} matches one box", matches, 1)
+            else:
+                expect(f"card {index} primary pack", packs[8 * index + 3], 6)
             received[index] = new
     expect("delivered copies", sum(received.values()), 5 * boosters)
-    # Starter Deck includes a pack 6 card. A booster can contain the same card.
-    owned = set(received)
-    if deck:
-        owned.update(i for i in deck if packs[8 * i + 3] == 6)
-    coverage = len(owned) * 100 // packs[3::8].count(6)
-    expect("pack 6 after purchase", after[0x2278:0x227C], bytes([1, 0, coverage, 0]))
+    # The deck can supply a card that also appears in a booster.
+    for slot, pack in enumerate((6, 32) if split else (6,)):
+        pool = {i for i, value in enumerate(packs[3 + slot::8]) if value == pack}
+        if split:
+            expect(f"pack {pack} copies", sum(received[i] for i in pool.intersection(received)), 5)
+        owned = pool.intersection(set(received).union(deck or ()))
+        coverage = len(owned) * 100 // len(pool)
+        row = 0x2264 + 4 * (pack - 1)
+        expect(f"pack {pack} after purchase", after[row:row + 4], bytes([1, 0, coverage, 0]))
     return received
 
 
-def check_purchase(cart, output, packs, price, *, deck=None, deck_price=0, boosters=1, starter=False):
+def check_purchase(cart, output, packs, price, *, deck=None, deck_price=0, boosters=1,
+                   starter=False, split=False):
     balance = 3000 if deck else 500
     remaining = balance - boosters * price - deck_price
     # Continue writes copy 0. The purchase replaces copy 1 without a story write.
@@ -223,6 +260,8 @@ def check_purchase(cart, output, packs, price, *, deck=None, deck_price=0, boost
     before, after = (output[p:p + PROFILE_SIZE] for p in PROFILES)
     expect("starting balance", struct.unpack_from("<I", before, DUEL_POINTS)[0], balance)
     expect("new pack 6", before[0x2278:0x227C], b"\x04\0\0\x01")
+    if split:
+        expect("available pack 32", before[0x22E0:0x22E4], bytes([1, 0, 0, 0]))
     expect("profile CRC", int.from_bytes(after[-4:], "little"), zlib.crc32(after[:-4]))
     expect("payment", struct.unpack_from("<I", after, DUEL_POINTS)[0], remaining)
     if deck:
@@ -231,26 +270,32 @@ def check_purchase(cart, output, packs, price, *, deck=None, deck_price=0, boost
         expect("deck purchased", after[row:row + 4], bytes([1, 0, 0, 0]))
         expect("structure selection cleared", after[0x2815], 0)
         expect("rotation, age and stock", after[0x3324:0x3327], bytes([21 if starter else 1, 0, 0]))
-    received = check_cards(before, after, packs, deck, boosters)
+    received = check_cards(before, after, packs, deck, boosters, split=split)
     cart.backup[:] = output
     cart.load_copy(1, remaining, False, language=1)
     loaded = cart.cpu.mem_read(cart.profile, PROFILE_SIZE)
     if deck:
         for offset, size in ((row, 4), (0x2815, 1), (0x3324, 3)):
             expect(f"reloaded deck state {offset:#x}", loaded[offset:offset + size], after[offset:offset + size])
-    expect("reloaded cards", check_cards(before, loaded, packs, deck, boosters), received)
+    expect("reloaded cards", check_cards(before, loaded, packs, deck, boosters, split=split), received)
     return received
 
 
-def check_rarities(received, packs, tier, boosters=1):
+def check_rarities(received, packs, tier, boosters=1, *, slot=0):
     """The save pools the draws. A card can occur once per booster."""
     expect("copy limit per card", all(1 <= count <= boosters for count in received.values()), True)
-    rarities = sorted(packs[8 * index] for index, count in received.items() for _ in range(count))
+    rarities = sorted(packs[8 * index + slot] for index, count in received.items() for _ in range(count))
     expect("four distinct commons per booster", (len(rarities), rarities.count(0)), (5 * boosters, 4 * boosters))
     allowed = (2, 3, 4) if not tier else (5 - tier,)
     for rarity in rarities[-boosters:]:
         expect(f"fifth rarity {rarity} in {allowed}", rarity in allowed, True)
     return rarities[-boosters:]
+
+
+def split_rarities(received, packs, tier, tier32):
+    first = {i: count for i, count in received.items() if packs[8 * i + 3] == 6}
+    second = {i: count for i, count in received.items() if packs[8 * i + 4] == 32}
+    return check_rarities(first, packs, tier) + check_rarities(second, packs, tier32, slot=1)
 
 
 def main():
@@ -259,12 +304,22 @@ def main():
     parser.add_argument("link", type=Path)
     parser.add_argument("--price", type=int, choices=PRICES, default=150)
     parser.add_argument("--tier", type=int, choices=(1, 2, 3), help="expect this pack 6 tier override")
+    parser.add_argument("--tier32", type=int, choices=(1, 2, 3), help="expect this pack 32 tier with --split")
     parser.add_argument("--rom", type=Path, help="run a rebuilt PAC ROM with this link")
     choice = parser.add_mutually_exclusive_group()
+    choice.add_argument("--split", action="store_true", help="buy packs 6 and 32 with Dragon's Roar")
     choice.add_argument("--starter", action="store_true", help="buy Starter Deck with its extra cards for 2000 DP")
     choice.add_argument("--deck-price", type=int, choices=(2000, 1000), help="also buy Dragon's Roar")
-    parser.add_argument("--boosters", type=int, choices=(1, 2), default=1, help="buy two with Dragon's Roar")
+    parser.add_argument("--boosters", type=int, choices=(1, 2), help="buy two with Dragon's Roar")
     args = parser.parse_args()
+    if args.split:
+        if args.boosters == 1:
+            parser.error("--split requires two boosters")
+        args.boosters = 2
+        args.deck_price = 2000
+    elif args.tier32:
+        parser.error("--tier32 requires --split")
+    args.boosters = args.boosters or 1
     if args.starter:
         if args.boosters != 1:
             parser.error("--starter uses one booster")
@@ -283,10 +338,14 @@ def main():
     save = start(args.link, deck, salida=True, pack_total=50, balance=balance, structure_deck=21 if args.starter else 1)
     with field_session(args.emulator, args.link, save, trade=True, resume=True, keys=BUTTONS,
                        rom=args.rom) as (cart, root, path):
-        play(root, args.price, args.deck_price, args.boosters, starter=args.starter)
+        play(root, args.price, args.deck_price, args.boosters, starter=args.starter, split=args.split)
         received = check_purchase(cart, path.read_bytes(), packs, args.price,
-                                  deck=order, deck_price=args.deck_price or 0, boosters=args.boosters, starter=args.starter)
-    rarities = check_rarities(received, packs, args.tier, args.boosters)
+                                  deck=order, deck_price=args.deck_price or 0, boosters=args.boosters,
+                                  starter=args.starter, split=args.split)
+    if args.split:
+        rarities = split_rarities(received, packs, args.tier, args.tier32)
+    else:
+        rarities = check_rarities(received, packs, args.tier, args.boosters)
     print(f"{args.link} melonDS purchase OK: {balance} - {cost} = {balance - cost} DP, "
           f"{sum(order.values()) if order else 0} deck cards, booster copies {received}, "
           f"fifth-card rarities {rarities}, profile reloaded, story intact")

@@ -149,6 +149,47 @@ This example covers 40 main cards and three or four extra cards in
 Starter Deck. The YDC format limits alone do not establish how many
 cards the shop can display. Restore both arrays and run `ninja pac-sha1`.
 
+## Set different rarities for two boxes
+
+In [shop_draw.c](../../src/ov010/shop_draw.c), set `SHOP_PACK_6_TIER`
+to 2 and `SHOP_PACK_32_TIER` to 3. Buy one RISE OF DESTINY booster,
+one Synchro Awaken!! booster and Dragon's Roar. The fifth cards now
+have rarity bytes 3 and 2 respectively. Zero restores the distribution
+for that box. The two overrides together add 32 bytes to `ShopDraw_GetTier`.
+
+```sh
+# Start with both settings at zero.
+python tools/check_shop_draw.py build/eur
+python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur --split
+# Set the tiers to 2 and 3.
+ninja mod
+python tools/check_shop_draw.py build/eur/mod --tier 2 --tier32 3
+python tools/check_shop_list.py build/eur/mod
+python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod --split --tier 2 --tier32 3
+# Restore both settings to zero.
+ninja sha1 mod
+```
+
+The ARM test selects slots 1 and 50 in separate rows with seed 1.
+Both offsets are zero even with the deck selected. The fifth CIDs
+change from 6223 to 4823 and from 7547 to 7549. Each box keeps its
+four commons. The second draw continues from the first and ends at
+seed 0x6DF109FD. Opening a slot clears only that slot's tier.
+
+In melonDS, select the first booster in each box with A and return
+with B. Add the deck, pay 2,300 DP with X, open both rows and inspect
+the deck. Expect 700 DP, 49 boosters in each box and the deck sold out.
+The original random draw can also give this rarity pair. Use the fixed
+seed above to distinguish the edit from a lucky draw.
+
+After subtracting the 40 deck cards, match five copies per booster in
+`card_pack.bin`. Pack 6 uses the first pack and rarity fields, pack 32
+the second. The two original pools are disjoint. The verifier rejects
+draws with ambiguous membership. Coverage at profile +0x227A is 9%
+(5 of 53). Dragon's Roar contributes CID 4088 to pack 32, so +0x22E2
+is 12% (6 of 50) or 10% if the booster repeats it. The linked ARM
+loader checks both rows and all 50 copies again from the melonDS save.
+
 ## Keep booster slots in box order
 
 Set `SHOP_BOOSTER_OFFSETS_ONLY` to `TRUE` in

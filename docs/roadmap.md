@@ -994,8 +994,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     verifies one or two boosters with a structure deck through reload.
     [Keep box order](formats/save.md#keep-booster-slots-in-box-order)
     for two boosters. The [extra list in Starter Deck](formats/save.md#add-an-extra-card-to-starter-deck)
-    now reaches the saved collection with duplicates. Check orders
-    spanning different booster rows and the shop's display limits.
+    now reaches the saved collection with duplicates. [Independent tiers for two boxes](formats/save.md#set-different-rarities-for-two-boxes)
+    cover packs 6 and 32 with Dragon's Roar. Check the shop's display
+    limits and stock after reopening the shop in melonDS.
     The [bar pickup](formats/rpg_ws.md#double-a-handcuffs-dragon-pickup)
     now reaches a field save in melonDS and a reload in ARM. The
     [DP ranges](formats/rpg_ws.md#change-the-dp-range-of-a-sparkling-item)

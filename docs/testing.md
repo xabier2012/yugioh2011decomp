@@ -897,6 +897,12 @@ run `python tools/check_shop_list.py build/eur` and
 `python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur --deck-price 2000`.
 Use `build/eur/mod --deck-price 1000` for both commands after the price edit.
 
+For [one booster from each of two boxes](formats/save.md#set-different-rarities-for-two-boxes),
+run `python tools/check_shop_draw.py build/eur/mod --tier 2 --tier32 3`
+and `python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod --split --tier 2 --tier32 3`.
+The first checks both draws with a shared seed. The second verifies
+stock, payment and each box's coverage through a profile reload.
+
 For [two boosters and a deck](formats/save.md#keep-booster-slots-in-box-order),
 append `--boosters 2` to the melonDS deck purchase command above.
 Run `python tools/check_shop_draw.py build/eur/mod --booster-only` for

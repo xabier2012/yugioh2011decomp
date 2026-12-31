@@ -28,7 +28,7 @@ typedef struct {
 } DuelAISummonPlan;
 
 typedef struct {
-    /* 0x00 */ s16 unk_00;
+    /* 0x00 */ s16 stage;
     /* 0x02 */ s16 step;
     /* 0x04 */ u16 simulationStep;
     /* 0x06 */ s16 index;
@@ -44,7 +44,8 @@ typedef struct {
 } DuelAISummonSearch;
 
 typedef struct {
-    /* 0x00000 */ u8 unk_00000[0x25674];
+    /* 0x00000 */ s16 side;
+    /* 0x00002 */ u8 unk_00002[0x25674 - 2];
     /* 0x25674 */ DuelAISummonSearch search;
 } DuelAISummonWork;
 
@@ -53,6 +54,7 @@ BOOL DuelAI_TrySaveSummonPlan(s32 side, s32 sourceCid, DuelAISummonCandidate *ca
 
 typedef u32 (*DuelAISummonFilter)(s32 side, s32 index, s32 mode);
 
+s32 DuelAI_StepSummonSearch(s32 side);
 s32 DuelAI_StepGeminiSummonSearch(s32 side, DuelAISummonFilter filter, s32 mode);
 s32 DuelAI_StepHandSummonSearch(s32 side, DuelAISummonFilter filter, s32 mode);
 

@@ -19,8 +19,10 @@ from unicorn.arm_const import UC_ARM_REG_SP
 
 SKULL, GILA, GUAIBA = 0x0FBE, 0x1488, 0x20CD
 BRONTO = 7339
+COORDINATOR = "DuelAI_StepSummonSearch"
 GEMINI = "DuelAI_StepGeminiSummonSearch"
 HAND = "DuelAI_StepHandSummonSearch"
+BRONTO_CASES = ("bronto", "skip-bronto", "hand-only")
 SEED = 44967
 DECK = Slot.deck(([SKULL] * 20 + [GILA] * 20, [], []))
 ATTACKER = "DuelAI_ChooseAttacker"
@@ -626,6 +628,43 @@ def check_summon(m, root, summon):
     print(f"{root} OK: {summon}, {'Dino' if dino else 'Guaiba'} summoned, Gilasaurus destroyed, 7700 LP")
 
 
+def summon_stage_controls(m):
+    """Check busy requests and the final handoff without running a simulation."""
+    base = m.addr["data_ov003_0229deac"]
+    work = base + 0x25674
+    request = m.addr["data_ov003_02298a28"]
+    phase = m.addr["gDuelState"] + 0x30C8
+    context = m.addr["data_ov003_022c40ac"] + 0x64
+    plan = m.addr["data_ov003_022a2f90"]
+    output = m.addr["data_ov003_022c33b4"]
+    # A failed availability check could also return zero. Verify that the gate is never reached.
+    calls = []
+    gate = m.addr["DuelAI_CheckSummonAvailability"]
+    hook = m.cpu.hook_add(UC_HOOK_CODE, lambda *args: calls.append(1), begin=gate, end=gate)
+    try:
+        for busy, active, side, current_phase in ((1, 0, 0, 2), (0, 1, 0, 2), (0, 0, 1, 2), (0, 0, 0, 5)):
+            m.store(base, 0)
+            m.store(work, 0)
+            m.store(work + 12, 0xFFFF1234)
+            m.cpu.mem_write(request + 0x14, struct.pack("<H8xH", busy, active))
+            m.store(phase, current_phase)
+            expect("blocked summon", m.call(COORDINATOR, side), 0)
+            expect("clear instance only", m.word(work + 12), 0x1234)
+            expect("availability skipped", calls, [])
+    finally:
+        m.cpu.hook_del(hook)
+    snapshot = bytes(range(0xFC))
+    m.cpu.mem_write(work + 0x8C, snapshot)
+    for index in (-1, 0):
+        m.store(work, 3)
+        m.store(context, 1)
+        m.cpu.mem_write(plan, struct.pack("<b", index))
+        m.cpu.mem_write(output, bytes(len(snapshot)))
+        expect("plan available", m.call(COORDINATOR, 0), int(index >= 0))
+        expect("reset stage and context", (m.word(work), m.word(context)), (0, 0))
+        expect("restore best", bytes(m.cpu.mem_read(output, len(snapshot))), snapshot if index >= 0 else bytes(0xFC))
+
+
 def gemini_controls(root, skip):
     """Stop at simulation entry to isolate the field eligibility checks."""
     from check_duel_opening import read_opening
@@ -680,23 +719,34 @@ def gemini_controls(root, skip):
                 m.call(GEMINI, side, callback | 1, mode)
                 expect("resume without refiltering", trace, [("simulate", side, 4)])
         m.store(slot(m, side, 4), 0)
+    summon_stage_controls(m)
 
 
-def check_gemini(m, root, skip):
+def check_gemini(m, root, summon):
     """Distinguish the hand summon from the second summon of the same instance."""
     proposals = []
     steps = []
+    skip = summon != "bronto"
+    field_mode = int(summon == "hand-only")
+    start = m.addr[COORDINATOR]
+    end = m.addr["func_ov005_0230ec04"]
+    init, = thumb_calls(m, start, end, "DuelAI_InitSummonSearch")
+    field, = thumb_calls(m, start, end, GEMINI)
+    hand, = thumb_calls(m, start, end, HAND)
+    dispatch = {init: [], field: [], hand: []}
     simulate = m.addr["func_ov005_0230c15c"]
     selector = m.addr["DuelAI_TrySaveSummonPlan"]
 
     def observe(cpu, pc, size, data):
-        if pc == simulate:
+        if pc in dispatch:
+            dispatch[pc].append((m.updates, cpu.reg_read(ARGS[1]), cpu.reg_read(ARGS[2])))
+        elif pc == simulate:
             steps.append((m.updates, cpu.reg_read(ARGS[0]), cpu.reg_read(ARGS[1])))
         else:
             plan = cpu.reg_read(ARGS[3])
             proposals.append((m.updates, cpu.reg_read(ARGS[1]), m.word(plan) & 0xFF, bool(m.word(plan) & 0x40000000)))
 
-    hooks = [m.cpu.hook_add(UC_HOOK_CODE, observe, begin=pc, end=pc) for pc in (simulate, selector)]
+    hooks = [m.cpu.hook_add(UC_HOOK_CODE, observe, begin=pc, end=pc) for pc in (*dispatch, simulate, selector)]
     try:
         opening = advance(m, 470)
         expect("Bronto summoned from hand", (229, (26, 65609, 215, 16389)) in opening, True)
@@ -706,10 +756,15 @@ def check_gemini(m, root, skip):
         m.call(ANSWER, 0, 13, 0, 12)
         expect("third turn main", advance(m, 506)[-1], (506, (4, 2, 0, 0)))
         m.call("func_ov003_0224c4cc", 5)
-        battle = advance(m, 745)
+        battle = advance(m, 860)
     finally:
         for hook in hooks:
             m.cpu.hook_del(hook)
+    # Only the stepped caller changes. The synchronous search uses the same helpers.
+    expect("automatic actions", dispatch[init][0], (190, 0xFFFF, 0))
+    expect("first field step", dispatch[field][0], (190, 0, field_mode))
+    expect("first hand step", dispatch[hand][0], (191, 0, 0))
+    expect("turn four field mode", (572, 0, field_mode) in dispatch[field], True)
     expected = [(198, BRONTO, 3, False)]
     if not skip:
         expected.append((574, BRONTO, 2, True))
@@ -719,11 +774,18 @@ def check_gemini(m, root, skip):
     damage = 1200 if skip else 2000
     expect("second attack", [e for _, e in battle if e[0] in (13, 32)], [(13, damage, 0, 6), (32, 0, 3, 24)])
     expect("LP after Skull Servant", m.word(m.players), 7900 - damage)
-    print(f"{root} OK: Bronto, proposals={len(proposals)}, {damage} damage, {7900 - damage} LP")
+    # Another rule can still summon Bronto in Main Phase 2, without a field proposal.
+    second = 751 if skip else 601
+    expect("second summon of instance 73", [(t, e) for t, e in battle if e[0] == 56],
+           [(second, (56, 16389, 73, 2))])
+    expect("Main Phase 2", (740 if skip else 780, (5, 1, 4, 0)) in battle, True)
+    expect("turn five draw", battle[-1][1], (4, 1, 0, 0xFFFFFFFF))
+    print(f"{root} OK: Bronto, proposals={len(proposals)}, {damage} damage, {7900 - damage} LP, "
+          f"second summon at {second}")
 
 
 def check(root, prefer, fixed, passes, salida, attack_order=None, target_damage=False, summon=None, deck_rom=None):
-    bronto = summon in ("bronto", "skip-bronto")
+    bronto = summon in BRONTO_CASES
     if bronto:
         gemini_controls(root, summon == "skip-bronto")
     elif summon and summon != "dino":
@@ -744,7 +806,7 @@ def check(root, prefer, fixed, passes, salida, attack_order=None, target_damage=
         expect(f"prompt after {command}", advance(m, tick)[-1], (tick, prompt))
     m.call("func_ov003_0224c4cc", 5)
     if bronto:
-        check_gemini(m, root, summon == "skip-bronto")
+        check_gemini(m, root, summon)
         return
     if summon:
         check_summon(m, root, summon)
@@ -845,7 +907,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("link", type=Path)
     choice = parser.add_mutually_exclusive_group()
-    choice.add_argument("--summon", choices=("guaiba", "dino", "local-dino", "exclude-guaiba", "bronto", "skip-bronto"),
+    choice.add_argument("--summon", choices=("guaiba", "dino", "local-dino", "exclude-guaiba", *BRONTO_CASES),
                         help="check the summon rule through combat on turn two or four")
     parser.add_argument("--deck-rom", type=Path, help="check the packed Bronto deck from ninja pac")
     choice.add_argument("--prefer-skull", action="store_true")
@@ -857,8 +919,8 @@ def main():
     parser.add_argument("--fixed-deal", action="store_true", help="require the first turn and seed from story code")
     parser.add_argument("--save", type=Path, help="also create a new private shop save for a manual emulator check")
     args = parser.parse_args()
-    if args.deck_rom and args.summon not in ("bronto", "skip-bronto"):
-        parser.error("--deck-rom requires --summon bronto or skip-bronto")
+    if args.deck_rom and args.summon not in BRONTO_CASES:
+        parser.error("--deck-rom requires --summon bronto, skip-bronto or hand-only")
     check(args.link, args.prefer_skull, args.fixed_deal, args.pass_guaiba, args.salida, args.attack_order,
           args.target_damage, args.summon, args.deck_rom)
     if args.save:

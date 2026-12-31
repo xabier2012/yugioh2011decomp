@@ -388,6 +388,33 @@ extern DuelSelectionResult gDuelSelectionResult;
 
 extern DuelResponseState gDuelResponse;
 
+typedef struct {
+    /* 0x00 */ u16 controller;
+    /* 0x02 */ u16 side;
+    /* 0x04 */ u16 unk_04;
+    /* 0x06 */ u16 faceUp;
+    /* 0x08 */ u16 position;
+    /* 0x0A */ u16 zone;
+    /* 0x0C */ u16 instance;
+    /* 0x0E */ u16 cid;
+    /* 0x10 */ u16 flags;
+    /* 0x12 */ u16 effectCid;
+    /* 0x14 */ u16 unk_14;
+    /* 0x16 */ u8 unk_16[8];
+    /* 0x1E */ u16 active;
+    /* 0x20 */ u16 remote;
+    /* 0x22 */ u16 kind;
+    /* 0x24 */ u16 step;
+    /* 0x26 */ u16 unk_26;
+    /* 0x28 */ u16 unk_28;
+    /* 0x2A */ u16 unk_2A;
+    /* 0x2C */ u16 count;
+    /* 0x2E */ u16 unk_2E;
+    /* 0x30 */ u16 unk_30[10];
+    /* 0x44 */ u16 unk_44[10];
+} DuelSummonRequest; // size 0x58
+
+extern DuelSummonRequest data_ov003_02298a28;
 extern DuelState gDuelState;
 
 // Overlay 5 addresses the same simulation by its header and by individual fields.

@@ -6153,9 +6153,46 @@ With two draws, it stops at the prompt unless you also supply the
 The resolver calculates the discard request separately. Other cards
 in hand can affect it.
 
+#### Limit the turn search to the hand
+
+Set `AI_SUMMON_HAND_ONLY` to `TRUE` in
+[duel_ai_summon_search.c](../src/ov005/duel_ai_summon_search.c)
+to exclude **all** Gemini monsters from this search for a second
+Normal Summon. The field step receives
+mode 1 and returns immediately. The next update still considers
+the hand. Leave `AI_SUMMON_AUTO_ACTIONS` at `0xFFFF`. This asks
+the initializer to derive the available actions from the field.
+Clearing a bit in that constant would bypass the calculation.
+
+Use the [Bronto duel](#skip-a-second-gemini-summon) below, including
+the original ARM controls, deck edit and fixed deal. In step 2 apply
+only the switch above. Leave both CID exclusions at zero. After
+`ninja mod pac`, replace the edited ARM command with this one.
+
+```sh
+python tools/check_attack_target.py build/eur/mod --fixed-deal --summon hand-only --deck-rom build/eur/pac/yugioh2011_eur.nds --save ../hand-only.sav
+```
+
+Play the same turns with that save. Both edits delay Bronto's
+second summon. It attacks with 1500 ATK and leaves the player at
+6700 LP. **Watch Main Phase 2 as well.** With the switch enabled
+in melonDS, Narumi summons Bronto again after combat. It reaches
+2300 ATK before the next draw. Neither edit bans the summon.
+
+To distinguish the two edits, the
+[ARM check](testing.md#gemini-summon-search) also calls the field
+search directly. Bronto remains eligible with this switch. The
+synchronous caller at 0x0230EA28 passes its own mode and is
+unchanged. This setting does not restrict human players.
+
+Restore `AI_SUMMON_HAND_ONLY` to `FALSE`, the original deck row
+and both story assignments before running `ninja mod sha1 pac-sha1`.
+Restore your configure options.
+
 #### Skip a second Gemini summon
 
-To keep an AI-controlled Phantom Dragonray Bronto at 1500 ATK,
+To keep an AI-controlled Phantom Dragonray Bronto at 1500 ATK
+through its attack on Skull Servant,
 set `AI_GEMINI_EXCLUDE_CID` to `0x1CAB` in
 [duel_ai_gemini.c](../src/ov005/duel_ai_gemini.c). This excludes
 the physical card from the AI's search for a second Normal Summon
@@ -6199,8 +6236,10 @@ three without playing a card. Watch the attack on Skull Servant.
 | Exclude Bronto | 1500 | 1200 | 6700 |
 
 The [ARM check](testing.md#gemini-summon-search) covers both rows
-with the same card instance. In melonDS the edited ROM showed 1500 ATK
-on turn four and 6700 LP after the hit. The edit grows the
+with the same card instance. It also checks the second summon
+after combat in Main Phase 2 with the exclusion enabled. In
+melonDS the edited ROM showed 1500 ATK during the attack and
+6700 LP after the hit. The edit grows the
 function by 12 bytes and the aligned overlay by 32. See
 [the call checks](dsd_fixes.md#gemini-summon-search-growth) before
 combining edits that change size. Restore the original deck row, set

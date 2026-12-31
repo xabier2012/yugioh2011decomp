@@ -67,6 +67,10 @@ src/ov005/duel_ai_hand_summon.c:
     complete
     .text       start:0x0230e8cc end:0x0230ea28
 
+src/ov005/duel_ai_summon_search.c:
+    complete
+    .text       start:0x0230eb00 end:0x0230ec04
+
 src/ov005/duel_ai_turtle.c:
     complete
     .text       start:0x0230f2fc end:0x0230f320

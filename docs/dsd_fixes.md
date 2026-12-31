@@ -1670,7 +1670,7 @@ other routines.
 | 0x02384944 | 0x84 |
 | 0x023849C8 | 0x164 |
 
-Use `func_ov005_0230eb00 kind:function(thumb,size=0x104) addr:0x0230eb00`
+Use `DuelAI_StepSummonSearch kind:function(thumb,size=0x104) addr:0x0230eb00`
 as the pattern. Merge the following output in address order into
 `ov005/relocs.txt` from the repo root.
 
@@ -3543,6 +3543,23 @@ on all 57 relocations, including the six loads in the two pools.
 The [shift check](../tools/check_shift.py) counts three incoming calls.
 The [ARM test](../tools/check_attack_target.py) checks their destinations
 and the calls to the two tie helpers after the comparator grows.
+
+## Summon search during turn updates
+
+```sh
+python tools/rename_symbol.py func_ov005_0230eb00 DuelAI_StepSummonSearch
+python tools/rename_symbol.py func_ov005_0230c28c DuelAI_InitSummonSearch
+python tools/rename_symbol.py func_ov005_02355ed8 DuelAI_CheckSummonAvailability
+```
+
+The call at 0x02387878 enters the 260-byte Thumb function at
+0x0230EB00. It checks availability, initializes the shared search
+and advances the field and hand steps. The [hand-only edit](shift.md#limit-the-turn-search-to-the-hand)
+uses the two bytes of padding before the literal pool. The calls at
+0x0230EB84 and 0x0230EBA0 move forward two bytes in this build.
+Their targets stay at 0x0230C764 and 0x0230E8CC. The pool still
+starts at 0x0230EBE4. Keep the original relocation records for
+the unmodified code.
 
 ## Gemini summon search growth
 

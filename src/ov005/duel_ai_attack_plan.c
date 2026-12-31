@@ -9,6 +9,13 @@ BOOL func_ov005_022c5bb8(s32 side, s32 zone);
 BOOL func_ov005_02356c94(s32 mode);
 BOOL func_ov003_0224d441_unk(s32 side, s32 zone);
 
+// Limit the value of a projected Guaiba only when comparing multiple attackers.
+// Zero keeps the original scores. Leave target selection and single attacks alone.
+#define DUEL_AI_GUAIBA_EXTRA_CAP 0
+#if DUEL_AI_GUAIBA_EXTRA_CAP < 0
+#error DUEL_AI_GUAIBA_EXTRA_CAP must be nonnegative
+#endif
+
 // The two terms added to predicted damage still have unknown units.
 #define TOTAL(side) ((side).damage + (side).value + (side).extra)
 
@@ -51,6 +58,13 @@ __declspec(noinline) s32 DuelAI_StepAttackPlan(s32 side, u32 excluded, s32 mode,
 
                 pause = 1;
                 target = DuelAI_GetBattleZone(&search->best, 1 - side);
+#if DUEL_AI_GUAIBA_EXTRA_CAP
+                if (queue->compareAll && queue->count > 1 && target < 5
+                    && search->best.sides[side].projectedCid == 0x20CD
+                    && search->best.sides[1 - side].extra > DUEL_AI_GUAIBA_EXTRA_CAP) {
+                    search->best.sides[1 - side].extra = DUEL_AI_GUAIBA_EXTRA_CAP;
+                }
+#endif
                 if (DuelAI_PreferAttackResult(side, &search->best, current, option)) {
                     func_ov003_0214c1e8(current, &search->best, sizeof(*current));
                     if (plan->mask) {

@@ -148,7 +148,9 @@ from C. A tie break can change a summon while preserving total damage.
 also link from C. The first active match can move ahead of the other
 candidates after scoring. The [attack planner](shift.md#compare-all-attackers-before-choosing)
 can now compare every attacker in the first pass. Two [tie checks](shift.md#prefer-a-monster-on-equal-battle-outcomes)
-now link from C. Recover the rest of the comparison at 0x022F1C44,
+now link from C. The [Guaiba score cap](shift.md#cap-guaibas-extra-score)
+changes the attacker after target selection. All 18 battle result
+helpers link from C. Recover the rest of the comparison at 0x022F1C44,
 identify the 0x18E5 branch and recover the
 individual search step at 0x022F2248 to explain how the
 planner ranks attacks before the target prompt. The [zero-damage case](code_progress.md#ai-battle-predictions)

@@ -476,6 +476,14 @@ both player records after the simulation. Monster Reborn leaves
 0x148012EA in the unused slot at +0x560, after the one active
 graveyard entry. The test checks that word separately.
 
+For [Guaiba's extra score](shift.md#cap-guaibas-extra-score), use
+`python tools/check_attack_target.py build/eur/mod --fixed-deal --attack-order cap699`.
+Use `--attack-order compare` for full comparison without the cap.
+The test observes the raw forecast separately from the planner input.
+Run `python tools/check_battle_preview.py build/eur` for the packed
+result fields and repeat on any affected links. Use the original
+story deal for this check.
+
 For [result ties](shift.md#prefer-a-monster-on-equal-battle-outcomes),
 run `python tools/check_attack_target.py build/eur/mod --fixed-deal --attack-order protops`.
 The test checks all three comparison call sites, the first plan's inputs,

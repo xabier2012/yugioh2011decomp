@@ -2786,13 +2786,16 @@ with owner `overlay(5)`.
 | --- | --- |
 | 0x022DC804 | 0x0236EEFE, 0x0236EF1E |
 | 0x022DC82C | 0x022E214C, 0x022E33B8, 0x0238EF5E |
+| 0x022DC8D8 | 0x022E326E |
+| 0x022DC984 | 0x022E353A |
+| 0x022DC9D4 | 0x0238AA3E |
 | 0x022F0524 | 0x0236EEBC, 0x02377A92, 0x02377D40, 0x02377DE6, 0x02378040, 0x0238A8EC |
 
-The [shift check](../tools/check_shift.py) covers 281 calls to the
-six entries. Growing the preview in place left 0x022E2E90 calling
+The [shift check](../tools/check_shift.py) covers 359 calls to the
+19 entries. Growing the preview in place left 0x022E2E90 calling
 the old address 0x0235A6A8 during a battle against a defender.
 [Move resized units](../tools/link_layout.py) to the end of the code
-and reserve 0x6C and 0x9C bytes respectively in the original layout.
+and reserve 0x1FC bytes for the result helpers and 0x9C for the preview.
 The [Idol edit](shift.md#value-one-direct-attack-in-the-ai-preview)
 moves the preview to 0x023914B8 and grows it from 156 to 240 bytes.
 The [ARM check](../tools/check_battle_preview.py) decodes all twelve

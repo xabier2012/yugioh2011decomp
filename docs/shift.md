@@ -8728,6 +8728,59 @@ prepared positions. The test stops short of an actual attack or a live
 AI turn. Restore 0, run `ninja sha1 mod` and repeat the check without
 `--prefer-idol`. Each build must reject the other prediction.
 
+#### Cap Guaiba's extra score
+
+To make Narumi prefer immediate battle damage in the three-attacker
+example, enable [full comparison](#compare-all-attackers-before-choosing)
+and set `DUEL_AI_GUAIBA_EXTRA_CAP` to 699 in
+[duel_ai_attack_plan.c](../src/ov005/duel_ai_attack_plan.c).
+Leave the tie priority and order overrides at zero. Zero disables
+the cap. The planner limits only the opponent's extra term when
+comparing multiple attackers, after an ordinary search returns a
+monster target and the attacking side projects CID 0x20CD. The
+condition uses the projected CID.
+It can also affect simulated choices. The preview and damage rules
+stay unchanged.
+
+Use first turn 0 and seed 44967 from the [shop deal](#choose-the-defender-for-an-ai-attack).
+
+```sh
+# Full comparison on, cap zero.
+ninja mod
+python tools/check_attack_target.py build/eur/mod --fixed-deal --attack-order compare
+# Set the cap to 699.
+ninja mod
+python tools/check_attack_target.py build/eur/mod --fixed-deal --attack-order cap699
+# Restore the original deal, comparison switch and cap.
+ninja sha1 mod
+```
+
+The [ARM check](../tools/check_attack_target.py) observes two additions
+in the original preview. In this position the call at 0x022E3BD8
+takes side 1 and CID 0x20CD and returns 1700. The store at 0x022E3BEE
+adds that to the opposing side's extra term. The call at 0x022EAC7A
+takes side 0 and zone 3 and returns 600 for Skull Servant. The store
+at 0x022EAC8A adds it to the same term. Guaiba's prediction still
+contains 2300. Protops receives only 600.
+
+On turn 2, Guaiba still destroys Gilasaurus for 300 damage. On turn 4
+the capped score is 1400 + 699, just below Protops at 1500 + 600.
+Protops destroys Skull Servant, then Dino and Guaiba attack directly.
+The player has 2800 LP and Narumi has no extra Dino. The test also
+compares copies of the results with 699, 700 and 701. At equality
+the incumbent Guaiba stays ahead. A higher attacker rank can reject
+the candidate before the sum. In the Guaiba versus Dino control,
+ranks 1–3 reject Guaiba unless bit 29 is set.
+
+With the two options enabled, the planner moves to 0x023918EC and
+its step grows from 0x336 to 0x38C bytes. The game still uses the
+original comparison routine at 0x022F1C44.
+
+In melonDS with the capped build, the three-attacker field gave
+the same sequence. The player's LP went from 7700 to 6200, 4500
+and 2800. Narumi had three monsters at the start of Main Phase 2.
+Check the field before comparing LP totals.
+
 #### Prefer a monster on equal battle outcomes
 
 Enable [full comparison](#compare-all-attackers-before-choosing) and

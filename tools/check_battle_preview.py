@@ -36,6 +36,33 @@ def check_result(m):
         expect("status neighbors", m.word(result + 8 + side * 20), 0xFFFFFFF6)
         expect("other side", m.call("DuelAI_GetBattleStatus", result, 1 - side), 15)
 
+        m.store(result, side)
+        word = result + 12 + side * 20
+        for bit in (29, 30, 31):
+            for flag in (0, 1):
+                m.call(f"DuelAI_SetBattleFlag{bit}", result, side, flag)
+                expect("battle flag", m.call(f"DuelAI_GetBattleFlag{bit}", result, side), flag)
+                expect("flag neighbors", m.word(word), 0xFFFFFFF8 ^ ((1 - flag) << bit))
+        for value, expected in ((1, 3), (0, 0), (2, 2), (1, 2), (4, 0), (-1, 3)):
+            m.call("DuelAI_UpdateAttackerRank", result, value)
+            expect("attacker rank", m.call("DuelAI_GetAttackerRank", result), expected)
+            expect("rank neighbors", m.word(word), 0xE7FFFFF8 | expected << 27)
+
+        m.call("DuelAI_ClearBattleCount", result, side)
+        for amount, expected in ((0, 0), (30, 30), (2, 31), (-1, 30), (-31, 31)):
+            m.call("DuelAI_AddBattleCount", result, side, amount)
+            expect("battle count", m.call("DuelAI_GetBattleCount", result, side), expected)
+            expect("count neighbors", m.word(word), 0xFFFFFF00 | expected << 3)
+
+        m.store(word, m.word(word) & ~(3 << 25))
+        entries = result + 0x18 + side * 20
+        for cid, count in ((0, 0), (91, 1), (91, 1), (72, 2), (55, 2)):
+            m.call("DuelAI_AddBattleEntry", result, side, cid)
+            expect("entry lookup", m.call("DuelAI_HasBattleEntry", result, side, cid), int(cid in (91, 72)))
+            expect("entry count and neighbors", m.word(word), 0xF9FFFFF8 | count << 25)
+            expect("stored entries", m.word(entries), (0xFFFFFFFF, 0xFFFF005B, 0x0048005B)[count])
+        expect("other entries intact", m.word(result + 0x18 + (1 - side) * 20), 0xFFFFFFFF)
+
     delta = m.addr["DuelAI_EvaluateFieldScores"] - 0x02351508
     records = Path("config/eur/arm9/overlays/ov005/relocs.txt").read_text().splitlines()
     for name, target, count in (

@@ -192,7 +192,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x023139D0–0x02313C98 | Game | [Fusion checks](#ai-fusion-checks) with three linked callbacks and helpers. The inner evaluator still uses the original object. |
 | Overlay 5 | 0x0235AAE4–0x0235AB04, 0x023909A4–0x02390A70 | Game | [AI attribute votes](#ai-attribute-votes), two linked functions in 236 bytes. |
 | Overlay 5 | 0x023512D4–0x02351450, 0x02352638–0x023526C4 | Game | [AI attack targets](#ai-battle-predictions). The target mask and both cache readers link from C, 520 bytes. |
-| Overlay 5 | 0x022DC804–0x022DC870, 0x022F0524–0x022F05C0, 0x022F1BB8–0x022F1C44, 0x022F28D0–0x022F2948, 0x022F3430–0x022F3B94, 0x02307A60–0x02307A88 | Game | [AI battle predictions](#ai-battle-predictions). Five result helpers, battle preview, two tie checks, two attack search functions, attacker ordering and adjustment, the plan step and update, and attacker selection link from C, 2,448 bytes plus eight alignment bytes. |
+| Overlay 5 | 0x022DC804–0x022DCA00, 0x022F0524–0x022F05C0, 0x022F1BB8–0x022F1C44, 0x022F28D0–0x022F2948, 0x022F3430–0x022F3B94, 0x02307A60–0x02307A88 | Game | [AI battle predictions](#ai-battle-predictions). Eighteen result helpers, battle preview, two tie checks, two attack search functions, attacker ordering and adjustment, the plan step and update, and attacker selection link from C, 2,836 bytes plus 20 alignment bytes. |
 | Overlay 5 | 0x02351484–0x02351508 | Game | [AI revival preview](#ai-revival-preview). Two functions in 132 bytes including alignment. |
 | Overlay 5 | 0x023830F4–0x023832B4 | Game | [Field score refresh](../src/ov005/duel_ai_field_refresh.c). One function in 448 bytes. |
 | Overlay 5 | 0x0232AF40–0x0232AFD0, 0x02358008–0x02358040 | Game | [Prime Material rule and candidate masks](#ai-field-scores). Two functions in 200 bytes. |
@@ -2349,7 +2349,15 @@ The edit grows this unit from 120 to 284 bytes in the mod link.
 [DuelAI_PreviewBattle](../src/ov005/duel_ai_battle_preview.c) prepares
 a simulation using the attacker, target and a [48-byte result](../include/ov005/duel_ai_battle.h).
 The [result helpers](../src/ov005/duel_ai_battle_result.c) read and set
-the low three zone bits and four status bits. The opposing zone is
+the low three zone bits and four status bits. In each side's word at
++4, bits 3–7 hold a count. Addition clamps an unsigned sum above 31
+to 31. Bits 8–24 hold the value used in comparisons. Bits 25–26 count
+the two 16-bit entries at +0x10. The insertion helper ignores zero,
+duplicates and a full list. Bits 27–28 store a rank for the attacking
+side. A smaller positive rank cannot replace a larger one. Zero clears
+the rank. Bits 29, 30 and 31 have separate accessors. See the
+[rank and score checks](shift.md#cap-guaibas-extra-score).
+The opposing zone is
 at least 5 for a direct attack. Each side's predicted damage is at
 +0x10 + side × 0x14 in the result. The inner simulation still uses original code.
 

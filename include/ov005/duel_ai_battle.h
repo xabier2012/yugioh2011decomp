@@ -5,14 +5,19 @@
 
 typedef struct {
     /* 0x00 */ u32 status : 4;
-    /* 0x00 */ u32 unk_00 : 28;
+    /* 0x00 */ u32 projectedCid : 14;
+    /* 0x00 */ u32 unk_00 : 14;
     /* 0x04 */ u32 zone : 3;
-    /* 0x04 */ u32 unk_04 : 5;
+    /* 0x04 */ u32 count : 5;
     /* 0x04 */ u32 value : 17;
-    /* 0x04 */ u32 unk_04High : 7;
+    /* 0x04 */ u32 entryCount : 2;
+    /* 0x04 */ u32 rank : 2;
+    /* 0x04 */ u32 flag29 : 1;
+    /* 0x04 */ u32 flag30 : 1;
+    /* 0x04 */ u32 flag31 : 1;
     /* 0x08 */ s32 damage;
     /* 0x0C */ s32 extra;
-    /* 0x10 */ u32 unk_10;
+    /* 0x10 */ u16 entries[2];
 } DuelAIBattleSide;
 
 typedef struct {
@@ -90,6 +95,19 @@ void DuelAI_SetBattleZone(DuelAIBattleResult *result, s32 side, s32 zone);
 BOOL DuelAI_IsDirectAttack(const DuelAIBattleResult *result);
 s32 DuelAI_GetBattleStatus(const DuelAIBattleResult *result, s32 side);
 void DuelAI_SetBattleStatus(DuelAIBattleResult *result, s32 side, s32 status);
+BOOL DuelAI_GetBattleFlag30(const DuelAIBattleResult *result, s32 side);
+void DuelAI_SetBattleFlag30(DuelAIBattleResult *result, s32 side, BOOL enabled);
+BOOL DuelAI_GetBattleFlag31(const DuelAIBattleResult *result, s32 side);
+void DuelAI_SetBattleFlag31(DuelAIBattleResult *result, s32 side, BOOL enabled);
+s32 DuelAI_GetAttackerRank(const DuelAIBattleResult *result);
+void DuelAI_UpdateAttackerRank(DuelAIBattleResult *result, s32 rank);
+BOOL DuelAI_GetBattleFlag29(const DuelAIBattleResult *result, s32 side);
+void DuelAI_SetBattleFlag29(DuelAIBattleResult *result, s32 side, BOOL enabled);
+s32 DuelAI_GetBattleCount(const DuelAIBattleResult *result, s32 side);
+void DuelAI_AddBattleCount(DuelAIBattleResult *result, s32 side, s32 amount);
+void DuelAI_ClearBattleCount(DuelAIBattleResult *result, s32 side);
+void DuelAI_AddBattleEntry(DuelAIBattleResult *result, s32 side, s32 cid);
+BOOL DuelAI_HasBattleEntry(const DuelAIBattleResult *result, s32 side, s32 cid);
 void DuelAI_PreviewBattle(s32 side, s32 attacker, s32 target, DuelAIBattleResult *result);
 
 #endif // OV005_DUEL_AI_BATTLE_H

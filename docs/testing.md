@@ -1626,6 +1626,25 @@ under `tools/` or exercise edits in the separate PAC ROM. Also run the affected 
 link and behavior checks, including negative cases. A green run cannot prove that
 every game system tolerates growth.
 
+## Gemini summon search
+
+Follow the [Bronto example](shift.md#skip-a-second-gemini-summon).
+Use `--summon bronto` for the unmodified search and `--summon skip-bronto`
+for the edit. Supply `--deck-rom` to verify the packed NitroFS against
+the in-memory deck change. Both runs propose Bronto from hand slot 3
+at update 198 and summon instance 73 on turn two. Only the original
+visits the field simulation for zone 2 on updates 572 through 574.
+The proposal at 574 has bit 0x40 in plan byte 3. Check damage and LP
+after the attack on Skull Servant. The test drives the player's inputs.
+
+Separate ARM controls intercept the filter and simulation entry on
+both sides of the field. They check zone 4 with Bronto, Crusader of
+Endymion and Guaiba. With mode zero, action mask 0x02 and a filter that
+returns 0x10, Crusader still qualifies in both variants. A filter
+returning 0x0F rejects it. A resumed simulation skips that filter.
+The controls supply a pending simulation result. The four-turn duel
+runs the real simulation.
+
 ## AI summon comparison
 
 For the [hand search edit](shift.md#exclude-one-hand-summon), run

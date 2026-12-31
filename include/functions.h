@@ -42,6 +42,7 @@ BOOL Duel_GetChoiceFieldTarget(DuelEffectSource *source, s32 index, s32 *target)
 BOOL Duel_CheckEffectTarget(DuelEffectSource *source, s32 side, s32 slot);
 u32 func_ov003_02269b00(s32 side, s32 index);
 
+s32 func_ov005_022c5aa4(s32 side, s32 zone);
 void func_ov005_022dc58c(void);
 void func_ov005_022dc680(void);
 

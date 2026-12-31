@@ -6153,6 +6153,60 @@ With two draws, it stops at the prompt unless you also supply the
 The resolver calculates the discard request separately. Other cards
 in hand can affect it.
 
+#### Skip a second Gemini summon
+
+To keep an AI-controlled Phantom Dragonray Bronto at 1500 ATK,
+set `AI_GEMINI_EXCLUDE_CID` to `0x1CAB` in
+[duel_ai_gemini.c](../src/ov005/duel_ai_gemini.c). This excludes
+the physical card from the AI's search for a second Normal Summon
+on the field. The initial summon from the hand, player choices and
+card effect stay intact. Zero disables the exclusion. The rule applies
+to either side when the AI starts evaluating a zone.
+
+**Reproduce the difference.** Start with the unmodified sources.
+The two ARM controls supply the same test deck in memory.
+
+```sh
+ninja sha1 shift-ov005
+python tools/check_attack_target.py build/eur --summon bronto
+python tools/check_attack_target.py build/eur/shift-ov005 --summon bronto
+python tools/deck.py export extract/eur/files/Data_arc_pac/deck.pac extract/eur_pac/Data_arc_pac/bin2/card_intid.bin ../decks.jsonl
+```
+
+1. In `rpg024_8_narumi.ydc`, replace `main` with 35 copies of
+   `"0x0FA7"` (Blue-Eyes White Dragon) followed by five copies of
+   `"0x1CAB"`. Empty `extra` and leave `side` empty. This artificial
+   deck gives Narumi just one low-level monster through turn four.
+2. Apply the exclusion above. Use the [shop setup](#choose-the-defender-for-an-ai-attack)
+   with first turn 0 and seed 44967 in `story_duel.c`. Leave the hand
+   search and attack settings at their defaults.
+3. Preserve existing configure options and pick a fresh save path.
+
+```sh
+python tools/configure.py eur --decks ../decks.jsonl
+ninja mod pac
+python tools/check_attack_target.py build/eur/mod --fixed-deal --summon skip-bronto --deck-rom build/eur/pac/yugioh2011_eur.nds --save ../bronto.sav
+```
+
+Run the PAC ROM in melonDS with a private copy of that save. Special
+Summon Gilasaurus, Normal Summon Skull Servant and end the turn.
+Bronto destroys Gilasaurus on turn two, leaving 7900 LP. End turn
+three without playing a card. Watch the attack on Skull Servant.
+
+| AI field search | Bronto ATK | Second hit | Player LP |
+| --- | ---: | ---: | ---: |
+| Original | 2300 | 2000 | 5900 |
+| Exclude Bronto | 1500 | 1200 | 6700 |
+
+The [ARM check](testing.md#gemini-summon-search) covers both rows
+with the same card instance. In melonDS the edited ROM showed 1500 ATK
+on turn four and 6700 LP after the hit. The edit grows the
+function by 12 bytes and the aligned overlay by 32. See
+[the call checks](dsd_fixes.md#gemini-summon-search-growth) before
+combining edits that change size. Restore the original deck row, set
+the exclusion back to zero, restore both story assignments and run
+`ninja mod sha1 pac-sha1`. Restore your configure options.
+
 #### Exclude one hand summon
 
 To let Narumi keep Jurrac Dino even when Guaiba wins the comparison,

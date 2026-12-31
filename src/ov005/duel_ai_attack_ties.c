@@ -1,13 +1,12 @@
 // Break ties between battle results of the same class.
 #pragma thumb on
 
+#include "functions.h"
 #include "ov005/duel_ai_battle.h"
 #include "variables.h"
 
 // Zero uses the original flag and CID checks.
 #define DUEL_AI_TIE_ATTACKER 0
-
-s32 func_ov005_022c5aa4(s32 side, s32 zone);
 
 BOOL DuelAI_HasAttackTiePriority(s32 side, s32 zone)
 {

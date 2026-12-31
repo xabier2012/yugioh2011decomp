@@ -125,14 +125,19 @@ def test_target_minimum():
         ai_priority.minimum(lines, rules + [rules[34]], 0x20A0, 2)
 
 
-@pytest.mark.parametrize("site,target", [(0x0230E9D2, 0x0230EA28), (0x0230EBA0, 0x0230E8CC)])
-def test_missing_summon_crossing(site, target):
-    start = 0x0230E8CC
+@pytest.mark.parametrize("boundary,site,target", [
+    (0x0230EA28, 0x0230E9D2, 0x0230EA28), (0x0230EA28, 0x0230EBA0, 0x0230E8CC),
+    (0x0230C8D4, 0x0230C8A0, 0x0230C8D4), (0x0230C8D4, 0x0230C900, 0x0230C764),
+])
+def test_missing_summon_crossing(monkeypatch, boundary, site, target):
+    monkeypatch.setattr(check_shift, "SUMMON_CROSSINGS", {boundary: 1})
+    start = boundary - 0x170
     image = bytearray(0x300)
     delta = target - site - 4
     struct.pack_into("<HH", image, site - start, 0xF000 | (delta >> 12 & 2047), 0xF800 | (delta >> 1 & 2047))
     with pytest.raises(SystemExit, match=f"{site:#010x}.*{target:#010x}"):
         check_shift.check_summon_crossings(start, image, {})
+    check_shift.check_summon_crossings(start, image, {site: ("thumb_call", target, "overlay(5)")})
 
 
 def test_scan_relocations():

@@ -2264,7 +2264,7 @@ AI_LIST_CALL_COUNTS = {
     0x022DC970: 1, 0x022DC984: 4, 0x022DC9D4: 3,
     0x022E0050: 229,
     0x022F0524: 12, 0x022F1C44: 3,
-    0x02308478: 2, 0x0230E8CC: 2,
+    0x02308478: 2, 0x0230C764: 2, 0x0230E8CC: 2,
     0x0230AC70: 1, 0x0230AC88: 2, 0x0230ACC8: 6, 0x0230ACE4: 9,
     0x023108D8: 20, 0x02310904: 57,
     0x023139D0: 1, 0x02313BFC: 1, 0x02313C28: 2,
@@ -2312,8 +2312,13 @@ def check_thumb_call_counts(start, image, records, counts, owner):
         check(f"{owner} calls to {target:#010x}", seen[target], count)
 
 
-def summon_crossings(start, text):
-    """Decode original Thumb calls across the end of the hand summon search in either direction."""
+GEMINI_END = 0x0230C8D4
+HAND_END = 0x0230EA28
+SUMMON_CROSSINGS = {GEMINI_END: 4907, HAND_END: 4875}
+
+
+def summon_crossings(start, text, boundary):
+    """Decode original Thumb calls across one summon search boundary in either direction."""
     count = 0
     for offset in range(0, len(text) - 2, 2):
         pair = word(text, offset)
@@ -2321,18 +2326,19 @@ def summon_crossings(start, text):
             continue
         site = start + offset
         target = destination("thumb_call", site, pair)
-        if not start <= target < start + len(text) or (site < 0x0230EA28) == (target < 0x0230EA28):
+        if not start <= target < start + len(text) or (site < boundary) == (target < boundary):
             continue
         yield site, target
         count += 1
-    check("AI hand summon boundary calls", count, 4875)
+    check(f"AI summon calls across {boundary:#010x}", count, SUMMON_CROSSINGS[boundary])
 
 
 def check_summon_crossings(start, text, records):
     """A uniform overlay shift alone cannot expose a missing internal relocation."""
-    for site, target in summon_crossings(start, text):
-        if records.get(site) != ("thumb_call", target, "overlay(5)"):
-            sys.exit(f"ov005 summon search {site:#010x}: expected call to {target:#010x}")
+    for boundary in SUMMON_CROSSINGS:
+        for site, target in summon_crossings(start, text, boundary):
+            if records.get(site) != ("thumb_call", target, "overlay(5)"):
+                sys.exit(f"ov005 summon search {site:#010x}: expected call to {target:#010x}")
 
 
 def check_ai_rules(start, image, records, tables=AI_TABLES):

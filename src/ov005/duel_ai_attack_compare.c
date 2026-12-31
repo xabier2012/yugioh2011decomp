@@ -1,6 +1,7 @@
 // Compare simulated attacks for a target search or a complete attack plan.
 #pragma thumb on
 
+#include "functions.h"
 #include "ov005/duel_ai_battle.h"
 #include "ov005/duel_ai_field_score.h"
 #include "variables.h"
@@ -19,7 +20,6 @@ BOOL func_ov005_02349120(s32 side, s32 zone);
 BOOL func_ov005_022c5bb8(s32 side, s32 zone);
 s32 func_ov005_022f1890(s32 side, s32 attacker, s32 target);
 BOOL func_ov003_021a1e18(s32 side, s32 zone);
-s32 func_ov005_022c5aa4(s32 side, s32 zone);
 BOOL func_ov005_02359cbc(s32 cid);
 
 #define BASE(s) ((s).damage + (s).value)

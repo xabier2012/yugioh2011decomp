@@ -27,11 +27,33 @@ typedef struct {
     /* 0x08 */ u32 unk_08[5];
 } DuelAISummonPlan;
 
+typedef struct {
+    /* 0x00 */ s16 unk_00;
+    /* 0x02 */ s16 step;
+    /* 0x04 */ u16 simulationStep;
+    /* 0x06 */ s16 index;
+    /* 0x08 */ u16 actions : 5;
+    /* 0x08 */ u16 unk_08 : 11;
+    /* 0x0A */ u16 unk_0A;
+    /* 0x0C */ u16 targetAttack;
+    /* 0x0E */ s16 instance;
+    /* 0x10 */ u32 options[6];
+    /* 0x28 */ DuelAISummonCandidate candidate;
+    /* 0x70 */ DuelAISummonPlan plan;
+    /* 0x8C */ DuelAIEffectDetails best;
+} DuelAISummonSearch;
+
+typedef struct {
+    /* 0x00000 */ u8 unk_00000[0x25674];
+    /* 0x25674 */ DuelAISummonSearch search;
+} DuelAISummonWork;
+
 BOOL DuelAI_TrySaveSummonPlan(s32 side, s32 sourceCid, DuelAISummonCandidate *candidate,
                               DuelAISummonPlan *plan, DuelAIEffectDetails *best);
 
 typedef u32 (*DuelAISummonFilter)(s32 side, s32 index, s32 mode);
 
+s32 DuelAI_StepGeminiSummonSearch(s32 side, DuelAISummonFilter filter, s32 mode);
 s32 DuelAI_StepHandSummonSearch(s32 side, DuelAISummonFilter filter, s32 mode);
 
 #endif // OV005_DUEL_AI_SUMMON_H

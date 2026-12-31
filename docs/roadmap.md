@@ -46,8 +46,10 @@ Jurrac Dino instead of Guaiba. The [summon selector](shift.md#ignore-a-value-gai
 now links too. Its restricted mask can ignore a value gain without
 changing the other comparison sites. Both summon searches use this
 selector. The [hand search](shift.md#exclude-one-hand-summon) now
-links from C and can exclude a source CID after simulation. Recover
-the Gemini search and exercise it with an eligible field monster.
+links from C and can exclude a source CID after simulation. The
+[Gemini search](shift.md#skip-a-second-gemini-summon) can skip a
+physical card on the field before simulation. Recover the shared
+search setup and the two callers that schedule these searches.
 The [AI candidate list](shift.md#try-pyramid-energy-first-in-battle-simulations)
 can put Pyramid Energy first. The retained plan changes in a controlled
 tie. Reproducing the tie with game-generated scores remains open.

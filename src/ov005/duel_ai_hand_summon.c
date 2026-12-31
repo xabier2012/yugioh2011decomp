@@ -9,25 +9,6 @@
 // Zero allows every source. Exclude only the hand proposal, after simulation.
 #define AI_HAND_SUMMON_EXCLUDE_CID 0
 
-typedef struct {
-    /* 0x00 */ s16 unk_00;
-    /* 0x02 */ s16 step;
-    /* 0x04 */ s16 unk_04;
-    /* 0x06 */ s16 index;
-    /* 0x08 */ u32 unk_08;
-    /* 0x0C */ u16 target;
-    /* 0x0E */ s16 instance;
-    /* 0x10 */ u32 options[6];
-    /* 0x28 */ DuelAISummonCandidate candidate;
-    /* 0x70 */ DuelAISummonPlan plan;
-    /* 0x8C */ DuelAIEffectDetails best;
-} SummonSearch;
-
-typedef struct {
-    /* 0x00000 */ u8 unk_00000[0x25674];
-    /* 0x25674 */ SummonSearch search;
-} SummonWork;
-
 #define OPTION(n) (search->options[(n) >> 5] & (1u << ((n) & 31)))
 
 s32 func_ov005_0230e448(s32 side, s32 index, DuelAISummonCandidate *candidate, s32 arg3, DuelAISummonPlan *plan,
@@ -35,7 +16,7 @@ s32 func_ov005_0230e448(s32 side, s32 index, DuelAISummonCandidate *candidate, s
 
 s32 DuelAI_StepHandSummonSearch(s32 side, DuelAISummonFilter filter, s32 mode)
 {
-    SummonSearch *search = &((SummonWork *)data_ov003_0229deac)->search;
+    DuelAISummonSearch *search = &((DuelAISummonWork *)data_ov003_0229deac)->search;
     s32 i;
     DuelPlayerState *player;
 
@@ -68,7 +49,7 @@ s32 DuelAI_StepHandSummonSearch(s32 side, DuelAISummonFilter filter, s32 mode)
         result = func_ov005_0230e448(side, i, &search->candidate, 0, &search->plan, filter, mode, alternate ? 0 : -1);
         switch (result) {
         case 0:
-            if (search->candidate.attack <= 0 || search->candidate.attack != search->target || !alternate) {
+            if (search->candidate.attack <= 0 || search->candidate.attack != search->targetAttack || !alternate) {
                 func_ov005_022dc680();
                 search->index++;
                 search->instance = 0;

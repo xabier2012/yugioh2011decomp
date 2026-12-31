@@ -3544,6 +3544,21 @@ The [shift check](../tools/check_shift.py) counts three incoming calls.
 The [ARM test](../tools/check_attack_target.py) checks their destinations
 and the calls to the two tie helpers after the comparator grows.
 
+## Gemini summon search growth
+
+Run `python tools/rename_symbol.py func_ov005_0230c764 DuelAI_StepGeminiSummonSearch`.
+The two Thumb callers at 0x0230EA6E and 0x0230EB84 also coordinate
+the hand search. [The same scan](#hand-summon-search-growth) at the
+earlier boundary 0x0230C8D4 finds 4,907 internal calls in both
+directions. All records were already present. The counts at these
+two boundaries overlap.
+
+For the [Bronto edit](shift.md#skip-a-second-gemini-summon), the
+following function moves to 0x0230C8E0 and the hand search moves to
+0x0230E8D8. The call to the shared plan selector moves from 0x0230C87A
+to 0x0230C880 in the Gemini search and from 0x0230E9D2 to 0x0230E9DE
+in the hand search. The selector stays at 0x02308478.
+
 ## Hand summon search growth
 
 Run `python tools/rename_symbol.py func_ov005_0230e8cc DuelAI_StepHandSummonSearch`.

@@ -1660,6 +1660,16 @@ Add `--melonds C:/tools/melonDS.exe` to open the edited ROM in Windows
 melonDS 1.1. The check reads all four rows in both settings and checks
 the top screen for each of the two exchanged cards in ABC order.
 
+For the [initial ABC setting](formats/cards.md#open-all-cards-in-abc-order),
+run `python tools/check_card_order.py build/eur --initial-abc build/eur/mod`.
+This path calls `CardList_InitView` on both links, with the original
+ranks. It fills five sort slots and their filters with nondefault
+values before entering. Only the Card List slot may change. It checks
+the initial four cards, pack 32, acquisition grouping, filter reset
+and the unchanged profile. The same allocation and row formatting
+hooks apply. With `--melonds C:/tools/melonDS.exe`, the mod must show
+the expected ABC rows and first card before any sort input.
+
 ## Check a password purchase
 
 For the [1,234 DP example](formats/cards.md#buy-a-card-at-the-edited-price),

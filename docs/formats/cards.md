@@ -1153,6 +1153,30 @@ files does not automatically move it in this list.
 Undo the swap and run `ninja pac-sha1`, or restore the original
 configure options and run `ninja pac-sha1` to use the binary tables.
 
+### Open All Cards in ABC order
+
+To start in alphabetical order without changing any ranks, edit
+[card_list_view.c](../../src/ov008/card_list_view.c). Set
+`ALL_CARDS_SORT_MODE` to `SORT_BY_NAME` and leave the sort CSVs alone.
+Use an original build in `build/eur` as the control.
+
+```sh
+ninja mod
+python tools/check_card_order.py build/eur --initial-abc build/eur/mod --melonds C:/tools/melonDS.exe
+```
+
+Open **Duelist Menu → Card List → All Cards** on the English test
+profile. The three "A" Cell spells now precede Blue-Eyes White Dragon
+without touching the sort icon. Breeding Device comes first and
+tapping the second row shows Incubator. Individual booster lists
+still start in frame order.
+
+`CardList_InitView` builds the rows, sets the initial order and clears
+the seven filters for the Card List slot. It keeps acquisition grouping
+enabled for booster lists. The [ARM check](../testing.md#check-the-all-cards-order)
+also compares all 50 rows of pack 32 before and after the edit.
+Restore `SORT_BY_FRAME` and run `ninja mod sha1`.
+
 ### Check card table lookups
 
 With Unicorn 2.1.4 installed, use the rebuilt ROM for data and one or

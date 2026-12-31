@@ -1619,6 +1619,62 @@ save in place of the first wait after paying. It also rejected 13
 single ARM instruction omissions per link covering dispatch, capture,
 commit, variable updates, actor restoration and model updates.
 
+### Set a fixed direction when resuming bik01
+
+In [story_restore.c](../../src/ov031/story_restore.c), change
+`BIK01_RESUME_FACING` from -1 to 1 to face sideways when resuming
+at the fortune counter. The default -1 keeps the saved angle. Values
+0, 1, 2 and 3 set actor 0 to 0x0000, 0x4000, 0x8000 and 0xC000.
+This replaces all 16 bits, including the four ignored by the model.
+The compiler rejects values below -1 or above 3.
+
+```sh
+ninja sha1
+python tools/check_story_facing.py build/eur
+# Set BIK01_RESUME_FACING to 1.
+ninja mod
+python tools/check_story_facing.py build/eur/mod --bik01-facing 1
+python tools/check_story_save_menu.py build/eur/mod --script bik01 --player-turn 1
+```
+
+The save menu fixture starts at angle zero. The
+[fixed direction check](../../tools/check_story_facing.py) starts at
+0xC00F to distinguish an absolute direction from an added quarter turn.
+Use the matching `--bik01-facing` value for other directions. Restore
+-1 and run `ninja sha1 mod` after testing.
+
+**Scope.** The C rule requires both restore mode 1 and the exact
+saved path `data/bik01.ws`. It applies anywhere on that map. Read
+variable 1 before calling `Story_LoadActorPositions`, which clears it.
+The field save handler at 0x021644D8 passes 1. Five activity handlers
+pass 2 and the call at 0x0217D7F8 passes 3. These values describe
+restoration and are independent of the requested activity number.
+The check calls the capture helper directly for modes 2 and 3.
+It also tests mode 1 with `data/bik02.ws` and a synthetic path
+ending in `.ws.bak`. All four controls retain 0xC00F.
+
+**Saving again.** The ARM replay calls the field save handler and
+loads twice with a simulated cartridge. It skips scene and resource
+work. The first restore changes only the live player angle and model
+relative to the original behavior. The cartridge keeps the first angle
+until the next save. Without intervening movement the second save
+records 0x4000 at story +0x480. Loading again keeps that direction.
+The check verifies both story copies, their checksums, all 20 actors
+and the four attached model matrices.
+
+The position at actor +0x100 is a movement target. The update at
+0x0216E8AC compares it with the current position in the XZ plane and
+can copy it back at the end of a step. Restoration initializes this
+target from the player's position. The replay overwrites it before
+the second save and verifies that capture still uses +0x00 through
++0x08. It does not run movement between the two saves.
+
+**Visual check.** Repeat the [melonDS procedure below](#turn-the-player-on-resume)
+with the fixed setting 1 and a zero-angle save. In melonDS 1.1 eight
+of twelve player crops matched the sideways reference exactly and none
+matched the original pose. Both story slots stayed unchanged during
+each resume. The second manual save was checked in ARM only.
+
 ### Turn the player on resume
 
 To rotate actor 0 by a quarter turn, add this line immediately after

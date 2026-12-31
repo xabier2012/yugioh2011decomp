@@ -70,7 +70,7 @@ def watch_save(save, hooks):
     return events
 
 
-def restore_actors(save, live, events, player_turn):
+def restore_actors(save, live, events, player_turn, *, player_facing=None):
     """Run the gated restore twice. Bind four dummy models outside the story heap."""
     backup = save.backup.copy()
     base = save.addr["data_ov031_021bd348"]
@@ -88,14 +88,18 @@ def restore_actors(save, live, events, player_turn):
         pos, angle = 0x390 + i * 12, 0x480 + i * 2
         offset = i * 0x3F4
         actors[offset:offset + 14] = live[pos:pos + 12] + live[angle:angle + 2]
-        if i == 0 and player_turn:
+        if i == 0 and player_facing is not None:
+            struct.pack_into("<H", actors, offset + 12, player_facing << 14)
+        elif i == 0 and player_turn:
             angle_bits = struct.unpack_from("<H", live, angle)[0]
             struct.pack_into("<H", actors, offset + 12, (angle_bits + (player_turn << 14)) & 0xFFFF)
         if i in attached:
             model = attached[i] * 0x80
             models[model + 0x24:model + 0x30] = live[pos:pos + 12]
             # The low four bits are dropped before the sine/cosine lookup.
-            sine, cosine = ((0, 4096), (4096, 0), (0, -4096), (-4096, 0))[(i if i else player_turn) % 4]
+            angle_bits = struct.unpack_from("<H", actors, offset + 12)[0]
+            expect("quarter-turn fixture", angle_bits & 0x3FF0, 0)
+            sine, cosine = ((0, 4096), (4096, 0), (0, -4096), (-4096, 0))[angle_bits >> 14]
             struct.pack_into("<9i", models, model + 0x30, cosine, 0, -sine, 0, 4096, 0, sine, 0, cosine)
     actors[0x100:0x10C] = actors[:12]
     for attempt in range(2):

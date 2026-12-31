@@ -1127,6 +1127,13 @@ and `--interval 1` on the faster link. The ARM check counts updates
 to the end of Klaus's line. Use `--confirm-caption tap` in the melonDS
 driver for the final pixels and return to the map.
 
+For a [fixed player direction in bik01](formats/save.md#set-a-fixed-direction-when-resuming-bik01),
+run `python tools/check_story_facing.py build/eur` and
+`python tools/check_story_facing.py build/eur/mod --bik01-facing 1`
+after setting the macro to 1 and running `ninja mod`. The replay starts
+at 0xC00F and saves to both cartridge slots. Modes 2 and 3,
+a second map and a longer path must all retain the original direction.
+
 For the [player turn on resume](formats/save.md#turn-the-player-on-resume),
 run `python tools/check_story_save_menu.py build/eur/mod --script bik01 --player-turn 1`.
 Omit `--player-turn 1` for the base. This checks the save, load and

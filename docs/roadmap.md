@@ -283,8 +283,10 @@ two requests. Playback beyond the library dispatch remains open.
 
 The [story actor save and restore path](formats/save.md#turn-the-player-on-resume)
 now links from C. The player can turn on resume without moving the
-other actors. The rotation routine in overlay 28 still uses the original
-object.
+other actors. A [fixed direction in bik01](formats/save.md#set-a-fixed-direction-when-resuming-bik01)
+survives a second save and load in the ARM replay. Check the same
+sequence after moving in the field. The rotation routine in overlay
+28 still uses the original object.
 
 ## Phase 0 — Groundwork (done)
 

@@ -476,6 +476,12 @@ both player records after the simulation. Monster Reborn leaves
 0x148012EA in the unused slot at +0x560, after the one active
 graveyard entry. The test checks that word separately.
 
+For the [damage preference](shift.md#prefer-immediate-battle-damage),
+run `python tools/check_attack_target.py build/eur/mod --fixed-deal --attack-order damage`.
+Use `--attack-order compare` with the preference disabled. Both versions
+check the three callers, direct attacks with and without a card in hand,
+and the optional comparison of the attacker's own costs.
+
 For [Guaiba's extra score](shift.md#cap-guaibas-extra-score), use
 `python tools/check_attack_target.py build/eur/mod --fixed-deal --attack-order cap699`.
 Use `--attack-order compare` for full comparison without the cap.

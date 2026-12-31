@@ -192,7 +192,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x023139D0–0x02313C98 | Game | [Fusion checks](#ai-fusion-checks) with three linked callbacks and helpers. The inner evaluator still uses the original object. |
 | Overlay 5 | 0x0235AAE4–0x0235AB04, 0x023909A4–0x02390A70 | Game | [AI attribute votes](#ai-attribute-votes), two linked functions in 236 bytes. |
 | Overlay 5 | 0x023512D4–0x02351450, 0x02352638–0x023526C4 | Game | [AI attack targets](#ai-battle-predictions). The target mask and both cache readers link from C, 520 bytes. |
-| Overlay 5 | 0x022DC804–0x022DCA00, 0x022F0524–0x022F05C0, 0x022F1BB8–0x022F1C44, 0x022F28D0–0x022F2948, 0x022F3430–0x022F3B94, 0x02307A60–0x02307A88 | Game | [AI battle predictions](#ai-battle-predictions). Eighteen result helpers, battle preview, two tie checks, two attack search functions, attacker ordering and adjustment, the plan step and update, and attacker selection link from C, 2,836 bytes plus 20 alignment bytes. |
+| Overlay 5 | 0x022DC804–0x022DCA00, 0x022F0524–0x022F05C0, 0x022F1BB8–0x022F2248, 0x022F28D0–0x022F2948, 0x022F3430–0x022F3B94, 0x02307A60–0x02307A88 | Game | [AI battle predictions](#ai-battle-predictions). Eighteen result helpers, battle preview, two tie checks, the result comparator, two attack search functions, attacker ordering and adjustment, the plan step and update, and attacker selection link from C, 4,376 bytes plus 20 alignment bytes. |
 | Overlay 5 | 0x02351484–0x02351508 | Game | [AI revival preview](#ai-revival-preview). Two functions in 132 bytes including alignment. |
 | Overlay 5 | 0x023830F4–0x023832B4 | Game | [Field score refresh](../src/ov005/duel_ai_field_refresh.c). One function in 448 bytes. |
 | Overlay 5 | 0x0232AF40–0x0232AFD0, 0x02358008–0x02358040 | Game | [Prime Material rule and candidate masks](#ai-field-scores). Two functions in 200 bytes. |
@@ -2309,7 +2309,10 @@ Bit 1 records that acceptance. Bit 2 saves the low bit of the battle
 context byte at +6. If the first pass finds no usable result, a positive
 option and the check at 0x02356C94 can enable a forced search in list
 order. A final pass uses reverse indexing. The scoring routine at
-0x022F2948 and the comparison at 0x022F1C44 still use original objects.
+0x022F2948 still uses an original object. The [attack comparator](../src/ov005/duel_ai_attack_compare.c)
+at 0x022F1C44 now links from C. Its 1,540 bytes include two literal pools.
+The [link check](dsd_fixes.md#overlay-5-battle-target-marker) covers the
+hand count and field marker references.
 
 Two [tie checks](../src/ov005/duel_ai_attack_ties.c) now link from C.
 After comparing the three-bit outcomes, the comparator checks priority
@@ -2325,7 +2328,21 @@ The target search, attack plan and 0x02371994 call the comparator at
 measure the [Protops example](shift.md#prefer-a-monster-on-equal-battle-outcomes).
 In that deal, the comparison at 0x022F2074 uses an unsigned sum of
 `damage`, `value` and `extra` for the opponent. Only `damage` predicts the
-LP loss in this example.
+LP loss in this example. The [damage preference](shift.md#prefer-immediate-battle-damage)
+compares those hits before the sum, after the affected zone counts tie.
+
+For two direct attacks that reach 0x022F1F06, the smaller hit wins
+when the opponent has a card in hand and no occupied field slots.
+The [ARM controls](../tools/check_attack_target.py) compare 1699,
+1700 and 1701 against 1700 on copies of the same turn. Clearing the
+hand or keeping Skull Servant on the field makes the higher hit win
+in those copies. Equal damage keeps the current attack.
+
+At 0x022F2168 a nonzero option can break a tie in the attacker's
+own total by preferring the lower damage plus value, excluding the
+extra term. The final target check gives Patrician of Darkness
+(0x139C) a further point when 0x021A1E18 accepts the target.
+The meaning of the upper 14 bits tested for other cards remains open.
 
 [The attacker selector](../src/ov005/duel_ai_attacker.c) calls
 0x02307994 and converts the low three bits at 0x022C349C from a

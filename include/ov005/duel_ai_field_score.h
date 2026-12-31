@@ -34,7 +34,24 @@ typedef struct {
     s16 pairs[FIELD_MASK_COUNT][2];
 } DuelAIFieldWork;
 
+typedef struct {
+    u8 unk_00[2];
+    s16 cid;
+    u8 unk_04[0x10 - 4];
+    s32 value;
+    s32 unk_14;
+    u8 unk_18[0x34 - 0x18];
+} DuelAIAttacker;
+
+typedef struct {
+    u8 unk_0000[0x5138];
+    DuelAIAttacker rows[2][5];
+} DuelAIAttackWork;
+
 extern u8 data_ov003_0229deac[];
+#define ATTACKER_ROWS ((DuelAIAttackWork *)data_ov003_0229deac)->rows
+#define ATTACKER_AT(side, zone) ((const DuelAIAttacker *)(ATTACKER_ROWS[side] + (zone)))
+
 #define FIELD_WORK ((DuelAIFieldWork *)data_ov003_0229deac)
 
 BOOL func_ov003_0226969c(s32 index);

@@ -33,21 +33,6 @@ s32 func_ov003_021a0af8(s32 side, s32 zone);
 BOOL func_ov003_021ac204(s32 cid);
 BOOL func_ov005_022da664(s32 side, s32 zone);
 
-typedef struct {
-    u8 unk_00[2];
-    s16 cid;
-    u8 unk_04[0x10 - 4];
-    s32 value;
-    u8 unk_14[0x34 - 0x14];
-} DuelAIAttacker;
-
-typedef struct {
-    u8 unk_0000[0x5138];
-    DuelAIAttacker rows[2][5];
-} DuelAIAttackWork;
-
-#define ATTACKER_ROWS ((DuelAIAttackWork *)data_ov003_0229deac)->rows
-#define ATTACKER_AT(side, zone) ((const DuelAIAttacker *)(ATTACKER_ROWS[side] + (zone)))
 #define TARGET_SIDE(pair) ((u8)(pair))
 #define TARGET_ZONE(pair) ((u8)((u16)(pair) >> 8))
 

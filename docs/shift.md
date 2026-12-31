@@ -8728,6 +8728,44 @@ prepared positions. The test stops short of an actual attack or a live
 AI turn. Restore 0, run `ninja sha1 mod` and repeat the check without
 `--prefer-idol`. Each build must reject the other prediction.
 
+#### Prefer immediate battle damage
+
+Set `DUEL_AI_DAMAGE_FIRST` to `TRUE` in
+[duel_ai_attack_compare.c](../src/ov005/duel_ai_attack_compare.c)
+and enable [full comparison](#compare-all-attackers-before-choosing).
+Leave the tie priority, score cap and order overrides at zero.
+Use first turn 0 and seed 44967 in the [shop duel](#choose-the-defender-for-an-ai-attack).
+
+```sh
+# Full comparison alone with the fixed deal.
+ninja mod
+python tools/check_attack_target.py build/eur/mod --fixed-deal --attack-order compare
+# Enable DUEL_AI_DAMAGE_FIRST as well.
+ninja mod
+python tools/check_attack_target.py build/eur/mod --fixed-deal --attack-order damage
+# Restore both switches and the original deal.
+ninja sha1 mod
+```
+
+The new comparison applies to different attackers facing the same
+monster, including in simulations. Earlier decisions such as outcome,
+priority and affected zone count still take precedence. If the hits
+differ, the larger one wins before the full opposing score is compared.
+Equal damage falls through to the original scoring rules. A single
+attacker choosing a target and two direct attacks keep their old rules.
+
+On turn 2 Guaiba still destroys Gilasaurus for 300 damage. End turn 3
+without playing a card. With Dino, Guaiba and Protops on the field,
+full comparison alone chooses Guaiba on turn 4 and leaves 2900 LP and
+an extra Dino. The damage preference chooses Protops, leaving 2800 LP
+and no extra Dino. Guaiba's extra term remains 2300 in both builds.
+The comparator grows from 0x604 to 0x630 bytes and moves to 0x023914B8.
+
+In melonDS the edited build showed Protops attacking Skull Servant
+for 1500, then Dino and Guaiba each hitting directly for 1700.
+Three monsters remained on Narumi's field at the start of Main Phase 2.
+Check those starting monsters before comparing damage across runs.
+
 #### Cap Guaiba's extra score
 
 To make Narumi prefer immediate battle damage in the three-attacker
@@ -8773,8 +8811,8 @@ the candidate before the sum. In the Guaiba versus Dino control,
 ranks 1–3 reject Guaiba unless bit 29 is set.
 
 With the two options enabled, the planner moves to 0x023918EC and
-its step grows from 0x336 to 0x38C bytes. The game still uses the
-original comparison routine at 0x022F1C44.
+its step grows from 0x336 to 0x38C bytes. The comparator at 0x022F1C44
+keeps the original scoring rules.
 
 In melonDS with the capped build, the three-attacker field gave
 the same sequence. The player's LP went from 7700 to 6200, 4500

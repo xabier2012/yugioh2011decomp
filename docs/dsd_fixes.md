@@ -3469,8 +3469,17 @@ The literal at 0x022F1C40 in [the second tie check](../src/ov005/duel_ai_attack_
 now refers to `gDuelState + 0x3A`. This is the same address as the previous
 label at 0x0229ACCE. The Thumb code indexes an opponent by 0xB3C and
 a zone by 0x14, then reads a halfword. The first field slot starts at
-+0x34 and `unk_06` is six bytes into that slot. Only this relocation
-changes. Other references to the original label remain in place.
++0x34 and `unk_06` is six bytes into that slot.
+
+The [attack comparator](../src/ov005/duel_ai_attack_compare.c) uses
+the same marker at 0x022F2240 and the hand count at 0x022F1FB4.
+Use `gDuelState + 0x3A` and `gDuelState + 0x0C` respectively. The
+second replaces the label at 0x0229ACA0. The position reference at
+0x022F2234 already used +0x3C. The linked and extracted objects agree
+on all 57 relocations, including the six loads in the two pools.
+The [shift check](../tools/check_shift.py) counts three incoming calls.
+The [ARM test](../tools/check_attack_target.py) checks their destinations
+and the calls to the two tie helpers after the comparator grows.
 
 ## Build settings that differ from zeldaret/ph
 

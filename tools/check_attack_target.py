@@ -1,6 +1,7 @@
 """Follow a shop duel from the opening deal through an attack or a pass."""
 
 import argparse
+import re
 import struct
 from pathlib import Path
 
@@ -24,7 +25,7 @@ PLAN = "DuelAI_UpdateAttackPlan"
 CHOOSE = "DuelAI_ChooseAttackTarget"
 ADVANCE = "DuelAI_AdvanceAttackSearch"
 STEP = "DuelAI_StepAttackSearch"
-COMPARE_ALL = ("compare", "protops", "cap699")
+COMPARE_ALL = ("compare", "protops", "cap699", "damage")
 
 
 class AttackDecision(Decision):
@@ -55,17 +56,21 @@ def deal(root, fixed, opponent):
     return m
 
 
-def plan_calls(m, target):
-    """The optional scoring rule can move and resize the whole planner."""
+def thumb_calls(m, start, end, target):
+    """Find calls even when a scoring rule has moved or resized the caller."""
     calls = []
-    for site in range(m.addr["DuelAI_StepAttackPlan"], m.addr[PLAN], 2):
+    for site in range(start, end - 2, 2):
         pair = m.word(site)
         if pair & 0xF800F800 == 0xF800F000 and destination("thumb_call", site, pair) == m.addr[target]:
             calls.append(site)
     return calls
 
 
-def check_calls(m):
+def plan_calls(m, target):
+    return thumb_calls(m, m.addr["DuelAI_StepAttackPlan"], m.addr[PLAN], target)
+
+
+def check_calls(m, root):
     delta = m.addr[STEP] - 0x022F2248
     # The selector has one caller in the duel controller and 65 in the AI overlay.
     records = Path("config/eur/arm9/overlays/ov005/relocs.txt").read_text().splitlines()
@@ -85,11 +90,10 @@ def check_calls(m):
     for caller, offset in ((STEP, 0x5E0), ("func_ov005_02371994", 0x100)):
         site = m.addr[caller] + offset
         expect(f"result comparison in {caller}", destination("thumb_call", site, m.word(site)), compare)
-    for helper, offsets in (("DuelAI_HasAttackTiePriority", (0x56, 0x62, 0x70)),
-                            ("DuelAI_DamagesMarkedTarget", (0x240, 0x24E, 0x25E))):
-        for offset in offsets:
-            site = compare + offset
-            expect(f"{helper} at {site:#x}", destination("thumb_call", site, m.word(site)), m.addr[helper])
+    symbols = (root / "arm9.o.xMAP").read_text(encoding="utf-8", errors="replace")
+    size, = re.findall(rf"^\s*{compare:08X} ([0-9A-F]{{8}}) \.text\s+DuelAI_PreferAttackResult\s", symbols, re.MULTILINE)
+    for helper in ("DuelAI_HasAttackTiePriority", "DuelAI_DamagesMarkedTarget"):
+        expect(f"comparator calls to {helper}", len(thumb_calls(m, compare, compare + int(size, 16), helper)), 3)
     site = m.addr[PLAN] + 0xA
     expect("planner step", destination("thumb_call", site, m.word(site)), m.addr["DuelAI_StepAttackPlan"])
     for target, sites in ((PLAN, (0x02306A92, 0x02306ABC)),
@@ -224,7 +228,7 @@ def priority_controls(m, snapshot, policy):
         expect("ordinary comparison outside the active battle", m.call("DuelAI_AdjustAttackers", 1, 3, out), 0)
 
 
-def tie_controls(m, snapshot, protops):
+def tie_controls(m, snapshot, protops, damage_first):
     """Compare equal outcomes and isolate the two tie helpers on disposable field copies."""
     tie = "DuelAI_HasAttackTiePriority"
     marked = "DuelAI_DamagesMarkedTarget"
@@ -275,12 +279,51 @@ def tie_controls(m, snapshot, protops):
     for extra in (699, 700, 701):
         m.store(current + 0x14, extra)
         expect(f"Protops against 1400 + {extra}", m.call(prefer, 1, out, current, 0),
-               int(protops or extra < 700))
+               int(protops or damage_first or extra < 700))
     m.store(current + 0x14, 2300)
-    for outcome, expected in ((2, False), (3, protops), (4, True)):
+    for outcome, expected in ((2, False), (3, protops or damage_first), (4, True)):
         result(out, 3, outcome, 1500, 600)
         expect(f"Protops vs Guaiba, outcome {outcome}", m.call(prefer, 1, out, current, 0), int(expected))
         expect(f"reverse comparison {outcome}", m.call(prefer, 1, current, out, 0), int(not expected))
+
+    # Equal own-side totals. Only the optional final comparison drops the extra term.
+    for offset, amount in ((0x24, 1), (0x20, 1 << 8)):
+        result(out, 1, 3, 1400, 600)
+        result(current, 1, 3, 1400, 600)
+        m.store(out + 0x28, 1)
+        m.store(current + offset, m.word(current + offset) + amount)
+        for option in (0, 1, 2):
+            expect(f"ignore extra, field {offset:#x}, option {option}",
+                   m.call(prefer, 1, out, current, option), int(bool(option)))
+            expect("reverse own-side cost", m.call(prefer, 1, current, out, option), 0)
+
+    # Keep one attacker. The immediate damage preference must not reorder its target search.
+    result(out, 1, 3, 1500, 600)
+    result(current, 1, 3, 1400, 2300)
+    expect("same attacker, different totals", m.call(prefer, 1, out, current, 0), 0)
+    result(out, 2, 3, 1500, 600)
+    expect("different attackers, same target", m.call(prefer, 1, out, current, 0), int(damage_first))
+    expect("reverse damage preference", m.call(prefer, 1, current, out, 0), int(not damage_first))
+    m.store(out + 4, 1 << 17)
+    expect("affected zones take precedence", m.call(prefer, 1, out, current, 0), 0)
+
+    # Direct attacks with an empty opposing field and cards in hand favor the smaller hit.
+    for occupied, hand in ((0, 1), (0, 0), (1, 1)):
+        m.cpu.mem_write(0x02000000, snapshot)
+        m.store(m.players + 0xC, hand)
+        if not occupied:
+            m.cpu.mem_write(slot(m, 0, 3), bytes(0x14))
+        expect("occupied slots", m.call("Duel_CountOccupiedFieldSlots", 0), occupied)
+        for damage in (1699, 1700, 1701):
+            result(out, 1, 3, damage, 0)
+            result(current, 2, 3, 1700, 0)
+            for address in (out, current):
+                m.store(address + 8, 0)
+                m.store(address + 0xC, 5)
+            smaller = hand and not occupied
+            expect(f"direct {damage}, occupied {occupied}, hand {hand}", m.call(prefer, 1, out, current, 0),
+                   int(damage < 1700 if smaller else damage > 1700))
+    m.cpu.mem_write(0x02000000, snapshot)
 
     for side in (0, 1):
         field = slot(m, 1 - side, 3)
@@ -328,7 +371,7 @@ def check_order(m, policy):
     m.call("func_ov003_0224c4cc", 5)
     # Extra comparisons in the active side's simulated battles cost nine updates.
     compare = policy in COMPARE_ALL
-    protops = policy in ("protops", "cap699")
+    protops = policy in ("protops", "cap699", "damage")
     delay = 9 if compare else 0
     expect("fourth turn battle", (828 + delay, (5, 1, 3, 0)) in advance(m, 837 + delay), True)
     snapshot = bytes(m.cpu.mem_read(0x02000000, 0x400000))
@@ -370,7 +413,8 @@ def check_order(m, policy):
         expected = [(ranked, 1, 1, 1), (ranked, 2, 2, 3), (ranked, 3, 3, 3)]
     expect("initial list, cursor, evaluated attacker and flags", searches, expected)
     order = {"first": (1, 2, 3), "last": (2, 3, 1), "guaiba": (2, 1, 3),
-             "compare": (2, 1, 3), "protops": (3, 1, 2), "cap699": (3, 1, 2)}[policy]
+             "compare": (2, 1, 3), "protops": (3, 1, 2), "cap699": (3, 1, 2),
+             "damage": (3, 1, 2)}[policy]
     expect("selected zone plus one", m.word(m.addr["data_ov003_022c346c"] + 0x30) & 7, order[0] + 1)
     end = 1086 if protops else (1126 if extra else 1078) + delay
     events += advance(m, end)
@@ -387,7 +431,7 @@ def check_order(m, policy):
     expect("attackers and extra Dino", [card(m.word(slot(m, 1, z))) for z in range(1, 5)],
            [*monsters, (8563, 67) if extra else (0, 0)])
     priority_controls(m, snapshot, policy)
-    tie_controls(m, snapshot, policy == "protops")
+    tie_controls(m, snapshot, policy == "protops", policy == "damage")
     preview_terms(m, snapshot)
     print(f"Turn 4: first plan {ranked}, {len(searches)} evaluated, attacks {order}, "
           f"{remaining} LP, extra Dino: {extra}")
@@ -395,7 +439,7 @@ def check_order(m, policy):
 
 def check(root, prefer, fixed, passes, salida, attack_order=None):
     m = deal(root, fixed, SALIDA if salida else NARUMI)
-    check_calls(m)
+    check_calls(m, root)
     expect("draw", m.advance(31), [(31, (4, 1, 0, 0xFFFFFFFF))])
     m.call(ANSWER, 0, 13, 0, 12)
     expect("main", m.advance(67)[-1], (67, (4, 2, 0, 0)))

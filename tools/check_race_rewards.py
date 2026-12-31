@@ -12,12 +12,14 @@ import pac
 from card_prop import CID_FIRST, INDEX_MASK
 from check_display_cells import SCRATCH, STACK, expect
 from check_exchange_menu import COLLECTION, COLLECTION_SIZE, FLAGS
-from check_melonds_exchange import STEPS, STORY, field_session, press
+from check_melonds_exchange import STEPS, STORY, YES, field_session, press
 from check_melonds_menu_save import check_save as check_menu_save
 from check_melonds_title import HEIGHT, WIDTH, run_window
 from check_race_pattern import ROM, StoryReplay, race_machine
-from check_story_grant import prepare
+from check_story_dp import DUEL_POINTS
+from check_story_grant import load_field_save, prepare
 from check_story_rewards import card_tables, presentation
+from check_story_save import PROFILES
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -95,8 +97,8 @@ def screen_draw(game, report, seed, cards):
     expect("screen prizes", struct.unpack("<6i", cpu.mem_read(output, 24)), (*cards, -1, 0, 0, 0))
 
 
-def direct_return(link, edited, override):
-    """Compare both callers with the linked PRNG and return five prizes for black01."""
+def direct_return(link, edited, override, *, pair_only=False):
+    """Compare both callers with the linked PRNG and return the selected prizes for black01."""
     game = race_machine(link, "ov034")
     cpu, addr = game.cpu, game.addr
     report = addr["data_020b6d90"]
@@ -121,9 +123,11 @@ def direct_return(link, edited, override):
     if not edited:
         low, high = override[2:] if override and tuple(override[:2]) == (3, 0) else (1, 8)
         pair = seeded_cards(low, high, 1)[:2]
-        draw(17, 1, 1, pair)
+        variables = draw(17, 1, 1, pair)
         screen_draw(game, report, 17, pair)
         print(f"seed 17, direct and screen draws: {pair}")
+        if pair_only:
+            return variables
         if override and tuple(override[:2]) == (3, 0):
             return draw(17, 2, 3, seeded_cards(low, high, 2))
 
@@ -172,7 +176,7 @@ class Grants(StoryReplay):
 
 
 # English system lines 503 and 520. The mask excludes the cursor and the dark background.
-CARD_MESSAGES = {3527: 0x823B1C2D, 3542: 0x8AFCD4D8}
+CARD_MESSAGES = {3527: 0x823B1C2D, 3542: 0x8AFCD4D8, 3543: 0xEA1448B8}
 TEN_DP = 0x0161598B
 TEXT_MASK = bytes(channel > 200 for channel in range(256))
 
@@ -194,10 +198,49 @@ def check_picture(screen, picture):
         raise SystemExit("wrong race reward picture")
 
 
-def play_reward(root, cid, picture):
+# Follow the three lan03 lines to the save point in tow04.
+FIELD_STEPS = (
+    ("first rider line", 0x02249E00),
+    ("second rider line", 0x2A6CB6CB),
+    ("last rider line", 0xABCF44EF),
+    ("tow04 radar", 0xEA7A13F3),
+    ("confirm save", STEPS[8][2]),
+    ("Data saved", 0x6544DE0B),
+)
+
+
+def field_action(user, hwnd, screen, message, index):
+    name, expected = FIELD_STEPS[index]
+    if name == "tow04 radar":
+        if zlib.crc32(screen.crop((153, 11, 245, 97)).tobytes()) != expected:
+            return False
+        time.sleep(0.9)
+        press(user, hwnd, "Right", 0.23)
+        time.sleep(0.4)
+        press(user, hwnd, "Up", 0.7)
+    elif name == "confirm save":
+        if (zlib.crc32(screen.crop(YES).tobytes()) != expected
+                or zlib.crc32(screen.crop((43, 198, 193, 210)).tobytes()) != 0xCDD14662):
+            return False
+    elif name == "Data saved":
+        return message == expected
+    else:
+        # The last rider line spans three rows. An early A only finishes the text.
+        dialogue = screen.crop((6, 136, 224, 184)).tobytes().translate(TEXT_MASK)
+        if zlib.crc32(dialogue) != expected:
+            return False
+    time.sleep(0.9)
+    press(user, hwnd, "A", 0.15)
+    return True
+
+
+def play_reward(root, cid, picture, *, second=None):
     steps = STEPS[:5]
     step = 0
     last = 0.0
+    prizes = [(cid, picture)]
+    if second:
+        prizes.append(second)
 
     def inspect(user, hwnd, image):
         nonlocal step, last
@@ -205,18 +248,31 @@ def play_reward(root, cid, picture):
         if step >= len(steps):
             mask = screen.crop((6, 136, 208, 166)).tobytes().translate(TEXT_MASK)
             message = zlib.crc32(mask)
-            if step == len(steps):
+            index = step - len(steps)
+            if index < len(prizes):
                 if message == TEN_DP:
                     raise SystemExit("reached DP before the race reward")
                 if message not in CARD_MESSAGES.values():
                     return
-                expect("race card name", message, CARD_MESSAGES[cid])
-                check_picture(screen, picture)
+                if index and message == CARD_MESSAGES[prizes[index - 1][0]]:
+                    return  # The previous caption can remain on screen after A.
+                card, pixels = prizes[index]
+                expect("race card name", message, CARD_MESSAGES[card])
+                check_picture(screen, pixels)
                 time.sleep(0.9)
                 press(user, hwnd, "A", 0.13)
                 step += 1
-            elif message == TEN_DP:
-                return True
+            elif index == len(prizes):
+                if message == TEN_DP:
+                    if not second:
+                        return True
+                    time.sleep(0.9)
+                    press(user, hwnd, "A", 0.15)
+                    step += 1
+            elif field_action(user, hwnd, screen, message, index - len(prizes) - 1):
+                if index == len(prizes) + len(FIELD_STEPS):
+                    return True
+                step += 1
             return
 
         def matches(box, expected):
@@ -234,8 +290,9 @@ def play_reward(root, cid, picture):
             press(user, hwnd, steps[step - 1][3], 0.13)
             last = time.monotonic()
 
-    if not run_window(root, 110, inspect):
-        pending = [s[0] for s in steps] + [f"card {cid}", "10 DP"]
+    if not run_window(root, 200 if second else 110, inspect):
+        pending = [s[0] for s in steps] + [f"card {card}" for card, _ in prizes] + ["10 DP"]
+        pending.extend(name for name, _ in FIELD_STEPS)
         raise SystemExit(f"timeout waiting for {pending[step]}")
 
 
@@ -249,6 +306,33 @@ def check_presentation(emulator, link, cid, members):
     print(f"{link} melonDS OK: black01 displayed card {cid} and then the 10 DP receipt")
 
 
+def check_pair_save(cart, output):
+    """Load the field commit in ARM and account for every collection byte."""
+    load_field_save(cart, output)
+    expect("returned map", bytes(cart.cpu.mem_read(cart.story + 4, 14)), b"data/tow04.ws\0")
+    expect("balance before awards", struct.unpack_from("<I", output, PROFILES[0] + DUEL_POINTS)[0], 100)
+    expect("paid once", cart.word(cart.profile + DUEL_POINTS), 110)
+    for key in range(16, 22):
+        expect(f"consumed race variable {key}", cart.call("Save_GetVariable", key), 0)
+    expected = bytearray(COLLECTION_SIZE)
+    for index in (87, 103):  # Wheelie Breaker and Mystical Space Typhoon
+        expected[index // 2] = 0x10
+        expected[FLAGS + index] = 0x0B
+    expect("both race cards after reload", cart.cpu.mem_read(cart.profile + COLLECTION, COLLECTION_SIZE) == expected, True)
+
+
+def check_pair(emulator, link, variables, members):
+    pair = variables[16], variables[17]
+    expect("seed 17 race pair", pair, (3527, 3543))
+    first, second = pair
+    pictures = [prize_picture(members, cid) for cid in pair]
+    save = prepare(link, race_card=first, second_card=second)
+    with field_session(emulator, link, save, trade=True, resume=True) as (cart, root, path):
+        play_reward(root, first, pictures[0], second=(second, pictures[1]))
+        check_pair_save(cart, path.read_bytes())
+    print(f"{link} melonDS field save, ARM reload OK: {pair}, 110 DP, six reward slots cleared")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("link", type=Path)
@@ -257,13 +341,16 @@ def main():
     mode.add_argument("--cutoffs", type=int, nargs=4, metavar=("LIST", "PATTERN", "EXCLUSIVE", "LOCAL"),
                       help="expect one list and pattern override with the original cards")
     parser.add_argument("--melonds", type=Path, help="check the first prize and the DP receipt on Windows")
+    parser.add_argument("--pair", action="store_true", help="grant the seed 17 pair and check a field save with melonDS")
     args = parser.parse_args()
+    if args.pair and args.cutoffs != [3, 0, 40, 60]:
+        parser.error("--pair requires --cutoffs 3 0 40 60")
     if args.cutoffs:
         course, pattern, low, high = args.cutoffs
         if not (0 <= course < 5 and 0 <= pattern < 3 and 0 <= low <= high <= 100):
             parser.error("use list 0..4, pattern 0..2 and 0 <= exclusive <= local <= 100")
     boundaries(args.link, args.edited, args.cutoffs)
-    variables = direct_return(args.link, args.edited, args.cutoffs)
+    variables = direct_return(args.link, args.edited, args.cutoffs, pair_only=args.pair)
     if args.melonds and variables[16] not in CARD_MESSAGES:
         parser.error("the English melonDS check only has reference captions for 3527 and 3542")
     story = Grants(args.link, pac.nitrofs_files((args.link / ROM).read_bytes()))
@@ -271,7 +358,9 @@ def main():
     story.story_requests("black01", False)
     expect("consumed slots", story.remaining, [0] * 5)
     print(f"{args.link} OK: black01 granted {[variables[i] for i in range(16, 21)]}, 10 DP pending")
-    if args.melonds:
+    if args.melonds and args.pair:
+        check_pair(args.melonds, args.link, variables, story.archives.members)
+    elif args.melonds:
         check_presentation(args.melonds, args.link, variables[16], story.archives.members)
 
 

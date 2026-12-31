@@ -818,6 +818,10 @@ set `RACE_PRIZE_OVERRIDE_LIST` to 3 with stock cards, run `ninja mod`
 and use `python tools/check_race_rewards.py build/eur/mod --cutoffs 3 0 40 60`.
 Seed 17 must give 3527 and 3543 on the direct return and in the
 results screen draw. The script replay then checks five grants.
+Add `--pair` to replay the two seed 17 grants instead. With
+`--pair --melonds path/to/melonDS.exe`, the [field save check](formats/race.md#save-and-reload-two-race-cards)
+requires both captions and pictures, the 10 DP receipt and a save in
+`tow04`. ARM reloads that save and checks both cards and the balance.
 Use `--cutoffs` and `--edited` separately. Restore −1 before the
 global example below.
 

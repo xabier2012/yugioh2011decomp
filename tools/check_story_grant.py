@@ -65,8 +65,10 @@ def check_grants(story, double):
                        True)
 
 
-def prepare(link, *, black=False, race_card=None):
+def prepare(link, *, black=False, race_card=None, second_card=None):
     """Stage the bar pickup, first black01 route or course 5 return in an isolated story save."""
+    if second_card is not None and race_card is None:
+        raise ValueError("the second race card needs a first card")
     with ExitStack() as hooks:
         cart = StorySave(Replay(link), hooks)
         cart.store(cart.addr["gSaveLockId"], LOCK)
@@ -80,9 +82,13 @@ def prepare(link, *, black=False, race_card=None):
             if race_card is None:
                 cart.call("Save_SetVariable", 0x27D8, 1)
             else:
-                # lan03 sets the first three values before the race. Keep only the first prize.
+                # lan03 sets the first three values before the race.
                 for key, value in ((0x2917, 1), (3, 6030), (0x2729, 1), (8, 1), (16, race_card), (21, 10)):
                     cart.call("Save_SetVariable", key, value)
+                if second_card is not None:
+                    # Enter tow04 from lan03 and skip the subsequent cutscene to reach its save point.
+                    for key, value in ((17, second_card), (0, 200), (0x28B8, 1)):
+                        cart.call("Save_SetVariable", key, value)
         else:
             cart.cpu.mem_write(cart.story + 4, b"data/bar01.ws\0")
             for actor, z in ((0, -0x1D000), (7, -0x2D000), (4, -0xD000)):
@@ -184,7 +190,8 @@ def play(root, dp=None, *, restart=False):
         raise SystemExit(f"timeout waiting for {steps[step][0]}")
 
 
-def check_save(cart, output, copies, *, dp=0):
+def load_field_save(cart, output):
+    """Distinguish a real field save from the earlier Continue write."""
     # Continue publishes profile 0. The field save publishes profile 1 and story 0.
     menu = bytearray(output)
     for offset, size in ((DIRECTORIES[1], DIR_SIZE), (PROFILES[1], PROFILE_SIZE), (STORIES[0], STORY_SIZE)):
@@ -194,8 +201,6 @@ def check_save(cart, output, copies, *, dp=0):
     expect("field generation and slots", (word >> 20 & 15, word >> 24 & 1, word >> 27 & 1), (3, 1, 0))
     start = PROFILES[0] + COLLECTION
     expect("empty initial collection", not any(output[start:start + COLLECTION_SIZE]), True)
-    expect("sparkle available", output[PROFILES[0] + 0x28AB] & 1, 0)
-    expect("initial sparkle actor", struct.unpack_from("<H", output, STORIES[1] + 0x42)[0], 7)
     for start, size in ((PROFILES[1], PROFILE_SIZE), (STORIES[0], STORY_SIZE)):
         data = output[start:start + size]
         expect("section CRC", int.from_bytes(data[-4:], "little"), zlib.crc32(data[:-4]))
@@ -206,6 +211,12 @@ def check_save(cart, output, copies, *, dp=0):
         ("read", DIRECTORIES[0], DIR_SIZE), ("read", DIRECTORIES[1], DIR_SIZE),
         ("read", PROFILES[1], PROFILE_SIZE), ("read", STORIES[0], STORY_SIZE),
     ])
+
+
+def check_save(cart, output, copies, *, dp=0):
+    load_field_save(cart, output)
+    expect("sparkle available", output[PROFILES[0] + 0x28AB] & 1, 0)
+    expect("initial sparkle actor", struct.unpack_from("<H", output, STORIES[1] + 0x42)[0], 7)
     if dp:
         expect("starting DP", struct.unpack_from("<I", output, PROFILES[0] + DUEL_POINTS)[0], 100)
     check_loaded(cart, copies, dp)

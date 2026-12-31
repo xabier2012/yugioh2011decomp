@@ -1468,7 +1468,51 @@ was in the high nibble of byte 43 for index 87 and the low nibble
 of byte 51 for index 102. The flag at byte 2153 plus the index was
 0x0B (acquired, pictured and new). The ARM replay skips the picture
 handler and expects 0x09 instead. This observation covers the live
-collection. Saving and reloading after the return remain untested.
+collection at the receipt. The two-card check below continues to a save point.
+
+### Save and reload two race cards
+
+Use the [list 3 override](#change-the-odds-for-one-race-prize-list)
+with the original cards and scripts. Run the ARM check alone by
+omitting `--melonds` or run both stages on Windows with melonDS 1.1.
+
+```sh
+# Set RACE_PRIZE_OVERRIDE_LIST to 3, keeping pattern 0 and cutoffs 40 and 60.
+ninja mod
+python tools/check_race_rewards.py build/eur/mod --cutoffs 3 0 40 60 --pair --melonds path/to/melonDS.exe
+# Restore RACE_PRIZE_OVERRIDE_LIST to -1.
+ninja sha1 mod
+```
+
+With `--pair`, the ARM replay passes the two seed 17 awards from
+one pickup of each type to `black01`. It checks both grants and
+the three empty slots. Without this option, the replay still uses
+five pickups. The original seed 17 pair was 3559 and 3508.
+
+The emulator starts from an isolated English save at the same
+[story handoff](#check-the-first-race-card-in-melonds). Variable
+17 holds the second prize. Variable 0 starts at 200 to place the
+player in `tow04`. Flag 0x28B8 skips a later scene there. This
+fixture bypasses the race itself and leaves the scripts unchanged.
+
+1. Check both names and 64×64 pictures in order. The prizes are
+   Speed Spell - Wheelie Breaker (3527) and Speed Spell - Mystical
+   Space Typhoon (3543).
+2. Accept the 10 DP receipt. Advance the three rider messages in
+   `lan03`. In `tow04`, walk right and then up to the green save
+   point. Press A, confirm Yes and wait for “Data saved”.
+3. The checker reads the resulting cartridge in a separate ARM
+   instance with simulated cartridge I/O. It verifies both section
+   checksums and follows the game's `Save_Load` reads. The earlier
+   Continue write has generation 2, 100 DP and an empty collection.
+   The field save has generation 3, profile 1 and story 0.
+
+After reload the map is `tow04`, variables 16–21 are zero and the
+balance is 110 DP. Collection indices 87 and 103 each have one copy
+and flags 0x0B. The check compares the entire collection, so an
+extra card or a missing flag also fails. This covers a field save
+in melonDS and a linked ARM reload. A second emulator launch from
+this save remains open.
 
 ## Change the results screen award
 

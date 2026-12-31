@@ -1,5 +1,6 @@
 """Check the course 5 receipt sequence without opening an emulator window."""
 
+import struct
 from unittest.mock import Mock
 
 import check_race_rewards as rewards
@@ -38,7 +39,7 @@ def test_picture_uses_five_bits_per_channel():
         rewards.check_picture(screen, picture)
 
 
-def run_sequence(monkeypatch, *messages, wrong_picture=False):
+def run_sequence(monkeypatch, *messages, wrong_picture=False, pair=False):
     """Supply the five real menu steps, then the indicated message signatures."""
     monkeypatch.setattr(rewards, "time", Mock(monotonic=lambda: 0))
     press = Mock()
@@ -53,8 +54,63 @@ def run_sequence(monkeypatch, *messages, wrong_picture=False):
         return any(inspect(None, None, image) for _ in range(5 + len(messages)))
 
     monkeypatch.setattr(rewards, "run_window", window)
-    rewards.play_reward(None, 3527, (b"\xff" if wrong_picture else b"\0") * 12288)
-    assert press.call_count == 6
+    second = (3543, bytes(12288)) if pair else None
+    rewards.play_reward(None, 3527, (b"\xff" if wrong_picture else b"\0") * 12288, second=second)
+    if pair:
+        assert [call.args[2] for call in press.call_args_list] == ["A"] * 11 + ["Right", "Up", "A", "A"]
+    else:
+        assert press.call_count == 6
+
+
+def test_pair_through_save(monkeypatch):
+    first, second = rewards.CARD_MESSAGES[3527], rewards.CARD_MESSAGES[3543]
+    run_sequence(monkeypatch, first, first, second, second, rewards.TEN_DP,
+                 0, 0x02249E00, 0, 0x2A6CB6CB, 0, 0x30823736, 0, 0xABCF44EF,
+                 0, 0xEA7A13F3, 0, 0x9DE305A1, 0xCDD14662,
+                 0x6544DE0B, pair=True)
+
+
+def test_one_card_cannot_stand_in_for_two(monkeypatch):
+    first = rewards.CARD_MESSAGES[3527]
+    with pytest.raises(SystemExit, match="reached DP before"):
+        run_sequence(monkeypatch, first, first, rewards.TEN_DP, pair=True)
+
+
+def test_pair_requires_the_documented_draw(monkeypatch, capsys):
+    monkeypatch.setattr("sys.argv", ["check", "unused", "--pair", "--cutoffs", "3", "0", "1", "8"])
+    with pytest.raises(SystemExit) as exc:
+        rewards.main()
+    assert exc.value.code == 2
+    assert "--pair requires" in capsys.readouterr().err
+
+
+def test_pair_reload(monkeypatch):
+    cart = Mock(profile=0x20000, story=0x30000)
+    menu = bytearray(65536)
+    struct.pack_into("<I", menu, rewards.PROFILES[0] + rewards.DUEL_POINTS, 100)
+    load = Mock()
+    monkeypatch.setattr(rewards, "load_field_save", load)
+    collection = bytearray(rewards.COLLECTION_SIZE)
+    collection[43] = collection[51] = 0x10
+    collection[2240] = collection[2256] = 11
+    cart.cpu.mem_read.side_effect = lambda addr, size: {
+        cart.story + 4: b"data/tow04.ws\0", cart.profile + rewards.COLLECTION: collection,
+    }[addr][:size]
+    cart.word.return_value = 110
+    cart.call.return_value = 0
+    rewards.check_pair_save(cart, menu)
+    load.assert_called_once_with(cart, menu)
+    for offset in (43, 51, 2240, 2256, 52):
+        collection[offset] ^= 0x10
+        with pytest.raises(SystemExit, match="both race cards"):
+            rewards.check_pair_save(cart, menu)
+        collection[offset] ^= 0x10
+    cart.call.side_effect = lambda name, key: 10 if key == 21 else 0
+    with pytest.raises(SystemExit, match="variable 21"):
+        rewards.check_pair_save(cart, menu)
+    cart.word.return_value = 100
+    with pytest.raises(SystemExit, match="paid once"):
+        rewards.check_pair_save(cart, menu)
 
 
 def test_partial_caption_and_repeated_frame_do_not_advance(monkeypatch):

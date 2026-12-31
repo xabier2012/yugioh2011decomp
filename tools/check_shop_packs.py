@@ -30,7 +30,11 @@ class Shop(Machine):
         self.cpu.mem_write(table["ov001"][1], (link / "build/arm9_ov001.bin").read_bytes())
         cards = dict(pac.parse_pac(pac.nitrofs_files(rom)["Data_arc_pac/bin2.pac"]))
         self.call("Card_InitFiles", SCRATCH)
-        for field, base, name in ((0x38, 0x02320000, "card_prop.bin"), (0x3C, 0x02330000, "card_intid.bin")):
+        for field, base, name in (
+            (0x10, 0x02340000, "card_pack.bin"),
+            (0x38, 0x02320000, "card_prop.bin"),
+            (0x3C, 0x02330000, "card_intid.bin"),
+        ):
             self.cpu.mem_write(SCRATCH + field, struct.pack("<I", base))
             self.cpu.mem_write(base, cards[name])
         self.profile = self.addr["gSaveProfile"]
@@ -100,7 +104,7 @@ class Shop(Machine):
                 result = self.call("func_ov018_0215b4cc", thumb=False, limit=5000000)
                 expect("menu pack notice", result, int(minimum == 49))
             else:
-                # Stop after the shop has built its second mask, before sorting the rows.
+                # Stop after the shop has built its second mask, before filling the rows.
                 start = self.addr["func_ov010_0214de78"]
                 work = SCRATCH + 0x1000
                 self.cpu.reg_write(UC_ARM_REG_SP, STACK)

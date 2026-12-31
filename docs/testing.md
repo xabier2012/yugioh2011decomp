@@ -846,6 +846,11 @@ For [inserted names](formats/rpg_ws.md#speed-up-inserted-names), run
 and `--insert-cap 1` on the edited link. Check that the name takes
 six fewer updates and both surrounding letters retain their spacing.
 
+For [shop selection and prices](formats/save.md#change-the-price-of-rise-of-destiny),
+run `python tools/check_shop_list.py build/eur`. For the 100 DP edit,
+run `python tools/check_shop_list.py build/eur/mod --price 100`.
+Check the label and cart in melonDS before confirming payment.
+
 For [shop pack eligibility](formats/save.md#unlock-pack-6-earlier-in-the-shop), run
 `python tools/check_shop_packs.py build/eur`. Pass `build/eur/mod --pack6 49`
 for the earlier unlock. For the actual notices and profile write, run

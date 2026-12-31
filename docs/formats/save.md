@@ -48,6 +48,49 @@ are present, post-duel selectors 0 and 5 set bit 0x10 at profile offset
 next order and current day if unset. Story slots 4 and 8 are separate
 signed halfwords at offsets 0x2C and 0x34 of `gStorySave`.
 
+## Change the price of RISE OF DESTINY
+
+In [shop_list.c](../../src/ov010/shop_list.c), change `SHOP_PACK_6_PRICE`
+from 150 to 100. This override runs after the original shop has built
+its rows and before the icons appear. It changes the price by pack ID.
+It does not unlock the pack. Keep the [shop threshold](#unlock-pack-6-earlier-in-the-shop)
+at 50 for this example.
+
+```sh
+python tools/check_shop_list.py build/eur
+# Set SHOP_PACK_6_PRICE to 100.
+ninja mod
+python tools/check_shop_list.py build/eur/mod --price 100
+# Restore 150.
+ninja sha1 mod
+```
+
+In melonDS, continue with 500 DP, packs 1–4 and 6 unlocked and 5
+locked. Open Duelist Menu, choose Get Cards and move right four times.
+Check the title RISE OF DESTINY, press A to open the box and A again
+to select one booster. The label and cart both read 150 DP on the
+original and 100 DP on the edit. The balance stays at 500 DP before
+confirmation. This check stops before spending DP.
+
+The [ARM test](../../tools/check_shop_list.py) runs the linked builder
+at 0x0214DE78 in overlay 10 with a fixed date, a temporary card buffer
+and an intercepted icon draw. It checks that pack 6 is absent at 49,
+then appears in row five or six at 50 depending on variable 0x4E40.
+Other boosters stay at 150 DP and the structure deck stays at 2,000 DP.
+Selecting boosters 1 and 50 exercises both selection words. The edited
+total is 200 DP, or 2,200 DP with the deck. The button path at
+0x0214FCFC rejects an empty cart and a balance one DP short. It accepts
+the exact total. The check stops at the branch to confirmation.
+
+The [rows](../../include/ov010/shop_list.h) start at work +0x30.
+The builder compacts available boosters in ascending ID order, then
+appends the structure deck. `ShopList_UpdateCompletion` counts acquired
+cards and writes the percentage to profile +0x2264 + 4 × (ID − 1) + 2.
+Deck rows have −1 instead of a percentage. `ShopList_UpdateTotal`
+checks all 81 slots, including unused ones, and writes work +0x10A8.
+Keep the row order intact. The writeback at 0x0214DA10 tests a mask
+bit by position before it indexes a profile record by ID.
+
 ## Unlock pack 6 earlier in the shop
 
 Change `SHOP_PACK_6_MINIMUM` in [shop_packs.c](../../src/ov001/shop_packs.c)

@@ -1635,6 +1635,23 @@ under `tools/` or exercise edits in the separate PAC ROM. Also run the affected 
 link and behavior checks, including negative cases. A green run cannot prove that
 every game system tolerates growth.
 
+## Extra summon rules
+
+Follow [the threshold example](shift.md#raise-the-extra-summon-threshold).
+The in-memory Double Summon duel below reaches the callback at updates
+210, 255 and 268 with value 128. Check the summon at 232 and battle at
+300 in both links. Only the original threshold starts automatic searches
+at 255 and 268. The edited check stops after the first duel.
+
+After battle starts, the test calls both rules directly on the disposable
+machine. It intercepts slot effects, the remaining Normal Summon count
+and the automatic search. A positive search result tests delegation
+without claiming that either spell resolved. Check -1, one below the
+minimum, the minimum and 511 with adjacent bits set. An active effect
+in slot 11 for either card blocks Double Summon. Chain Summoning checks
+its own effect once and returns early on the other player's turn.
+Both skip the search while a Normal Summon remains.
+
 ## Immediate summon search
 
 Use [the two immediate search commands](shift.md#skip-field-simulations-in-immediate-searches).

@@ -273,7 +273,6 @@ extern DuelAIRuleCallback func_ov005_02328a21_unk;
 extern DuelAIRuleCallback func_ov005_02328acd_unk;
 extern DuelAIRuleCallback func_ov005_02328b69_unk;
 extern DuelAIRuleCallback func_ov005_02328cad_unk;
-extern DuelAIRuleCallback func_ov005_02328cf1_unk;
 extern DuelAIRuleCallback func_ov005_02328df1_unk;
 extern DuelAIRuleCallback func_ov005_02328fc1_unk;
 extern DuelAIRuleCallback func_ov005_02328fe9_unk;
@@ -1261,7 +1260,7 @@ const DuelAIRule gDuelAIMainRules[] = {
     { 0x1C34, 0xF, 0, DuelAI_HasEnoughEffectTargets },
     { 0x1C31, 0xF, 0, func_ov005_02328b69_unk },
     { 0x1BE4, 0xF, 0, func_ov005_023284b9_unk },
-    { 0x1C33, 0xF, 0, func_ov005_02328cf1_unk },
+    { 0x1C33, 0xF, 0, DuelAI_CheckDoubleSummon },
     { 0x12F0, 0xF, 0, func_ov005_0231b15d_unk },
     { 0x0EA6, 0xF, 0, func_ov005_02310c08 },
     { 0x1A32, 0xF, 0, func_ov005_02310c08 },

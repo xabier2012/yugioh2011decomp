@@ -15,12 +15,14 @@ from check_last_turn import answer_prompt, instance
 from check_replay_decks import Slot
 from check_shift import GEMINI_END, HAND_END, destination, summon_crossings
 from unicorn import UC_HOOK_CODE
-from unicorn.arm_const import UC_ARM_REG_SP
+from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_SP
 
 SKULL, GILA, GUAIBA = 0x0FBE, 0x1488, 0x20CD
 BRONTO = 7339
 IMMEDIATE = "DuelAI_RunSummonSearch"
 AUTO = "DuelAI_RunAutoSummonSearch"
+DOUBLE = "DuelAI_CheckDoubleSummon"
+CHAIN = "DuelAI_CheckChainSummoning"
 COORDINATOR = "DuelAI_StepSummonSearch"
 GEMINI = "DuelAI_StepGeminiSummonSearch"
 HAND = "DuelAI_StepHandSummonSearch"
@@ -630,12 +632,78 @@ def check_summon(m, root, summon):
     print(f"{root} OK: {summon}, {'Dino' if dino else 'Guaiba'} summoned, Gilasaurus destroyed, 7700 LP")
 
 
-def check_immediate(m, hand_only):
+def extra_summon_controls(m, minimum):
+    """Run both linked rules with controlled slot effects, summon count and search result."""
+    candidate = RETURN - 0xA00
+    active = m.addr["gDuelState"] + 0x30B4
+    state = m.addr["data_ov003_022c3dd8"] + 0x1A0
+    double = m.addr[DOUBLE]
+    chain = m.addr[CHAIN]
+    row = m.addr["gDuelAIMainRules"] + 796 * 8
+    last = m.addr["data_ov005_02392e4c"] + 0x850
+    for ptr, cid, rule in ((row, 0x1C33, double), (last, 0x1D20, chain)):
+        expect("extra summon row", (m.word(ptr) & 0x3FFF, m.word(ptr + 4)), (cid, rule | 1))
+    expect("Chain Summoning delegation", thumb_calls(m, chain, chain + 0x1C, DOUBLE), [chain + 0x12])
+    expect("own effect call", thumb_calls(m, double, double + 0x68, "func_ov005_02311188"), [double + 0x26])
+    effect = m.addr["Duel_HasSlotEffect"]
+    count = m.addr["Duel_CountRemainingNormalSummons"]
+    auto = m.addr[AUTO]
+    queries = []
+
+    def answer(cpu, pc, size, data):
+        args = tuple(cpu.reg_read(reg) for reg in ARGS)
+        if pc == effect:
+            expect("effect slot", args[:2], (1, 11))
+            queries.append(args[2])
+            result = args[2] == blocked
+        elif pc == count:
+            expect("remaining side", args[0], 1)
+            queries.append("count")
+            result = remaining
+        else:
+            expect("search arguments", args, (1, 0, 0, 0xFFFFFFFF))
+            queries.append("search")
+            result = 1
+        cpu.reg_write(ARGS[0], int(result))
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    hooks = [m.cpu.hook_add(UC_HOOK_CODE, answer, begin=pc, end=pc) for pc in (effect, count, auto)]
+    try:
+        # This machine is discarded after the controls. Keep the adjacent bits set.
+        for rule, cid, effects in ((DOUBLE, 0x1C33, [0x1D20, 0x1C33]), (CHAIN, 0x1D20, [0x1D20])):
+            m.store(candidate, cid | 1 << 16)
+            m.store(active, 1)
+            blocked = remaining = 0
+            for value in (-1, minimum - 1, minimum, 511):
+                m.store(state, 0xFFC00FFF | (value & 0x3FF) << 12)
+                queries.clear()
+                allowed = value >= minimum
+                expect("signed threshold", m.call(rule, candidate, 0, 0), int(allowed))
+                expect("rule queries", queries, effects + ["count"] + (["search"] if allowed else []))
+            remaining = 1
+            queries.clear()
+            expect("normal summon left", m.call(rule, candidate, 0, 0), 0)
+            expect("stop after count", queries, effects + ["count"])
+            remaining = 0
+            for index, blocked in enumerate(effects):
+                queries.clear()
+                expect("active effect", m.call(rule, candidate, 0, 0), 0)
+                expect("effect veto", queries, effects[:index + 1])
+        m.store(active, 0)
+        queries.clear()
+        expect("opponent's turn", m.call(CHAIN, candidate, 0, 0), 0)
+        expect("no delegation", queries, [])
+    finally:
+        for hook in hooks:
+            m.cpu.hook_del(hook)
+
+
+def check_immediate(m, hand_only, minimum):
     """Observe Double Summon after the normal turn search has summoned Bronto."""
     work = m.addr["data_ov003_0229deac"] + 0x25674
     context = m.addr["data_ov003_022c40ac"] + 0x64
     auto = m.addr[AUTO]
-    caller = m.addr["func_ov005_02328cf1_unk"]
+    caller = m.addr[DOUBLE]
     site, = thumb_calls(m, caller, caller + 0x68, AUTO)
     simulate = m.addr["func_ov005_0230c15c"]
     field = m.addr[GEMINI]
@@ -643,13 +711,16 @@ def check_immediate(m, hand_only):
     init = m.addr["DuelAI_InitSummonSearch"]
     probes, simulations, modes, starts = [], [], [], []
     saved = None
+    values = []
 
     def snapshot():
         return bytes(m.cpu.mem_read(work, 0x56C)), m.word(context)
 
     def observe(cpu, pc, size, data):
         nonlocal saved
-        if pc == auto:
+        if pc == caller:
+            values.append((m.updates, (m.word(m.addr["data_ov003_022c3dd8"] + 0x1A0) >> 12) & 0x3FF))
+        elif pc == auto:
             expect("automatic query", tuple(cpu.reg_read(reg) for reg in ARGS), (1, 0, 0, 0xFFFFFFFF))
             saved = snapshot()
         elif pc == site + 4:
@@ -663,21 +734,23 @@ def check_immediate(m, hand_only):
         else:
             modes.append((m.updates, pc, cpu.reg_read(ARGS[2])))
 
-    sites = (auto, site + 4, simulate, field, hand, init)
+    sites = (caller, auto, site + 4, simulate, field, hand, init)
     hooks = [m.cpu.hook_add(UC_HOOK_CODE, observe, begin=pc, end=pc) for pc in sites]
     try:
         events = advance(m, 322)
     finally:
         for hook in hooks:
             m.cpu.hook_del(hook)
-    expect("automatic actions", starts, [(tick, 0xFFFF, 0xFFFFFFFF) for tick in (190, 255, 268)])
+    expect("Double Summon values", values, [(210, 128), (255, 128), (268, 128)])
+    ticks = [] if minimum > 128 else [255, 268]
+    expect("automatic actions", starts, [(tick, 0xFFFF, 0xFFFFFFFF) for tick in [190, *ticks]])
     expect("ordinary field step", modes[0], (190, field, 0))
     expect("Bronto summoned", (232, (26, 65605, 23, 16389)) in events, True)
-    expect("Double Summon decisions", probes, [(255, 0), (268, 0)])
-    for tick in (255, 268):
+    expect("Double Summon decisions", probes, [(tick, 0) for tick in ticks])
+    for tick in ticks:
         expect("immediate field mode", (tick, field, int(hand_only)) in modes, True)
         expect("unchanged hand mode", (tick, hand, 0) in modes, True)
-    expect("zone simulations", simulations, [] if hand_only else [(255, 2), (268, 2)])
+    expect("zone simulations", simulations, [] if hand_only else [(tick, 2) for tick in ticks])
     expect("battle", (300, (5, 1, 3, 0)) in events, True)
 
 
@@ -934,7 +1007,7 @@ def check_gemini(m, root, summon):
 
 def check(root, prefer, fixed, passes, salida, attack_order=None, target_damage=False, summon=None, deck_rom=None):
     bronto = summon in BRONTO_CASES
-    immediate = summon in ("immediate", "immediate-hand")
+    immediate = summon in ("immediate", "immediate-hand", "extra-129")
     if bronto:
         gemini_controls(root, summon)
     elif summon and not immediate and summon != "dino":
@@ -942,13 +1015,20 @@ def check(root, prefer, fixed, passes, salida, attack_order=None, target_damage=
     if immediate:
         if fixed:
             raise SystemExit("immediate controls use in-memory decks and a fixed seed")
+        minimum = 129 if summon == "extra-129" else 1
         for double in (True, False):
             m = deal(root, False, NARUMI, bronto=True, double=double)
             if double:
                 check_calls(m, root)
             play_to_opponent(m)
-            verify = check_immediate if double else check_immediate_plan
-            verify(m, summon == "immediate-hand")
+            if double:
+                check_immediate(m, summon == "immediate-hand", minimum)
+                extra_summon_controls(m, minimum)
+                if minimum == 129:
+                    print(f"{root} OK: both thresholds at 129, no immediate search after Bronto")
+                    return
+            else:
+                check_immediate_plan(m, summon == "immediate-hand")
         print(f"{root} OK: {summon}, Double Summon probes, saved search and turn four plan")
         return
     m = deal(root, fixed, SALIDA if salida else NARUMI, bronto=bronto, deck_rom=deck_rom)
@@ -1076,7 +1156,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("link", type=Path)
     choice = parser.add_mutually_exclusive_group()
-    choice.add_argument("--summon", choices=("guaiba", "dino", "local-dino", "exclude-guaiba", "immediate", "immediate-hand", *BRONTO_CASES),
+    choice.add_argument("--summon", choices=("guaiba", "dino", "local-dino", "exclude-guaiba", "immediate", "immediate-hand",
+                                           "extra-129", *BRONTO_CASES),
                         help="check the summon rule through combat on turn two or four")
     parser.add_argument("--deck-rom", type=Path, help="check the packed Bronto deck from ninja pac")
     choice.add_argument("--prefer-skull", action="store_true")

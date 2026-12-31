@@ -3569,6 +3569,25 @@ checks the external destinations relative to their linked callers.
 The ARM controls exercise the internal call with a legal zone and
 with a spent Normal Summon.
 
+## Extra summon callbacks
+
+```sh
+python tools/rename_symbol.py func_ov005_02328cf1_unk DuelAI_CheckDoubleSummon
+python tools/rename_symbol.py func_ov005_0232a311_unk DuelAI_CheckChainSummoning
+```
+
+Mark both Thumb entries as known functions in overlay 5. The first
+spans 0x68 bytes including its literals at 0x02328D50 and 0x02328D54.
+The second spans 0x1C bytes including the load of `gDuelState + 0x3080`
+at 0x0232A328. Preserve the Thumb bit on the existing pointers at
+0x02395EC0 and 0x023936A0 for card IDs 0x1C33 and 0x1D20 respectively.
+
+Add two missing `thumb_call` records in `overlay(5)` from the original
+instruction pairs. The call at 0x02328D16 targets 0x02311188 to test
+the candidate's own effect. The call at 0x0232A322 targets 0x02328CF0
+after checking the active side. The [ARM controls](testing.md#extra-summon-rules)
+check both destinations and both table entries.
+
 ## Immediate summon queries
 
 ```sh

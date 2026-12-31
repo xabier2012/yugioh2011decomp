@@ -99,6 +99,14 @@ src/ov005/duel_ai_oath.c:
     complete
     .text       start:0x02321f84 end:0x02321fa8
 
+src/ov005/duel_ai_double_summon.c:
+    complete
+    .text       start:0x02328cf0 end:0x02328d58
+
+src/ov005/duel_ai_chain_summoning.c:
+    complete
+    .text       start:0x0232a310 end:0x0232a32c
+
 src/ov005/duel_ai_prime_material.c:
     complete
     .text       start:0x0232af40 end:0x0232afd0

@@ -6197,6 +6197,36 @@ for the moved code. Set the CID back to zero and restore the deck
 row and both story assignments. Run `ninja mod sha1 pac-sha1` before
 restoring your configure options.
 
+#### Raise the extra summon threshold
+
+In [duel_ai_double_summon.c](../src/ov005/duel_ai_double_summon.c),
+`AI_EXTRA_SUMMON_MINIMUM` sets the lowest signed value that lets the AI
+look for a useful extra Normal Summon. The original minimum is 1.
+[Chain Summoning](../src/ov005/duel_ai_chain_summoning.c) checks the
+active side first, then uses the same rule. This edit affects both cards.
+
+```sh
+ninja sha1
+python tools/check_attack_target.py build/eur --summon immediate
+# Change AI_EXTRA_SUMMON_MINIMUM from 1 to 129.
+ninja mod
+python tools/check_attack_target.py build/eur/mod --summon extra-129
+# Restore 1.
+ninja sha1 mod
+```
+
+The [prepared duel](testing.md#extra-summon-rules) gives Narumi a value
+of 128. At 129 the rule skips both immediate searches after summoning
+Bronto. Neither original search found a plan, so battle still starts
+at update 300. This tests when the AI considers an extra summon.
+A successful spell activation remains unverified.
+
+The comparison reads signed bits 12 through 21 of the word at
+`0x022C3DD8 + side * 0x1A0` in the matching link. The meaning of the
+value is open. The supported minimum range is 1 through 511. The
+example changes only the byte at 0x02328D3A in overlay 5. Larger
+constants can change code size and need separate relocation checks.
+
 #### Skip field simulations in immediate searches
 
 Set `AI_IMMEDIATE_HAND_ONLY` to `TRUE` in

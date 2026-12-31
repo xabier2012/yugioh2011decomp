@@ -64,6 +64,8 @@ s32 DuelAI_GetFieldScoreDelta(s32 side);
 u32 DuelAI_GetCandidateFieldMask(const DuelAICandidate *card);
 extern DuelAIRuleCallback func_ov005_02310d3c;
 extern DuelAIRuleCallback DuelAI_CheckArchfiendsOath;
+extern DuelAIRuleCallback DuelAI_CheckDoubleSummon;
+extern DuelAIRuleCallback DuelAI_CheckChainSummoning;
 extern DuelAIRuleCallback DuelAI_CheckPrimeMaterial;
 extern DuelAIRuleCallback DuelAI_CheckRivalry;
 extern DuelAIRuleCallback DuelAI_CheckGozenMatch;

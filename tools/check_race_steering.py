@@ -513,7 +513,7 @@ def check_input(cpu, addr, context, driver, call, prepare, mode):
 
 
 def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, pitch_scale=None, driver_cues=None,
-                   controls=None, chip=None, course5_pitch=False):
+                   controls=None, chip=None, course5_pitch=False, course_steering=None):
     state = addr["gRaceState"]
     options = addr["data_ov029_02180180"]
     source = addr["data_020b6d90"]
@@ -576,6 +576,43 @@ def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, 
         expect("first road", word(driver + 4), addr["data_ov029_0217deec"])
         expect("tuning copy", cpu.mem_read(driver + 0x1D0, 0x54) == cpu.mem_read(options + 0x20, 0x54), True)
         return tuple(word(driver + i) for i in (0x208, 0x20C, 0x210, 0x540))
+
+    def check_turns(label, step, recovery, limit):
+        to_limit = (limit + step - 1) // step
+        to_center = (limit + recovery - 1) // recovery
+        for keys, sign in ((0x20, 1), (0x10, -1)):
+            for n in range(1, to_limit + 2):
+                expect(f"{label} keys {keys} turn {n}", tick(keys), sign * min(n * step, limit))
+            for n in range(1, to_center + 2):
+                expect(f"{label} keys {keys} release {n}", tick(0), sign * max(limit - n * recovery, 0))
+        return to_limit, to_center
+
+    def check_course_steering():
+        update = addr["func_ov029_0217049c"]
+        for offset, field in ((0x620, "Step"), (0x624, "Return"), (0x628, "Limit")):
+            table = addr[f"gRaceSteering{field}Factors"]
+            expect(f"{field} pointer", word(update + offset), table)
+
+        # Select the multiplier row on the first road, keeping the equipment and surface fixed.
+        slow_course = course_steering == "slow"
+        expect("unscaled equipment", prepare(4, 0), (*NORMAL, 70))
+        course = addr["data_ov029_0217ded4"]
+        for number in range(7):
+            store(course, number)
+            step, recovery, limit = NORMAL
+            if number == 5:
+                step, recovery, limit = 894785, 447392, 8589060
+            elif number == 1 and slow_course:
+                step = 74565
+            turns, releases = check_turns(f"row {number}", step, recovery, limit)
+            expect(f"row {number} speed", word(driver + 0x1C0), 0)
+            if number in (1, 5):
+                print(f"Row {number}: step {step}, limit in {turns} updates, centered in {releases}")
+
+        store(course, 1)
+        # The course edit also affects Alpha Frame I, unlike the frame-specific edit.
+        expect("Alpha Frame I", prepare(1, 0), (745654, 559241, 22368256, 50))
+        expect("Alpha Frame I on course 1", tick(0x20), 93207 if slow_course else 745654)
 
     def check_start_boost():
         early = chip in ("early", "short")
@@ -1079,6 +1116,11 @@ def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, 
         cpu.hook_del(hook)
         return
 
+    if course_steering:
+        check_course_steering()
+        cpu.hook_del(hook)
+        return
+
     if controls:
         check_input(cpu, addr, context, driver, call, prepare, controls)
         cpu.hook_del(hook)
@@ -1128,13 +1170,7 @@ def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, 
         label = f"frame {frame}, side {side}"
         expect(label, prepare(frame, side), (step, recovery, limit, life))
         expect("centered", word(driver + 0x1C8), 0)
-        to_limit = (limit + step - 1) // step
-        to_center = (limit + recovery - 1) // recovery
-        for keys, sign in ((0x20, 1), (0x10, -1)):
-            for n in range(1, to_limit + 2):
-                expect(f"{label} turn {n}", tick(keys), sign * min(n * step, limit))
-            for n in range(1, to_center + 2):
-                expect(f"{label} release {n}", tick(0), sign * max(limit - n * recovery, 0))
+        to_limit, to_center = check_turns(label, step, recovery, limit)
         expect("left takes priority", tick(0x30), step)
         expect("reverse to center", tick(0x10), 0)
         expect("stationary", word(driver + 0x1C0), 0)
@@ -1150,6 +1186,8 @@ def main():
     edits = parser.add_mutually_exclusive_group()
     edits.add_argument("--chip", choices=("stock", "loaner", "strong", "rapid", "early", "short"),
                        help="check the original loaner, Quick Chip I bonuses or Rapid Chip start timing")
+    edits.add_argument("--course-steering", choices=("stock", "slow"),
+                       help="check the original steering tables or a course 1 step factor of 512")
     edits.add_argument("--controls", choices=("stock", "auto", "fast", "both", "brake", "drag"),
                        help="test throttle, early acceleration, a 0.1 brake step or a 350 drag divisor on Beta Frame I")
     edits.add_argument("--driver-cues",
@@ -1170,13 +1208,15 @@ def main():
         check = partial(check_steering, slow=args.slow, raised=args.raised_capacity,
                         quick=args.quick_start, boost=args.boost, jet=args.jet, surface=args.surface,
                         pitch_scale=args.pitch_scale, driver_cues=args.driver_cues, controls=args.controls,
-                        chip=args.chip, course5_pitch=args.course5_pitch)
+                        chip=args.chip, course5_pitch=args.course5_pitch, course_steering=args.course_steering)
         check_archive(root, files[race_road.ARCHIVE], first_course=check,
                       surface="slow" if args.surface == "gentle" else args.surface)
         if args.chip in ("rapid", "early", "short"):
             print(f"{root} OK: {args.chip}, 16 slot 6 IDs, start windows, cancellation, story gate and loaner speed")
         elif args.chip:
             print(f"{root} OK: chip mode {args.chip}, 16 slot 6 IDs, phase counter, road flags and braking")
+        elif args.course_steering:
+            print(f"{root} OK: {args.course_steering} steering, seven course rows and two frames")
         elif args.controls:
             print(f"{root} OK: {args.controls} controls, braking, five factor rows and course 5 object offset")
         elif args.driver_cues:

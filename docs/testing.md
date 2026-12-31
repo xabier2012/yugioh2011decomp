@@ -873,7 +873,14 @@ use `--raised-capacity` with `tools/check_race_steering.py build/eur/mod`.
 Run the melonDS race driver on `build/eur` with `--capacity-link build/eur/mod`
 to compare acceleration at two seconds. Keep the steering fields unchanged.
 
-For [steering](formats/race.md#slow-the-steering-of-one-frame), run
+For [course steering](formats/race.md#change-steering-by-course), run
+`python tools/check_race_steering.py build/eur --course-steering stock`.
+Use `build/eur/mod --course-steering slow` for the course 1 edit.
+The test checks all three pointers, selects each row on the first
+road and tests a second frame. Use the same melonDS comparison
+as for the frame edit below.
+
+For [frame steering](formats/race.md#slow-the-steering-of-one-frame), run
 `python tools/check_race_steering.py build/eur/mod --slow` on the edited
 link. Use `--steering-link build/eur/mod` in the melonDS race driver
 with `build/eur` as its stock link. Both tests expect the original track.

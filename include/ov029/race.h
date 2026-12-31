@@ -199,6 +199,9 @@ typedef struct {
 extern const s32 gRaceContactEntryCosts[6];
 extern const s32 gRaceContactRepeatCosts[6];
 extern const u32 gRaceContactIntervals[6];
+extern fx32 gRaceSteeringReturnFactors[7];
+extern fx32 gRaceSteeringStepFactors[7];
+extern fx32 gRaceSteeringLimitFactors[7];
 extern RaceSpeedFactors gRaceSpeedFactors[5];
 extern RaceState gRaceState;
 extern s32 gRaceStartBoostLast[4];

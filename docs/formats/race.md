@@ -966,6 +966,47 @@ stays at 100. The other boundary probes also run in RAM only.
 Restore 60, run `ninja mod sha1` and repeat the ARM test on
 `build/eur/mod` without `--raised-capacity`.
 
+## Change steering by course
+
+Use [steering_factors.c](../../src/ov029/steering_factors.c) to tune
+a course across frames. Each table has seven Q12 multipliers.
+Keep index 0 in place. Course 1 uses the second number.
+
+| Table | What it scales | Course 5 | Courses 1–4 and 6 |
+| --- | --- | ---: | ---: |
+| `gRaceSteeringStepFactors` | Turn while holding Left or Right | 6144 | 4096 |
+| `gRaceSteeringReturnFactors` | Return to center on release | 6144 | 4096 |
+| `gRaceSteeringLimitFactors` | Maximum turn in either direction | 1966 | 4096 |
+
+To slow steering on course 1, set only `gRaceSteeringStepFactors[1]`
+to 512 (one eighth). Leave the frame settings unchanged.
+
+```sh
+ninja mod
+python tools/check_race_steering.py build/eur --course-steering stock
+python tools/check_race_steering.py build/eur/mod --course-steering slow
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur --steering-link build/eur/mod
+```
+
+The ARM check supplies a profile, intercepts the loaner flag and
+selects each table index on the first road. It checks all three
+pointers, both turn directions, saturation and release. On course 1
+the loaner's base step stays 596523. The applied step falls to 74565,
+so reaching 17894604 takes 240 updates instead of 30. Returning to
+center still takes 60. Alpha Frame I also turns more slowly, from
+745654 to 93207 per update. Row 5 still takes 10 updates to reach
+its limit and 20 to return. The selector test includes row 0
+without assuming a playable course 0.
+
+In melonDS the test holds A and Left in Toru's first race. After
+two minimap pixels, the median horizontal center of the rider's
+blue pixels moved from 115.88 to 125.09, closer to screen center.
+Both runs kept the 14-pixel life bar. This checks the visible lean.
+The exact turn counts above come from ARM with a stationary driver.
+
+Restore the second step factor to 4096, run `ninja sha1 mod`, then
+`python tools/check_race_steering.py build/eur/mod --course-steering stock`.
+
 ## Slow the steering of one frame
 
 In [frames.c](../../src/ov028/frames.c), change the line marked

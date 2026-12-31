@@ -1194,7 +1194,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     reside in original objects.
     [Road effects](formats/race.md#boost-the-opening-road)
     now link from C. Trace the route choices on courses 3 and 4.
-    Trace the slowdown after Over Boost, course multipliers and other steering penalties.
+    Three [course steering factors](formats/race.md#change-steering-by-course)
+    now link from C. Trace the slowdown after Over Boost and other steering penalties.
     Verify type 1 in game and trace the remaining object handlers.
 68. The [RPG font editor](formats/rpg_font.md) maps all 3,563 codes
     in overlay 31 to a PNG sheet. The ARM loader accepts a changed glyph.

@@ -433,9 +433,9 @@ data_ov029_0217ab58 kind:data(any) addr:0x0217ab58
 gRaceBoostDurations kind:data(any) addr:0x0217ab64
 data_ov029_0217ab74 kind:data(any) addr:0x0217ab74
 data_ov029_0217ab88 kind:data(any) addr:0x0217ab88
-data_ov029_0217ab9c kind:data(any) addr:0x0217ab9c
-data_ov029_0217abb8 kind:data(any) addr:0x0217abb8
-data_ov029_0217abd4 kind:data(any) addr:0x0217abd4
+gRaceSteeringReturnFactors kind:data(any) addr:0x0217ab9c
+gRaceSteeringStepFactors kind:data(any) addr:0x0217abb8
+gRaceSteeringLimitFactors kind:data(any) addr:0x0217abd4
 data_ov029_0217abf0 kind:data(any) addr:0x0217abf0
 data_ov029_0217ac10 kind:data(any) addr:0x0217ac10
 gRaceSpeedFactors kind:data(any) addr:0x0217ac30

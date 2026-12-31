@@ -300,6 +300,7 @@ def test_equipment_gauge(own, width):
     ("driver_cues", "fade-crash"), ("driver_cues", "fade-alt"), ("driver_cues", "fade-both"),
     ("chip", "stock"), ("chip", "loaner"), ("chip", "strong"),
     ("chip", "rapid"), ("chip", "early"), ("chip", "short"),
+    ("course_steering", "stock"), ("course_steering", "slow"),
     ("controls", "stock"), ("controls", "brake"), ("controls", "drag"),
 ])
 def test_rider_link(monkeypatch, tmp_path, option, value):
@@ -313,7 +314,8 @@ def test_rider_link(monkeypatch, tmp_path, option, value):
         flags.append(str(value))
     monkeypatch.setattr(sys, "argv", ["check", str(tmp_path), *flags])
     steering.main()
-    expected = {"pitch_scale": None, "driver_cues": None, "controls": None, "chip": None, "course5_pitch": False}
+    expected = {"pitch_scale": None, "driver_cues": None, "controls": None, "chip": None,
+                "course5_pitch": False, "course_steering": None}
     expected[option] = value
     replay.assert_called_once_with("cpu", "map", "road", slow=False, raised=False, quick=False,
                                    boost=None, jet=None, surface=None, **expected)

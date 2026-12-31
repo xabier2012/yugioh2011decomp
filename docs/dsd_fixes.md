@@ -484,6 +484,20 @@ python tools/rename_symbol.py func_ov029_0217682c Race_CheckType9Contact
 python tools/rename_symbol.py func_ov029_02176908 Race_CheckType10Contact
 ```
 
+Keep the three [steering tables](formats/race.md#change-steering-by-course)
+in overlay 29 separate. Each contains seven Q12 values. The return
+and step tables have identical contents, so compare symbol addresses
+as well as section bytes. With file IPA, defining the step table first
+puts the return table at 0x0217AB9C and the step table at 0x0217ABB8.
+The loads at 0x02170ABC, 0x02170AC0 and 0x02170AC4 refer to step,
+return and limit respectively. No relocation changes are needed.
+
+```sh
+python tools/rename_symbol.py data_ov029_0217ab9c gRaceSteeringReturnFactors
+python tools/rename_symbol.py data_ov029_0217abb8 gRaceSteeringStepFactors
+python tools/rename_symbol.py data_ov029_0217abd4 gRaceSteeringLimitFactors
+```
+
 The four loads at 0x02170AA0 through 0x02170AAC select columns of
 one [speed factor table](formats/race.md#change-throttle-and-early-acceleration) in overlay 29.
 The row index advances each pointer by 16 bytes. Fold the three

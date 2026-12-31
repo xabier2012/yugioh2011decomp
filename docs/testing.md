@@ -44,6 +44,10 @@ pass the main slot and CID to `check_starter_profile.py` with the base
 and PAC build directories. Add `--melonds` and the executable path to
 compare New Game and Continue. The filename index check alone intercepts
 card grants before the collection is updated.
+For the [seed 48 shop comparison](formats/cards.md#follow-a-starter-into-a-duel),
+run `check_starter_duel.py` with melonDS and both build directories.
+It checks the two edited archives together and follows both profiles
+through the same shop encounter.
 For [starting DP](formats/save.md#change-starting-duel-points), pass
 `--initial-dp` to `check_story_save.py` on the edited link, then check
 the starter decks and the New Game and Continue paths. The boot test

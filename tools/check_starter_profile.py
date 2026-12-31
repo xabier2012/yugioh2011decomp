@@ -78,9 +78,9 @@ def check_limits(save, decks):
         expect("unchanged deck", save.cpu.mem_read(address, len(deck)), deck)
 
 
-def compare(reference, edited, slot, cid, emulator=None):
-    files = pac.nitrofs_files((reference / ROM).read_bytes())
-    changed = pac.nitrofs_files((edited / ROM).read_bytes())
+def check_deck_edit(reference, files, changed, slot, cid):
+    """Check a single YDC replacement and return both expected profiles."""
+    files, changed = files.copy(), changed.copy()
     path = "Data_arc_pac/deck.pac"
     before = dict(pac.parse_pac(files.pop(path)))
     archive = changed.pop(path)
@@ -110,7 +110,17 @@ def compare(reference, edited, slot, cid, emulator=None):
         total = sum((pair >> 4) + (pair & 15) for pair in collection[:FLAGS])
         print(f"Expected {label} collection: {total} copies of {collection[FLAGS:].count(9)} cards", flush=True)
 
+    return (original, old_cards), (modified, new_cards)
+
+
+def compare(reference, edited, slot, cid, emulator=None):
+    before, after = check_deck_edit(
+        reference, pac.nitrofs_files((reference / ROM).read_bytes()),
+        pac.nitrofs_files((edited / ROM).read_bytes()), slot, cid,
+    )
     if emulator:
+        original, old_cards = before
+        modified, new_cards = after
         first = check(emulator, reference, 1500)
         check_saved_cards(first, original, old_cards)
         check_saved_cards(check(emulator, edited, 1500), modified, new_cards)

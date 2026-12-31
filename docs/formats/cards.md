@@ -277,6 +277,46 @@ reads the first save after the pack and structure deck notices.
 An edit that changes the unlock sequence needs a separate menu check.
 Restore the first card to `0x1B31` and run `ninja pac-sha1`.
 
+### Follow a starter into a duel
+
+Use a fresh directory and the [project environment](../../INSTALL.md).
+Save your current configure options so you can restore them afterwards.
+
+```sh
+python tools/rpg_ws.py export extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/duel01.lzws ../starter-test/scripts/RPG_SCRIPT_J/duel01.lzws
+python tools/deck.py export extract/eur/files/Data_arc_pac/deck.pac extract/eur_pac/Data_arc_pac/bin2/card_intid.bin ../starter-test/decks.jsonl
+python tools/configure.py eur --decks ../starter-test/decks.jsonl --rpg-ws ../starter-test/scripts
+ninja sha1 pac-sha1
+```
+
+Make the [Frostosaurus to Garnet edit](#change-a-starter-card) in
+`../starter-test/decks.jsonl`. In
+`../starter-test/scripts/RPG_SCRIPT_J/duel01.lzws/shop_duels.csv`,
+[set the opening](rpg_ws.md#choose-who-starts-a-shop-duel) for Narumi
+to `760,Narumi,memory,opponent,48`. Leave Salida's row alone.
+
+```sh
+ninja pac
+python tools/check_starter_duel.py C:/tools/melonDS.exe build/eur build/eur/pac
+```
+
+The [check](../../tools/check_starter_duel.py) starts two English New Games
+in Windows melonDS 1.1, one per ROM. It checks both saved decks and the
+collection, then uses the game's ARM save routines to stage a shop visit
+in each temporary save. Both duels use the same edited ROM. The saved
+profile determines which deck reaches the table. This skips the story
+route to the shop and does not test the campaign's first duel.
+
+The game sorts by internal card index before shuffling. With seed 48
+the first visible card changes from Intercept Wave (`0x2279`) to
+Gem-Knight Garnet (`0x22BD`). The next four cards stay the same and
+both decks show 35 remaining. The ARM check also compares Narumi's
+five hidden cards and checks the script's seed and turn option before
+running the deal with Narumi as the starting side.
+
+Restore `0x1B31` and `760,Narumi,memory,default,0`, run
+`ninja pac-sha1`, then rerun configure with your original options.
+
 ### Deck filename index
 
 **Verified on BYYP.** The deck editor changes the contents of the 305

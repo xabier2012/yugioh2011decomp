@@ -985,7 +985,9 @@ SHOP_DUELS = (
     (760, "Narumi", 0x3C08, 0x2A04, 10),
     (770, "Salida Noula", 0x3C11, 0x2A40, 11),
 )
-SHOP_FIELDS = ["event", "opponent", "after_win"]
+SHOP_ROUTES = ["event", "opponent", "after_win"]
+SHOP_FIELDS = [*SHOP_ROUTES, "first_turn", "shuffle_seed"]
+SHOP_STARTERS = {"player": 0, "opponent": 1}
 
 
 def shop_duels(script: Script) -> dict[int, tuple[str, int, int]]:
@@ -1009,12 +1011,15 @@ def build_shop_duels(script: Script, code: bytes, data: bytes, stream: TextIO) -
     if not rows or any(code[ip:ip + 9] != script.code[ip:ip + 9] for _, _, ip, _, _ in SHOP_DUELS):
         raise ValueError("shop duel calls differ from the template")
     reader = csv.reader(stream, strict=True)
-    if next(reader, None) != SHOP_FIELDS:
+    header = next(reader, None)
+    if header not in (SHOP_ROUTES, SHOP_FIELDS):
         raise ValueError(f"expected CSV header {','.join(SHOP_FIELDS)}")
     output = bytearray(data)
     for line, row in enumerate(reader, 2):
         try:
-            event, name, route = row
+            if len(row) != len(header):
+                raise ValueError(f"expected {len(header)} fields")
+            event, name, route = row[:3]
             entry = rows.pop(int(event), None)
             if entry is None or entry[0] != name:
                 raise ValueError("unknown, duplicate or changed shop opponent")
@@ -1027,6 +1032,20 @@ def build_shop_duels(script: Script, code: bytes, data: bytes, stream: TextIO) -
                 raise ValueError("disabled memory game key in data.bin")
             if route == "shop":
                 struct.pack_into("<H", output, offset + 0x2E, 0)
+            if header == SHOP_FIELDS:
+                first, seed = row[3:]
+                if first not in ("default", *SHOP_STARTERS):
+                    raise ValueError("expected default, player or opponent")
+                if not seed.isascii() or not seed.isdecimal() or int(seed) > 65535:
+                    raise ValueError("expected shuffle seed from 0 to 65535")
+                # The two original turn options differ. Keep the script's own
+                # value for default and leave the intervening halfword alone.
+                turn = struct.unpack_from("<H", script.data, offset + 0x12)[0]
+                for field, value in ((0x12, SHOP_STARTERS.get(first, turn)), (0x16, int(seed))):
+                    pos = offset + field
+                    if data[pos:pos + 2] != script.data[pos:pos + 2]:
+                        raise ValueError("conflicting opening in data.bin")
+                    struct.pack_into("<H", output, pos, value)
         except ValueError as error:
             raise ValueError(f"shop_duels.csv line {line}: {error}") from error
     if rows:
@@ -1133,7 +1152,9 @@ def export(source: Path, output: Path, *, paths_only: bool = False, labels_only:
                 with (folder / "shop_duels.csv").open("x", encoding="utf-8", newline="") as stream:
                     writer = csv.writer(stream, lineterminator="\n")
                     writer.writerow(SHOP_FIELDS)
-                    writer.writerows((event, row[0], "memory") for event, row in shop.items())
+                    for event, (name, offset, _) in shop.items():
+                        seed, = struct.unpack_from("<H", script.data, offset + 0x16)
+                        writer.writerow((event, name, "memory", "default", seed))
                 with (folder / "memory_prizes.csv").open("x", encoding="utf-8", newline="") as stream:
                     writer = csv.writer(stream, lineterminator="\n")
                     writer.writerow(PRIZE_FIELDS)

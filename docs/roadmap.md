@@ -351,6 +351,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    from 40 updates to 24 while preserving B and single-button notices.
    [Replace one starter card](formats/cards.md#change-a-starter-card)
    and check both saved decks and the resulting collection.
+   [Follow the saved deck into a duel](formats/cards.md#follow-a-starter-into-a-duel)
+   with a fixed turn and shuffle seed in the shop script.
    [Set starting DP](formats/save.md#change-starting-duel-points) and
    compare New Game with Continue from an earlier save in melonDS.
    [Cap download counters](formats/save.md#limit-downloaded-duel-results)

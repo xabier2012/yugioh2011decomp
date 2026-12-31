@@ -296,17 +296,22 @@ class StoryDuel(StoryReplay):
         self.config = bytes(self.cpu.mem_read(self.addr["gDuelSetup"], SETUP_SIZE))
 
     def select(self, encounter, stem):
+        player = bytes(expected_deck(self.archives.members["deck"][PLAYER]))
+        profile = self.addr["gSaveProfile"]
+        marker, = struct.unpack_from("<H", player, 12)
+        self.cpu.mem_write(profile + 0xEC, struct.pack("<B21sHB3x", 1, b"My Deck", marker, 0) + player)
+        self.cpu.mem_write(profile + 0x2438, struct.pack("<I", 1 << 8))  # English
+        self.cpu.mem_write(profile + 0x2448, b"Test\0")
+        return self.select_loaded(encounter, stem, player)
+
+    def select_loaded(self, encounter, stem, player):
+        """Use the current profile. The supplied deck is only an expectation."""
         self.encounter = encounter
         members = self.archives.members
         path = f"Deck/{stem}.ydc"
         enemy = members["deck"][stem.lower() + ".ydc"]
-        decks = [bytes(expected_deck(data)) for data in (members["deck"][PLAYER], enemy)]
+        decks = [player, bytes(expected_deck(enemy))]
         expect("required opponent main deck size", struct.unpack_from("<I", decks[1])[0], 40)
-        profile = self.addr["gSaveProfile"]
-        marker, = struct.unpack_from("<H", decks[0], 12)
-        self.cpu.mem_write(profile + 0xEC, struct.pack("<B21sHB3x", 1, b"My Deck", marker, 0) + decks[0])
-        self.cpu.mem_write(profile + 0x2438, struct.pack("<I", 1 << 8))  # English
-        self.cpu.mem_write(profile + 0x2448, b"Test\0")
         self.story_requests("car01", False)
         self.story_requests("duel01", False)
 
@@ -362,7 +367,7 @@ def record_encounter(root, story, decks, first, seed):
     return story.config, recorder, ordered
 
 
-def record_setup(root, cards, config, decks, first, seed):
+def record_setup(root, cards, config, decks, first, seed, *, from_script=False):
     """Record the supplied two-player setup. Use the expected decks only for comparison."""
     indices = {cid: i for i, cid in enumerate(card_prop.cids_by_index(cards["card_intid.bin"]))}
     ordered = [sorted_deck(raw, indices) for raw in decks]
@@ -374,9 +379,12 @@ def record_setup(root, cards, config, decks, first, seed):
     source = recorder.config + 0x460
     expect("setup block", source, recorder.addr["data_020b8bec"])
     expect("sorted decks", recorder.cpu.mem_read(source + 0x2C, 2 * DECK_SIZE) == b"".join(ordered), True)
-    # The intervening seed and first-turn selection are outside these slices.
-    recorder.store(source, seed)
-    recorder.store(source + 0x28, first)
+    if from_script:
+        expect("script seed and first turn", (recorder.word(source), recorder.word(source + 0x28)), (seed, first))
+    else:
+        # The intervening seed and first-turn selection are outside these slices.
+        recorder.store(source, seed)
+        recorder.store(source + 0x28, first)
     recorder.store(recorder.game + 0xF88, first)
     run_stage(recorder, 1)
     read = recorder.cpu.mem_read

@@ -37,8 +37,9 @@ for recognized labels, backgrounds and race calls.
   but cannot check the meaning of individual data references.
 * [`paths.csv`](#edit-resource-paths) lets you redirect individual resource
   paths while keeping the binary data file intact.
-* [`shop_duels.csv`](#return-to-the-shop-after-a-win) selects the route
-  after beating either opponent at the shop.
+* [`shop_duels.csv`](#choose-who-starts-a-shop-duel) sets the opening turn,
+  shuffle seed and [route after a win](#return-to-the-shop-after-a-win)
+  for each shop opponent.
 * [`race_courses.csv`](#change-a-story-race) selects the track for seven
   story race calls across six scripts.
 * [`race_limits.csv`](#change-a-story-time-limit) edits the time limit for
@@ -4289,6 +4290,24 @@ input. Graphics and sound commands are acknowledged. The
 [Salida Noula](cards.md#change-salida-noulas-deck-in-the-shop) checks
 follow both full presentations in melonDS from separate counter positions.
 
+### Choose who starts a shop duel
+
+Export `duel01.lzws` as shown [below](#return-to-the-shop-after-a-win).
+In `shop_duels.csv`, set `first_turn` to `player` (0) or `opponent` (1)
+to bypass the turn order contest. Use `default` to keep the template
+option for that row (7 for Narumi, 5 for Salida Noula). Set
+`shuffle_seed` to a decimal number from 1 to 65535 for a repeatable
+shuffle with the same decks. Zero lets the [game](../../src/main/duel_setup.c)
+supply the seed at runtime.
+
+For example, use `760,Narumi,memory,opponent,48` to
+[compare two starter hands](cards.md#follow-a-starter-into-a-duel)
+with Narumi going first. This changes two halfwords at record offsets
+`+0x12` and `+0x16`. The middle field and Salida's record stay intact.
+The editor rejects simultaneous edits to the opening fields in
+`data.bin`. Older three-column tables still build and leave both
+opening fields in `data.bin` alone.
+
 ### Return to the shop after a win
 
 Choose whether a win leads to the Memory Mini Game or straight back
@@ -4308,13 +4327,13 @@ python tools/check_shop_return.py build/eur
 python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur --after-win memory
 ```
 
-Change just the last field of the second opponent in
+Change only the `after_win` field for Salida Noula in
 `../shop-test/RPG_SCRIPT_J/duel01.lzws/shop_duels.csv`.
 
 ```csv
-event,opponent,after_win
-760,Narumi,memory
-770,Salida Noula,shop
+event,opponent,after_win,first_turn,shuffle_seed
+760,Narumi,memory,default,0
+770,Salida Noula,shop,default,0
 ```
 
 ```sh

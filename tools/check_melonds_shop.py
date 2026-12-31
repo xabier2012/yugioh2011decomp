@@ -534,12 +534,24 @@ def check_hand_arrows(crc, column, *, visible=True):
     expect("opposing hand", crc((68, 193, 188, 208)), 0xF9138231)
 
 
+def starter_hand(crc, cid):
+    # Wait for the fifth card to settle before comparing the first one.
+    if (crc((0, 0, 180, 18)) != 0x79EFE1D0 or crc((25, 215, 44, 246)) != 0x3F098603
+            or crc((211, 327, 234, 356)) != 0xB513F646 or crc((92, 362, 187, 383)) != 0x898D6678):
+        return False
+    expect("Narumi extra deck", crc(EXTRA), EXTRA_CRC[9])
+    first = {0x2279: 0x1683E972, 0x22BD: 0xD52C79B1}
+    expect("starter first card", crc((68, 362, 91, 383)), first[cid])
+    return True
+
+
 def play(root, count, value, first_spell=None, fossil_target=None, ravine_target=None, *, salida=False,
          after_win=None, memory_stars=1, prize_row=None, collect=False, clear_pairs=None, save_next=False,
          fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume=None,
          hint_display=None, banish_target=False, summon_turn=None, deal_order=None, take_double=False, triple=False,
          marker_column=None, hand_repeat=None, marker_min=None, charity_draw=None, charity_text=False,
-         charity_keep=1, robo_return=None, charity_min=None, sanctity_hand=None, sanctity_empty=False):
+         charity_keep=1, robo_return=None, charity_min=None, sanctity_hand=None, sanctity_empty=False,
+         starter_card=None):
     duel_row = 1 if salida else 2
     invitation = 0xC101821A if salida else 0xAC0C5A72
     spells = SALIDA_SPELLS if salida else SPELLS
@@ -626,6 +638,11 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                     phase = "Ravine deal"
                 if marker_column is not None or charity_draw or robo_return or charity_min or sanctity_hand:
                     phase = "player draw"
+                if starter_card is not None:
+                    phase = "starter hand"
+        elif phase == "starter hand":
+            if starter_hand(crc, starter_card):
+                return True
         elif phase == "player draw":
             if crc((82, 173, 172, 184)) == 0xDCA782E8 and crc((0, 0, 180, 18)) == 0xFE851551:
                 # The phase banner may appear before the Deck accepts a tap.
@@ -1162,7 +1179,8 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
           fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume_next=None,
           hint_display=None, banish_target=False, summon_turn=None, deal_order=None, save_resumed=False, hint_count=3,
           double_factor=None, triple=False, marker_column=None, hand_repeat=None, marker_min=None, charity_draw=None, charity_text=False,
-          charity_keep=1, robo_return=None, charity_min=None, sanctity_hand=None, sanctity_empty=False):
+          charity_keep=1, robo_return=None, charity_min=None, sanctity_hand=None, sanctity_empty=False,
+          starter_card=None):
     with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -1182,7 +1200,10 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
              banish_target=banish_target, take_double=double_factor is not None, triple=triple,
              marker_column=marker_column, hand_repeat=hand_repeat, marker_min=marker_min, charity_draw=charity_draw,
              charity_text=charity_text, charity_keep=charity_keep, robo_return=robo_return, charity_min=charity_min,
-             sanctity_hand=sanctity_hand, sanctity_empty=sanctity_empty)
+             sanctity_hand=sanctity_hand, sanctity_empty=sanctity_empty, starter_card=starter_card)
+        if starter_card is not None:
+            print(f"{link} melonDS OK: Narumi, 35 cards in both decks, first card 0x{starter_card:04X} and four controls")
+            return
         if sanctity_hand:
             print("Activated from an empty field" if sanctity_empty else "Set a copy before activation")
             print(f"{link} melonDS OK: Card of Sanctity, five banished, {sanctity_hand} in hand, "

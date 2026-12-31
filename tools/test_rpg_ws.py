@@ -908,10 +908,13 @@ def test_shop_routes_export_and_rebuild(tmp_path):
     ws.export(source, folder)
     table = folder / "shop_duels.csv"
     header, narumi, salida = table.read_text().splitlines()
-    assert header == "event,opponent,after_win"
-    assert (narumi, salida) == ("760,Narumi,memory", "770,Salida Noula,memory")
+    assert header == "event,opponent,after_win,first_turn,shuffle_seed"
+    assert narumi == "760,Narumi,memory,default,0"
+    assert salida == "770,Salida Noula,memory,default,0"
     ws.build(source, folder, output)
     assert source.read_bytes() == output.read_bytes()
+    # Existing three-column exports remain valid.
+    header = "event,opponent,after_win"
     for first, second in (("shop", "memory"), ("memory", "shop"), ("shop", "shop")):
         table.write_text(f"{header}\n770,Salida Noula,{second}\n760,Narumi,{first}\n")
         ws.build(source, folder, output)
@@ -939,6 +942,37 @@ def test_shop_rejects_bad_rows(rows):
     script = shop_template()
     with pytest.raises(ValueError, match="shop"):
         ws.build_shop_duels(script, script.code, script.data, io.StringIO("event,opponent,after_win\n" + rows))
+
+
+def test_shop_opening_preserves_the_other_opponent_and_legacy_edits():
+    script = shop_template()
+    data = bytearray(script.data)
+    struct.pack_into("<3H", data, 0x29FC + 0x12, 7, 42, 0)
+    struct.pack_into("<3H", data, 0x2A38 + 0x12, 5, 43, 0)
+    script = ws.Script(script.source, 0, script.code, bytes(data))
+    header = ",".join(ws.SHOP_FIELDS) + "\n"
+    rows = "760,Narumi,memory,opponent,48\n770,Salida Noula,memory,default,0\n"
+    edited = ws.build_shop_duels(script, script.code, data, io.StringIO(header + rows))
+    expected = data.copy()
+    struct.pack_into("<3H", expected, 0x29FC + 0x12, 1, 42, 48)
+    assert edited == expected
+    rows = "770,Salida Noula,shop,player,65535\n760,Narumi,memory,default,0\n"
+    expected = data.copy()
+    struct.pack_into("<3H", expected, 0x2A38 + 0x12, 0, 43, 65535)
+    expected[0x2A66] = 0
+    assert ws.build_shop_duels(script, script.code, data, io.StringIO(header + rows)) == expected
+    legacy = "event,opponent,after_win\n760,Narumi,memory\n770,Salida Noula,memory\n"
+    assert ws.build_shop_duels(script, script.code, edited, io.StringIO(legacy)) == edited
+    with pytest.raises(ValueError, match="conflicting opening"):
+        ws.build_shop_duels(script, script.code, edited, io.StringIO(header + rows))
+
+
+@pytest.mark.parametrize("opening", ["", "opponent", "other,1", "player,-1", "player,65536", "default,1.5"])
+def test_shop_rejects_bad_opening(opening):
+    script = shop_template()
+    rows = ",".join(ws.SHOP_FIELDS) + f"\n760,Narumi,memory,{opening}\n770,Salida Noula,memory,default,0\n"
+    with pytest.raises(ValueError, match="shop_duels.csv line 2"):
+        ws.build_shop_duels(script, script.code, script.data, io.StringIO(rows))
 
 
 def test_shop_rejects_conflicting_edits():

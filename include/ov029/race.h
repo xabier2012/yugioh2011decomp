@@ -27,7 +27,12 @@ typedef struct {
     /* 0x20 */ u8 unk_20[0x78 - 0x20];
     /* 0x78 */ s32 lineup;
     /* 0x7C */ RaceDriverSettings drivers[4];
+    /* 0x2AC */ u32 courseValue;
+    /* 0x2B0 */ u32 unk_2B0;
 } RaceSettings;
+
+// Size copied between overlays, excluding any trailing alignment padding.
+#define RACE_SETTINGS_SIZE 0x2B4
 
 typedef struct {
     /* 0x00 */ u8 unk_00[8];

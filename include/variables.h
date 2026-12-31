@@ -177,6 +177,7 @@ typedef struct LinkAdHocTask {
 extern LinkAdHocTask *sLinkAdHocTask;
 extern GameState gGameState;
 extern DuelSetup gDuelSetup;
+extern u8 data_020b6d90[]; // Shared by duel setup and race settings.
 extern DisplayTransfer gDisplayTransfers[DISPLAY_TRANSFER_COUNT]; // gGameState.transfers
 
 typedef struct {
@@ -390,6 +391,7 @@ typedef struct {
 
 extern StoryButtons data_ov028_0215b928;
 
+extern s32 gStoryVmStatus;
 extern StoryActor data_ov031_021bd348[];
 
 #endif // VARIABLES_H

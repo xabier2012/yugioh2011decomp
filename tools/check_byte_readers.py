@@ -100,11 +100,14 @@ def check_byte_readers(root, addresses, table):
     store(addresses["data_ov031_02198304"] + 0x28, BASE)
     cpu.mem_write(BASE + 0x100, b"Test\0")
     buffer = addresses["data_020b6d90"]
-    for index, name_offset in ((0, 0), (6, 0x100)):
+    # Exercise both ends of the table and every intermediate course.
+    course_values = (0, 0, 1, 0, 2, 3, 0, 4)
+    for index in range(-1, 7):
+        name_offset = 0x100 if index & 1 else 0
         store(COMMAND, 4)
         store(COMMAND + 4, name_offset)
         cpu.mem_write(story + 4, b"Keep\0")
-        cpu.mem_write(BASE + 4, struct.pack("<4I", index, 0xFEDCBA98, 0x87654321, 0xFEDCBA))
+        cpu.mem_write(BASE + 4, struct.pack("<4I", index & 0xFFFFFFFF, 0xFEDCBA98, 0x87654321, 0xFEDCBA))
         reads.clear()
         call(dispatcher, 0xA82, COMMAND)
         if reads != [("Bytes_ReadLE32", BASE + n) for n in (8, 16, 12)]:
@@ -117,7 +120,7 @@ def check_byte_readers(root, addresses, table):
         check("second word", word(buffer + 0x78), 0x87654321)
         scaled = ((0xFEDCBA * 1000 + 9) & 0xFFFFFFFF) * 0x82EA // 0xFA00
         check("scaled third word", word(buffer + 0x18), scaled)
-        check("table entry", word(buffer + 0x2AC), word(addresses["data_ov031_02180ad8"] + 4 * (index + 1)))
+        check("table entry", word(buffer + 0x2AC), course_values[index + 1])
 
     for mode in range(1, 14):
         for enabled in ([None, *range(0x2733, 0x2737)] if mode == 5 else [None]):

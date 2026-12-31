@@ -117,6 +117,13 @@ class Controls(StoryReplay):
         self.command_args(0xA07, 3)
         expect("map parameter", self.word(self.addr["data_ov031_021c6980"] + 0x2C), 3)
 
+        for first, second, expected in ((1, 0, (1, 0)), (0, 1, (0, 1)), (2, -1, (0, 1))):
+            self.store(self.state + 0xC8, 1)
+            self.command_args(0xA80, first, second)
+            expect("field mode", self.word(self.state + 0xC8), 13)
+            flags = tuple(self.call("Save_GetVariable", key, thumb=True) for key in (0x2725, 0x2728))
+            expect("mode 13 flags", flags, expected)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -129,7 +136,7 @@ def main():
         replay.mapping = mapping
         replay.neighbors()
         replay.waits()
-        print(f"{root} OK: 0x502, 0xA00..0xA07, frame waits, signed hold, actor and synchronous path")
+        print(f"{root} OK: 0x502, 0xA00..0xA07, 0xA80, frame waits, signed hold, actor and synchronous path")
 
 
 if __name__ == "__main__":

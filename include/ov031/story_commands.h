@@ -34,4 +34,8 @@ void StoryCmd_SetTimeLimit(const s32 *args);
 void StoryCmd_SetMapReturnVisible(const s32 *args);
 void StoryCmd_SetMapParameter(const s32 *args);
 
+void StoryCmd_SetFieldMode13(s32 *args);
+void StoryCmd_PrepareDuel(const s32 *args);
+void StoryCmd_PrepareRace(const s32 *args);
+
 #endif // OV031_STORY_COMMANDS_H

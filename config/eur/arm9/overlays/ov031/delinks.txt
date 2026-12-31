@@ -26,20 +26,8 @@ src/ov031/story_choice.c:
 
 src/ov031/story_commands.c:
     complete
-    .text       start:0x02164b38 end:0x02164c88
-    .rodata     start:0x02180af8 end:0x02180b78
-
-src/ov031/story_sound_commands.c:
-    complete
-    .text       start:0x02164c88 end:0x02164d84
-
-src/ov031/story_control.c:
-    complete
-    .text       start:0x02164d84 end:0x02164ed0
-
-src/ov031/story_positions.c:
-    complete
-    .text       start:0x02164ed0 end:0x02164fb0
+    .text       start:0x02164b38 end:0x02165160
+    .rodata     start:0x02180ad8 end:0x02180b78
 
 src/ov031/story_restore.c:
     complete

@@ -769,7 +769,7 @@ unchanged. The call at 0x021665CC
 reaches 0x021644D8 in overlay 31. Before calling `Save_CommitStory`
 at 0x02164530, the handler calls `Story_SaveActorPositions` (0x02164ED0) with argument 1.
 Other callers pass 2 or 3. Preserve the mode when editing the
-[copy loops](../../src/ov031/story_positions.c).
+[copy loops](../../src/ov031/story_commands.c).
 
 | Source in each 0x3F4-byte actor at 0x021BD348 | Destination in `gStorySave` for actor i (0–19) |
 | --- | --- |

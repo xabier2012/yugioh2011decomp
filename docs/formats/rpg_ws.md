@@ -2396,7 +2396,7 @@ Restore `0x22`, run `ninja pac-sha1` and restore your configure options.
 
 **How the wait works.** [Command 0x502](../../src/ov031/story_wait_command.c)
 sets the mode unless the signed hold byte is positive. In mode zero,
-[command 0xA01](../../src/ov031/story_control.c) changes an argument of
+[command 0xA01](../../src/ov031/story_commands.c) changes an argument of
 -1 to 30 and suspends the VM. [The field update](../../src/ov031/story_wait.c)
 decrements the counter when the hold byte is zero or negative. A count
 at or below zero returns to field mode 1 even if held.
@@ -2415,7 +2415,7 @@ During the second visit to `std03` in the ending sequence, the script
 requests cue 348 at 0x4A0F, waits 34 ticks, requests 349 at 0x4A1B
 and waits another 120 ticks. To skip just the first request, change
 `PLAY_CUE_348` from `TRUE` to `FALSE` in
-[story_sound_commands.c](../../src/ov031/story_sound_commands.c).
+[story_commands.c](../../src/ov031/story_commands.c).
 
 ```sh
 ninja sha1
@@ -4313,6 +4313,40 @@ one timeout. [Moving the finish to the first straight](race.md#finish-on-the-ope
 reaches the victory branch. The [victory write](#save-a-victory-variable)
 checks both outcomes through Save and Continue. Other events remain open.
 
+## Limit Toru's race in C
+
+The [CSV edit](#change-a-story-time-limit) changes a script record. To
+change how the game interprets a request, keep the scripts untouched.
+Run `ninja sha1`, then replace the assignment to `seconds` in
+[`StoryCmd_PrepareRace`](../../src/ov031/story_commands.c) with this block.
+
+```c
+    seconds = Bytes_ReadLE32(record + 12);
+    if (settings->course == 1 && settings->mode == 0 && seconds == 180
+        && name != NULL && strcmp(name, "data/crs01.ws") == 0) {
+        seconds = 7;
+    }
+```
+
+```sh
+ninja mod
+python tools/check_story_race_limit.py build/eur build/eur/mod --melonds C:/tools/melonDS.exe
+```
+
+Omit `--melonds` to run only the ARM checks. The [comparison](../../tools/check_story_race_limit.py)
+requires identical NitroFS contents. It reads all seven direct requests
+from the scripts and compares the entire 0x2B4-byte settings block for
+each one. Only the eight-byte limit field at +0x18 may change for Toru.
+The six extra controls change one input at a time. They cover a different
+return path, a null name, course 2, mode 3 and limits of 179 and 181.
+A new script that matches all four conditions will also get seven seconds.
+
+The ARM replay supplies the menu choices and the system clock. It
+checks both sides of expiry in overlay 29. In melonDS, the unmodified
+race still runs after eight seconds. The edited one ends at seven
+seconds with the timeout message, loss dialogue and next day.
+Remove the added `if` block and run `ninja sha1 mod` to restore both builds.
+
 ## Commands 0xA81 and 0xA82
 
 **Verified.** All 97 scripts contain one pair of 16-bit stores per
@@ -4327,7 +4361,7 @@ the base at 0x02198304 + 0x28, before the loader adds the low four bits.
 The [linked test](../../tools/check_byte_readers.py) enters the dispatcher
 directly. The following results use controlled arguments.
 
-* **0xA81** calls 0x02164FEC, then [Story_PrepareDuel](../../src/main/story_duel.c)
+* **0xA81** calls `StoryCmd_PrepareDuel` at 0x02164FEC, then [Story_PrepareDuel](../../src/main/story_duel.c)
   at 0x02016D68. It copies the second argument to `gStorySave` +4 and
   passes the profile language to `Card_LoadAll` and `GameText_Load`.
   The latter ignores its argument. The replay checks both calls for all
@@ -4345,7 +4379,7 @@ directly. The following results use controlled arguments.
   extension. The two values at record +0x32 go to `gGameState` +0x14CC
   and the three at +0x36 go to +0x14D4. The last word ends immediately
   before the [display transfer queue](../shift.md#frame-queue-processing).
-* **0xA82** calls 0x02165044. Its second argument can be null to keep
+* **0xA82** calls `StoryCmd_PrepareRace` at 0x02165044. Its second argument can be null to keep
   the previous name. The first word plus one, truncated to 16 bits,
   selects an entry at 0x02180AD8. The [word reader](../code_progress.md#little-endian-readers)
   fetches +4, +12 and +8 in order. The first and last results go to

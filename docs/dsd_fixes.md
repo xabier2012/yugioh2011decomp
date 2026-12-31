@@ -3028,6 +3028,20 @@ func_ov031_02174c90 StoryCaption_ReadCommand
 func_ov031_0217579c StoryCaption_Update
 ```
 
+## Overlay 31 field command tables
+
+The [commands](../src/ov031/story_commands.c) at 0x02164B38–0x02165160
+share one compilation unit. The race handler comes after the milestone
+handler in code, but its shorter initializer comes first in `.rodata`.
+Separating the two gives a cycle in the link order.
+
+Claim 0x02180AD8–0x02180B78 in the same unit. The local initializer at
+0x02180AD8 is 32 bytes and the one at 0x02180AF8 is 128 bytes.
+With the current includes, mwcc names them `@1033` and `@868`.
+Mark both `local` in the overlay symbols. These compiler names can
+change with header declarations. Verify the offsets, sizes and
+relocations before accepting new names from `ninja check`.
+
 ## Overlay 31 caption scratch space
 
 At 0x02175984 the body reader stores three bytes at offsets 3–5

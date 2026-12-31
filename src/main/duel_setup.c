@@ -19,7 +19,6 @@ typedef struct {
 } DuelOptions;
 
 extern s32 data_020b4c1c;
-extern u8 data_020b6d90[];
 extern s32 data_020b990c;
 extern s32 data_02122994;
 extern const s32 data_020a9f0c[4];    // Opponent rows for selector 5.

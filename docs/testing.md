@@ -592,7 +592,13 @@ once more while the same replay details remain visible and the row
 matches. It logs the retry. Once the detail pane disappears or turn one
 appears, the driver waits for playback without sending duel inputs.
 
-Use `--first story_race.eur` for the [story course selector](formats/rpg_ws.md#change-a-story-race)
+To test the [C time limit](formats/rpg_ws.md#limit-torus-race-in-c), run
+`python tools/check_story_race_limit.py build/eur build/eur/mod`.
+Add `--melonds C:/tools/melonDS.exe` to check the clock and outcome.
+The comparison requires identical NitroFS files. Use `--limit-rom`
+with the separate script edit below.
+
+Use `--only story_race.eur` for the [story course selector](formats/rpg_ws.md#change-a-story-race)
 and [clock](formats/rpg_ws.md#change-a-story-time-limit) on the first four
 links. The five batches cover all 19 links. The
 `race` job [drives the opening straight](formats/race.md#drive-the-opening-straight)

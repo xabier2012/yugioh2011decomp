@@ -339,10 +339,12 @@ def build_files(
     return pack_blocks(blocks)
 
 
-def export(source: Path, output: Path, language: str | None = None) -> None:
+def export(source: Path, output: Path, language: str | None = None, *, group: str | None = None) -> None:
     tables = {}
     pattern = f"*_idx_{language or '?'}.bin"
     for path in sorted((source / INDEX).glob(pattern)):
+        if group is not None and path.name.partition("_idx_")[0] != group:
+            continue
         dest = output / path.with_suffix(".jsonl").name.replace("_idx_", "_")
         idx, txt, lang = filenames(dest)
         if path.name != idx or dest in tables:
@@ -412,6 +414,7 @@ def main() -> None:
     dump.add_argument("source", type=Path)
     dump.add_argument("output", type=Path)
     dump.add_argument("--language", choices=LANGUAGES)
+    dump.add_argument("--group", help="export only this dialogue group, for example hom01")
     writer = commands.add_parser("build", help="rebuild one index and text pair")
     writer.add_argument("source", type=Path)
     writer.add_argument("template", type=Path)
@@ -420,7 +423,7 @@ def main() -> None:
     writer.add_argument("--extra-lines", "--home-lines", type=Path, help="append localized lines to a supported story group")
     args = parser.parse_args()
     if args.command == "export":
-        export(args.source, args.output, args.language)
+        export(args.source, args.output, args.language, group=args.group)
     else:
         build(args.source, args.template, args.output, extra=args.extra_lines, price=args.price)
 

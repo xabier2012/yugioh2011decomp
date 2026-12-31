@@ -439,6 +439,59 @@ Remove the data row and run `ninja pac-sha1`. Restore the previous
 configuration with `python tools/configure.py eur` if you started
 with default options.
 
+## Append a translated line after a win
+
+Keep Klaus's original reply and let him add a comment about the
+race. Start from the default build and use fresh directories. Export
+the home script and just its seven language files.
+
+```sh
+python tools/rpg_ws.py export extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/hom01.lzws ../followup/scripts/RPG_SCRIPT_J/hom01.lzws
+python tools/rpg_text.py export extract/eur_pac/Data_arc_pac ../followup/text --group hom01
+```
+
+Create `../followup/text/hom01_extra.csv` in UTF-8. Each language
+gets a new entry at the same ID.
+
+```csv
+id,j,e,g,f,i,s,k
+149,いい走りだったね！,What a race!,Was für ein Rennen!,Quelle course !,Che gara!,¡Qué buena carrera!,멋진 레이스였어!
+```
+
+Set `../followup/scripts/RPG_SCRIPT_J/hom01.lzws/message_if.csv`
+to the following two lines. Keep the final column. Omitting it
+would replace the original reply on a match.
+
+```csv
+call,speaker,message,variable,equals,replacement,mode
+0x3be5,0xc9,52,79,0x5a3c,149,append
+```
+
+Build and check just this edit. Use a new directory for the preview.
+
+```sh
+python tools/configure.py eur --rpg-text ../followup/text --rpg-ws ../followup/scripts
+ninja mod pac
+python tools/check_story_home.py build/eur/mod --followup-rom build/eur/pac/yugioh2011_eur.nds --table ../followup/text/hom01_extra.csv --preview ../followup/pages
+python tools/check_melonds_race.py path/to/melonDS.exe build/eur/mod --followup-rom build/eur/pac/yugioh2011_eur.nds --table ../followup/text/hom01_extra.csv --language SP
+```
+
+On Windows the last command starts two isolated saves beside Klaus.
+Both show the original Spanish line 52. With variable 79 at zero,
+one confirmation returns to the map. At 0x5A3C it brings up
+“¡Qué buena carrera!” first. Confirm again to return to the map.
+This checks the conversation after Continue. The race and the
+[write that records the win](#save-a-victory-variable) are separate.
+
+The ARM check accepts another new ID
+with `--message` if you also change the script and supply the matching
+table. The screen check uses 149 and supports EN and SP. Use a visually
+distinct second line that fits the [same area as a hint](#write-a-localized-hint).
+The test compares the ink and shadow with the rendered CSV row.
+
+Keep only the header in each CSV, run `ninja pac-sha1`, then restore
+the original build configuration with `python tools/configure.py eur`.
+
 ## Offer a hint before a line
 
 Let the player choose what Klaus says. The question uses the game's
@@ -511,11 +564,10 @@ directories and the original scripts. Export the home script and the
 
 ```sh
 python tools/rpg_ws.py export extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/hom01.lzws ../hint/scripts/RPG_SCRIPT_J/hom01.lzws
-python tools/rpg_text.py export extract/eur_pac/Data_arc_pac ../hint/all
+python tools/rpg_text.py export extract/eur_pac/Data_arc_pac ../hint/text --group hom01
 ```
 
-Copy just the seven `hom01_?.jsonl` files from `../hint/all` into a new
-`../hint/text` directory. Add `../hint/text/hom01_extra.csv` in UTF-8.
+Add `../hint/text/hom01_extra.csv` in UTF-8.
 
 ```csv
 id,j,e,g,f,i,s,k

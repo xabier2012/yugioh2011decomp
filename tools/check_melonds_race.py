@@ -22,7 +22,7 @@ from check_melonds_exchange import KEYS, NOTICE, STEPS, STORY, YES, press
 from check_melonds_title import FIRMWARE, HEIGHT, WIDTH, run_window
 from check_race_edge import CLEAR, MIRRORED, OBJECTS, check_patch, make_edits
 from check_rpg_paths import Replay
-from check_story_home import HomeChoice, home_choice, home_followup, home_reply
+from check_story_home import Home, HomeChoice, home_choice, home_followup, home_reply
 from check_story_lines import HOME, WEST, caption_image, new_reply
 from check_story_race import (
     KEY,
@@ -390,8 +390,8 @@ def tap(user, hwnd, duration=0.13):
         send(0x202, 0)  # WM_LBUTTONUP
 
 
-def play(root, course, moved, seconds, finish, *, survival=False, save=False, resume=False, reply=None, nearby=False, followup=None,
-         answer=None,
+def play(root, course, moved, seconds, finish, *, survival=False, save=False, resume=False, reply=None, nearby=False,
+         followup=None, followup_caption=None, answer=None,
          language="EN", west=103, confirm_caption=None, compare_patch=False, samples=None, caption=None,
          impact_damage=None, object_cooldown=None, start_life=70, own=None, slow=None, launch=False, boost=False, jet=False,
          loaner_side=None, hands_free=None, slow_road=False, prompt_frames=None, start_lines=None, caption_wait=None):
@@ -606,10 +606,17 @@ def play(root, course, moved, seconds, finish, *, survival=False, save=False, re
                     phase = "Klaus follow-up"
         elif phase == "Klaus follow-up":
             line = crc((6, 136, 188, 183))
-            if line in replies.values() and line != replies[reply]:
+            if line == replies[reply]:
+                return None  # The first line can persist after confirmation.
+            if followup_caption is not None:
+                if not caption_matches(screen, followup_caption):
+                    return None
+            else:
+                if line not in replies.values():
+                    return None
                 expect("second Klaus line", line, replies[followup])
-                advance(0.6)
-                phase = "return from Klaus"
+            advance(0.6)
+            phase = "return from Klaus"
         elif phase == "hold Klaus":
             ignored = "B" if confirm_caption == "b-then-a" else "touch"
             expect(f"Klaus after ignored {ignored}", crc((6, 136, 188, 183)), replies[reply])
@@ -707,7 +714,7 @@ def play(root, course, moved, seconds, finish, *, survival=False, save=False, re
 
 def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *,
           survival=False, saved_value=None, reply_rom=None, home_value=None, language="EN", west=103, confirm_caption=None,
-          followup=None, answer=None,
+          followup=None, followup_caption=None, answer=None,
           compare_patch=False, samples=None, caption=None, impact_damage=None, object_cooldown=None, start_life=70, own=None,
           slow=None, launch=False, boost=False, jet=False, loaner_side=None, hands_free=None,
           slow_road=False, prompt_frames=None, start_lines=None, caption_wait=None, player_name=None):
@@ -729,7 +736,7 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
                 reply = HOME.first if caption is not None else 120 if answer == 0 else HOME.original
             play(root, course, moved, seconds, finish, resume=True, reply=reply, nearby=True, answer=answer,
                  language=language, confirm_caption=confirm_caption, caption=caption, followup=followup,
-                 prompt_frames=prompt_frames, caption_wait=caption_wait)
+                 followup_caption=followup_caption, prompt_frames=prompt_frames, caption_wait=caption_wait)
             result = f", then {followup}" if followup is not None else ""
             if answer is not None:
                 result += f" after choice {answer}"
@@ -816,7 +823,7 @@ def main():
     edits.add_argument("--new-rom", type=Path, help="check the new Klaus line with two prepared home saves")
     edits.add_argument("--reply-rom", type=Path, help="check the two Klaus replies after Save and Continue")
     edits.add_argument("--loss-rom", type=Path, help="save after losing with the same write and a seven-second timer")
-    parser.add_argument("--table", type=Path, help="check the first new hom01 hint with --choice-rom")
+    parser.add_argument("--table", type=Path, help="check the first added hom01 line with --choice-rom or --followup-rom")
     parser.add_argument("--language", choices=REPLIES, default="EN", help="firmware language for --new-rom or --table")
     args = parser.parse_args()
     if args.short_finish and args.loaner_side is None:
@@ -833,10 +840,10 @@ def main():
         parser.error("--type8-damage requires --type8-rom")
     if args.impact_damage and not args.impact_rom:
         parser.error("--impact-damage requires --impact-rom")
-    if args.table and not args.choice_rom:
-        parser.error("--table requires --choice-rom")
+    if args.table and not (args.choice_rom or args.followup_rom):
+        parser.error("--table requires --choice-rom or --followup-rom")
     if args.language != "EN" and not (args.new_rom or args.table):
-        parser.error("--language SP requires --new-rom or --choice-rom with --table")
+        parser.error("--language SP requires --new-rom or a translated --table")
     base = args.link / "yugioh2011_eur.nds"
     if args.hands_free:
         check(args.emulator, args.link, base, 1, samples=[], launch=True, hands_free=args.hands_free)
@@ -970,10 +977,21 @@ def main():
                   answer=answer, language=args.language, caption=hint if answer == 0 else None)
         return
     if args.followup_rom:
-        home_followup(files, args.followup_rom.read_bytes())
+        try:
+            changed = home_followup(files, args.followup_rom.read_bytes(), args.table)
+        except (ValueError, OSError) as error:
+            parser.error(str(error))
+        line, page = 120, None
+        if args.table:
+            lang = {"EN": "e", "SP": "s"}[args.language]
+            line = HOME.first
+            story = Home(args.link, changed, message=line, followup=True, followup_language=lang)
+            story.story_requests(HOME.stem, False)
+            page = hint_caption(story.pages[lang])
         for value in (0, VALUE):
             check(args.emulator, args.link, args.followup_rom, 1, home_value=value, confirm_caption="button",
-                  followup=120 if value == VALUE else None)
+                  language=args.language, followup=line if value == VALUE else None,
+                  followup_caption=page if value == VALUE else None)
         return
     if args.paced_rom:
         paced = replace(HOME, example=HOME.example.replace("Great win!", r"\sp02Great win!"))

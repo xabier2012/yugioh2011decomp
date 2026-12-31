@@ -156,8 +156,6 @@ def preview(scene, replay, description, *, control=None):
     args = parser.parse_args()
     if args.message is not None and not args.table:
         parser.error("--message requires --table")
-    if args.table and getattr(args, "followup_rom", None):
-        parser.error("--table cannot be combined with --followup-rom")
     if args.table and getattr(args, "reply_rom", None):
         parser.error("--table cannot be combined with --reply-rom")
     if not (args.table or args.new_rom) and (args.preview or control is None):
@@ -165,7 +163,7 @@ def preview(scene, replay, description, *, control=None):
     if args.preview and args.preview.exists():
         parser.error(f"choose a new preview directory, {args.preview} already exists")
     files = pac.nitrofs_files((args.link / "yugioh2011_eur.nds").read_bytes())
-    if not (args.table or args.new_rom) or getattr(args, "choice_rom", None):
+    if not (args.table or args.new_rom) or (control and (args.choice_rom or args.followup_rom)):
         return control(args, files)
     message = scene.first if args.message is None else args.message
     rom = args.new_rom.read_bytes() if args.new_rom else None

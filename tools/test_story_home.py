@@ -182,6 +182,43 @@ def test_followup_needs_both_lines_and_map(monkeypatch):
         play()
 
 
+def test_spanish_followup_matches_the_supplied_page(monkeypatch):
+    frames, area, _ = home_frames(monkeypatch)
+    frames[0][driver.STEPS[0][1]] = 0x88E3EAAE
+    frames[1][55, 197, 196, 211] = 0xC0D37F4E
+    line = driver.REPLIES["SP"]
+    frames[3][area] = line[52]
+    page = object()
+    match = Mock(return_value=True)
+    monkeypatch.setattr(driver, "caption_matches", match)
+
+    def play(added):
+        driver.press.reset_mock()
+        driver.play(None, 1, False, None, None, resume=True, nearby=True, language="SP",
+                    reply=52, followup=149 if added else None, followup_caption=page if added else None,
+                    confirm_caption="button")
+
+    play(False)
+    match.assert_not_called()
+    assert [args.args[2] for args in driver.press.call_args_list] == ["A", "A", "Right", "A", "A"]
+    frames[-1:-1] = [{area: line[52]}, {area: 123}]
+    play(True)
+    assert match.call_count == 1 and match.call_args.args[1] is page
+    assert [args.args[2] for args in driver.press.call_args_list] == ["A", "A", "Right", "A", "A", "A"]
+    # The CRC of an earlier example with the same ID cannot validate this translation.
+    frames[-2][area] = line[149]
+    match.return_value = False
+    with pytest.raises(SystemExit, match="Klaus follow-up"):
+        play(True)
+    match.return_value = True
+    frames[-1][area] = 0
+    with pytest.raises(SystemExit, match="return from Klaus"):
+        play(True)
+    frames[3][area] = line[149]
+    with pytest.raises(SystemExit, match="Klaus after Continue"):
+        play(True)
+
+
 def test_caption_advances():
     assert row_advances("s", b"\xa1Gran victoria!") == [90]
     # Korean ASCII digits expand into wide glyphs before the column test.

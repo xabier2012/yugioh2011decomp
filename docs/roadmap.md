@@ -271,6 +271,9 @@ and keep the original reply when they decline or cancel.
 and check the Spanish text and both ways to decline in melonDS.
 [Keep the original and add a second line](formats/rpg_ws.md#add-a-conditional-second-line)
 for the matching save. Both paths return to the map in melonDS.
+[Append a new translated line](formats/rpg_ws.md#append-a-translated-line-after-a-win)
+using only the seven home tables. The Spanish check compares the
+second page with the ARM rendering after confirming line 52.
 [Preview all seven translations](formats/rpg_text.md#preview-a-translation-before-rebuilding)
 from CSV and check the English or Spanish result in melonDS.
 [Move the dialogue body and shadow](formats/rpg_text.md#move-the-dialogue-body) while keeping

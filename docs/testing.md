@@ -708,6 +708,17 @@ use `--followup-rom build/eur/pac/yugioh2011_eur.nds` with
 The ARM test checks both exits and the English text. The emulator
 uses two prepared saves and checks the return to the map in each.
 
+For [a translated second line](formats/rpg_ws.md#append-a-translated-line-after-a-win),
+add `--table ../followup/text/hom01_extra.csv` to both checks.
+ARM compares the packed script, indexes and text with the supplied
+edits, renders both paths in seven languages and checks all 0x4AC
+story bytes after closing the conversation. The variable checks also
+cover 0x5A3B and 0x5A3D. Portrait and wait commands are acknowledged
+by the test. In melonDS use `--language SP` to check the original
+Spanish reply, the new page on the matching save and both exits.
+The original page may linger after confirmation. A matching message
+ID alone cannot establish that the correct translation appeared.
+
 For [a Latin font change](formats/lcfont.md#preview-a-letter-in-dialogue),
 run `tools/check_story_font.py` on the affected link. Use `--sheet` to
 preview a custom PNG and add `--rom` and `--emulator` to compare the

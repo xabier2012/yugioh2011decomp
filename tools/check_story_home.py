@@ -1,6 +1,7 @@
 """Follow the saved race variable into Klaus's repeat conversation at home."""
 
 import struct
+from functools import partial
 from itertools import pairwise, product
 
 import rpg_text
@@ -28,8 +29,11 @@ def home_reply(files, rom=None):
     return conditional_reply(HOME, victory_write(files), 120, rom)
 
 
-def home_followup(files, rom):
-    return conditional_reply(HOME, files, 120, rom, append=True)
+def home_followup(files, rom, table=None, message=HOME.first):
+    append = partial(conditional_reply, append=True)
+    if table is None:
+        return append(HOME, files, 120, rom)
+    return localized_reply(HOME, files, table, message, rom, edit=append)
 
 
 def choice_reply(scene, files, replacement, rom=None, *, extra=None):
@@ -54,7 +58,7 @@ def home_choice(files, rom, table=None, message=HOME.first):
 
 class Home(StoryReplay):
     def __init__(self, root, files, *, message=None, original_language=None, interval=None, followup=False,
-                 insert_cap=None, b_advances=True, title_52=None):
+                 insert_cap=None, b_advances=True, title_52=None, followup_language=None):
         super().__init__(root, files)
         self.message = message
         self.title_52 = title_52
@@ -63,6 +67,7 @@ class Home(StoryReplay):
         self.insert_cap = insert_cap
         self.b_advances = b_advances
         self.followup = followup
+        self.followup_language = followup_language
         self.pages = {}
 
     def check_entries(self, stem, script, rows):
@@ -74,7 +79,12 @@ class Home(StoryReplay):
         cases = [(value, None) for value in (0, VALUE, VALUE - 1, VALUE + 1)]
         if self.followup:
             expect("Klaus follow-up block", edited, True)
-            cases.extend([(0, rpg_text.LANGUAGES.index("e")), (VALUE, rpg_text.LANGUAGES.index("e"))])
+            if self.followup_language:
+                # The screen check only needs the second page for the selected language.
+                cases = [(VALUE, rpg_text.LANGUAGES.index(self.followup_language))]
+            else:
+                languages = rpg_text.LANGUAGES if self.message is not None else ("e",)
+                cases.extend((value, rpg_text.LANGUAGES.index(lang)) for lang in languages for value in (0, VALUE))
         elif self.original_language is not None:
             expect("original script", edited, False)
             cases = [(0, rpg_text.LANGUAGES.index(self.original_language))]
@@ -116,10 +126,14 @@ class Home(StoryReplay):
                     if self.followup:
                         if twice:
                             play_caption(b, lang, text, profile_bit=0,
-                                         continuation=(BLOCK + 19, 0x882, 0x1AF0, (201, 120, 0xFFFFFFFF, 0, 1)))
-                            text = check_dialogue(b, language, caption=(stem, 201, 120),
+                                         continuation=(BLOCK + 19, 0x882, 0x1AF0, (201, replacement, 0xFFFFFFFF, 0, 1)))
+                            text = check_dialogue(b, language, caption=(stem, 201, replacement),
                                                   return_pc=self.addr["func_ov031_0216bd60"] + 0x258)
-                        play_caption(b, lang, text, profile_bit=0, continuation=(CALL + 3, *HOME.continuation))
+                        if twice and self.message is not None:
+                            self.render_line(b, lang, text, replacement)
+                        else:
+                            play_caption(b, lang, text, profile_bit=0, continuation=(CALL + 3, *HOME.continuation))
+                        self.close_conversation(b, before, rendered=True)
                     elif self.insert_cap is not None:
                         # Keep the real box, font and continuation. Replace only the in-memory line.
                         text = b"A\\Na0001BC"
@@ -143,7 +157,7 @@ class Home(StoryReplay):
                     b.ips, b.results = [], []
                     self.until(b.returned, b.dispatch)
                     expect("first return", (0x1B15, BLOCK + 19) in pairwise(b.ips), True)
-                    b.pending(BLOCK + 25, 0x882, 201, 120, 0xFFFFFFFF, 0, 1)
+                    b.pending(BLOCK + 25, 0x882, 201, replacement, 0xFFFFFFFF, 0, 1)
                 self.close_conversation(b, before)
 
     def render_line(self, branch, lang, text, message):
@@ -230,9 +244,17 @@ def control(args, files):
               "No and Cancel 52, original return and story bytes")
         return
     if args.followup_rom:
-        changed = home_followup(files, args.followup_rom.read_bytes())
-        Home(args.link, changed, followup=True).story_requests("hom01", False)
-        print(f"{args.link} OK: Klaus line 52, then 120 only on equality, original return and story bytes")
+        message = HOME.first if args.message is None else args.message
+        try:
+            changed = home_followup(files, args.followup_rom.read_bytes(), args.table, message)
+        except (ValueError, OSError) as error:
+            raise SystemExit(str(error)) from error
+        story = Home(args.link, changed, followup=True, message=message if args.table else None)
+        story.story_requests(HOME.stem, False)
+        if args.table:
+            save_preview(HOME, story, message, args.preview)
+        print(f"{args.link} OK: Klaus line 52, then {message if args.table else 120} only on equality, "
+              "original return and story bytes")
         return
     changed = home_reply(files, args.reply_rom.read_bytes() if args.reply_rom else None)
     for data in (files, changed):

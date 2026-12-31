@@ -21,9 +21,11 @@ python tools/configure.py eur --rpg-text extract/eur_pac/rpg_text
 ninja pac-sha1
 ```
 
-Append `--language s` to the export command for Spanish alone. You can
-also put just the files you want to edit in a separate directory and
-pass that directory to `--rpg-text`. Rerun configure when you add or
+Use `--group hom01` to export the seven files for Klaus's home scene.
+The group name must match exactly. Combine it with `--language s` to
+edit only the existing Spanish rows. Adding a new ID needs all seven
+files. With no group selected, `--language s` exports every Spanish
+table. Pass the selected directory to `--rpg-text`. Rerun configure when you add or
 remove files. To combine several editing options, supply them together
 in one configure command.
 
@@ -131,6 +133,8 @@ two offsets. Overlay 37 uses the same calculation at `0x0214D504` for
 ## Add new dialogue at home
 
 Give Klaus a new victory line without replacing any other conversation.
+To keep his original line on both paths and add a second one,
+use [append mode](rpg_ws.md#append-a-translated-line-after-a-win).
 To offer a new line only when the player asks, follow the
 [localized hint example](rpg_ws.md#write-a-localized-hint) instead.
 This example reads [the saved race variable](rpg_ws.md#save-a-victory-variable)

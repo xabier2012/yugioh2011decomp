@@ -544,6 +544,30 @@ def test_bad_home_lines(tmp_path, line):
         rpg.home_lines(path)
 
 
+def test_export_one_group(tmp_path, monkeypatch):
+    source, output = tmp_path / "source", tmp_path / "output"
+    (source / rpg.INDEX).mkdir(parents=True)
+    (source / rpg.TEXT).mkdir()
+    for lang in ("e", "s"):
+        (source / rpg.INDEX / f"hom01_idx_{lang}.bin").write_bytes(INDEX)
+        (source / rpg.TEXT / f"hom01_txt_{lang}.bin").write_bytes(b"A" + bytes(7))
+    # A similarly named group with no text must never be opened.
+    (source / rpg.INDEX / "hom010_idx_s.bin").write_bytes(INDEX)
+    for name in ("hom", "hom*", "missing"):
+        with pytest.raises(ValueError, match="no matching"):
+            rpg.export(source, output, group=name)
+    assert not output.exists()
+    monkeypatch.setattr(sys, "argv", ["rpg_text", "export", str(source), str(output), "--group", "hom01"])
+    rpg.main()
+    assert sorted(p.name for p in output.iterdir()) == ["hom01_e.jsonl", "hom01_s.jsonl"]
+    spanish = tmp_path / "spanish"
+    rpg.export(source, spanish, "s", group="hom01")
+    assert list(spanish.iterdir()) == [spanish / "hom01_s.jsonl"]
+    assert (spanish / "hom01_s.jsonl").read_bytes() == (output / "hom01_s.jsonl").read_bytes()
+    with pytest.raises(ValueError, match="overwrite"):
+        rpg.export(source, output, group="hom01")
+
+
 def test_tree_export_and_build(tmp_path):
     source = tmp_path / "source"
     output = tmp_path / "edit"

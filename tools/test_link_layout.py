@@ -71,6 +71,11 @@ LAYOUT = """        OV003_TEXT_START = .;
         menu.o(.text)
         . = ALIGN(4);
         OV008_TEXT_END = .;
+        OV011_TEXT_START = .;
+        password_access.o(.text)
+        keypad.o(.text)
+        . = ALIGN(4);
+        OV011_TEXT_END = .;
         OV029_TEXT_START = .;
         race_start.o(.text)
         race.o(.text)
@@ -79,7 +84,7 @@ LAYOUT = """        OV003_TEXT_START = .;
 """
 
 
-ANCHORS = {"OV003": "original.o", "OV005": "ai.o", "OV008": "menu.o", "OV029": "race.o"}
+ANCHORS = {"OV003": "original.o", "OV005": "ai.o", "OV008": "menu.o", "OV011": "keypad.o", "OV029": "race.o"}
 
 
 @pytest.mark.parametrize("name", MOVABLE_TEXT)

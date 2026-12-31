@@ -1721,8 +1721,8 @@ drawing, advances the waiting animation and injects A or B.
 With 1,233 DP the original purchase leaves 233 DP. The edited one
 refuses without changing the balance or copy count. Both prices are
 also tested at the exact balance, one DP short, with B and at nine
-copies. Password `15025844` still costs 150 DP with pack 1 available.
-With only pack 32, the dragon remains available and that control is
+copies. Password `15025844` still costs 150 DP with Card List 1 unlocked.
+With only Card List 32, the dragon remains available and that control is
 inaccessible.
 
 Use `--melonds C:/tools/melonDS.exe` on Windows melonDS 1.1. Each
@@ -1743,6 +1743,19 @@ collection bytes. Cancellation and the nine-copy limit are ARM checks.
 The ARM test also counts reads of `card_pwcost.bin`. An accessible card
 priced at zero reads the table once, while a locked card skips it.
 Both routes display message 11. Insufficient DP uses message 10.
+
+For the [access rule](formats/cards.md#require-prior-acquisition-for-passwords),
+pass the link directory and `--access` without a PAC ROM. The ARM check
+tries lists 1, 2, 31 and 32 separately and no lists. It checks Blue-Eyes
+and Mystical Elf before and after acquisition, including a one-DP
+shortfall. The list flags start at profile offset `0x23A8`. Bit zero
+represents list 1. List 32 uses bit seven of byte `0x23AB`.
+
+With `--melonds`, each run starts with list 32 unlocked and 1,000 DP.
+Use `original` on the base link to check first acquisition. Use
+`restricted` on the edited link to check refusal with no save change
+after Continue, then `known` to allow a replacement purchase. The
+collection check distinguishes a new card from a replacement.
 
 ## Hand simulation flags
 

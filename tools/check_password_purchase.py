@@ -1,4 +1,4 @@
-"""Check a password price change through overlay 11, the keypad and the saved collection."""
+"""Check password access and prices through overlay 11, the keypad and the saved collection."""
 
 import argparse
 import struct
@@ -75,7 +75,7 @@ class PasswordMachine(Machine):
         cpu.reg_write(ARGS[0], result)
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
-    def buy(self, cid, price, dp, *, count=0, packs=1, cancel=False, locked=False):
+    def buy(self, cid, price, dp, *, count=0, lists=1, cancel=False, locked=False, acquired=False):
         profile = self.addr["gSaveProfile"]
         state = self.addr["data_ov011_02145a54"]
         dialog = self.addr["data_ov011_021459ec"]
@@ -87,7 +87,9 @@ class PasswordMachine(Machine):
         self.cost_reads = 0
         self.store(dirty, 0)
         self.store(profile + DUEL_POINTS, dp)
-        self.store(profile + 0x23A8, packs)
+        self.store(profile + 0x23A8, lists)
+        if acquired:
+            self.call("Card_SetFlag", cid, 0, 1)
         self.call("Card_SetOwnedCount", cid, count)
         self.store(state + 0x18, PASSWORDS[cid])
         self.call("func_ov011_02144424", state, thumb=False)
@@ -123,6 +125,7 @@ class PasswordMachine(Machine):
         expect("copies", self.call("Card_GetOwnedCount", cid), count + bought)
         expect("password flag", self.call("Card_TestFlag", cid, 5), bought)
         expect("save request", self.word(dirty), bought)
+        expect("acquired flag", self.call("Card_WasAcquired", cid), int(acquired or bought))
 
 
 def check(link, edited, *, zero=False):
@@ -142,13 +145,27 @@ def check(link, edited, *, zero=False):
             # An accessible zero-cost card reads the price. A locked one skips the lookup.
             machine.buy(DRAGON, 0, 0)
             machine.buy(DRAGON, 0, 1234)
-            machine.buy(DRAGON, 0, 1234, packs=0, locked=True)
+            machine.buy(DRAGON, 0, 1234, lists=0, locked=True)
         machine.buy(DRAGON, price, price, count=9)
         machine.buy(ELF, 150, 1234)
-        # Pack 32 unlocks the dragon alone. Pack 1 above covers both cards.
-        machine.buy(DRAGON, price, 1234, packs=1 << 31)
-        machine.buy(ELF, 0, 1234, packs=1 << 31, locked=True)
+        # List 32 unlocks the dragon alone. List 1 above covers both cards.
+        machine.buy(DRAGON, price, 1234, lists=1 << 31)
+        machine.buy(ELF, 0, 1234, lists=1 << 31, locked=True)
     print(f"Password machine ARM OK: 1000 -> {new_price} DP, refusal, cancellation, copy limit and 150 DP control")
+
+
+def check_access(link, restricted):
+    machine = PasswordMachine(link, (link / "yugioh2011_eur.nds").read_bytes())
+    # Blue-Eyes appears in lists 1 and 32. Mystical Elf only appears in list 1.
+    for cid, price, eligible in ((DRAGON, 1000, (1, 32)), (ELF, 150, (1,))):
+        for number in (1, 2, 31, 32):
+            locked = restricted or number not in eligible
+            machine.buy(cid, 0 if locked else price, price, lists=1 << (number - 1), locked=locked)
+        machine.buy(cid, 0, price, lists=0, locked=True)
+        machine.buy(cid, price, price, lists=0, acquired=True)
+        machine.buy(cid, price, price - 1, lists=0, acquired=True)
+        machine.buy(cid, price, price, lists=1 << 31, acquired=True)
+    print("Password access ARM OK: both list slots, adjacent lists, acquired cards and DP limits")
 
 
 def play(root, case):
@@ -159,6 +176,8 @@ def play(root, case):
 
     balance = (178, 199, 248, 211)
     initial = 0xAA515C42 if case == "short" else 0x1DC0C8AD
+    if case in ("original", "restricted", "known"):
+        initial = 0xB05DCBAD  # Unedited 1,000 DP price and exact balance.
     steps = [
         *STEPS[:3],
         ("Story", STORY, STEPS[4][2], "Down"),
@@ -179,15 +198,16 @@ def play(root, case):
         steps.append((f"digit {i + 1}", (x, 86, x + 14, 107), digits[digit], point))
     if case == "short":
         steps.append(("insufficient DP", (14, 258, 233, 283), 0x9899383C, "A"))
-    elif case == "zero":
-        steps.append(("zero price", (14, 258, 233, 283), 0x2520C4C6, "A"))
+    elif case in ("zero", "restricted"):
+        steps.append(("unavailable", (14, 258, 233, 283), 0x2520C4C6, "A"))
     else:
+        offer = 0x39FCE3D3 if case == "buy" else 0xD578E1F4
         steps.extend([
-            ("1234 DP offer", (14, 258, 233, 283), 0x39FCE3D3, "A"),
+            ("offer", (14, 258, 233, 283), offer, "A"),
             ("acquired", (15, 266, 233, 277), 0xB9A94CDB, "A"),
         ])
     steps.extend([
-        ("remaining DP", balance, 0xBFB8C098 if case == "buy" else initial, None),
+        ("remaining DP", balance, 0xBFB8C098 if case in ("buy", "original", "known") else initial, None),
         ("leave keypad", (166, 304, 210, 356), 0xE6DBE25A, (236, 173)),
         ("back in menu", HELP, 0xEC7466A4, None),
         ("save complete", (13, 264, 240, 290), 0xDF07AC16, None),
@@ -206,12 +226,12 @@ def play(root, case):
         if zlib.crc32(screen.crop(box).tobytes()) != expected:
             return
         # The menu label can appear before the transition starts accepting input.
-        if name in ("Continue", "Story", "Duelist Menu", "starting DP"):
+        if name in ("Continue", "Story", "Duelist Menu", "Password", "starting DP"):
             time.sleep(1.3)
-        if name == "zero price":
+        if name == "unavailable":
             for x in range(37, 206, 24):
                 expect("masked digit", zlib.crc32(screen.crop((x, 86, x + 14, 107)).tobytes()), 0x5E8E3B7A)
-        if name in ("1234 DP offer", "insufficient DP"):
+        if name in ("offer", "insufficient DP"):
             expect("dragon title", zlib.crc32(screen.crop((46, 5, 199, 18)).tobytes()), 0x613BECC3)
         if isinstance(button, tuple):
             tap_screen(user, hwnd, *button)
@@ -226,7 +246,7 @@ def play(root, case):
         raise SystemExit(f"password machine timed out at {steps[0][0]}")
 
 
-def check_saved(cart, output, balance, bought):
+def check_saved(cart, output, balance, bought, *, acquired=True, list_unlocked=False):
     from check_melonds_menu_save import check_save
 
     # Continue writes profile 0. Only a completed purchase should then publish profile 1.
@@ -243,10 +263,13 @@ def check_saved(cart, output, balance, bought):
     collection = bytearray(cart.backup[start:start + COLLECTION_SIZE])
     expect("initial collection", before[COLLECTION:COLLECTION + COLLECTION_SIZE] == collection, True)
     expect("no initial copy", collection[245 // 2] >> 4, 0)
-    expect("previously acquired", collection[FLAGS + 245], 1)
+    expect("previously acquired", collection[FLAGS + 245], int(acquired))
+    if list_unlocked:
+        expect("Blue-Eyes lists", struct.unpack_from("<I", before, 0x23A8)[0] & 0x80000001, 1 << 31)
     if bought:
         collection[245 // 2] |= 0x10
-        collection[FLAGS + 245] |= 0x22
+        # First acquisition also sets the acquired and new-card flags.
+        collection[FLAGS + 245] |= 0x22 if acquired else 0x2B
         collection[FLAGS] |= 2  # The picture flag also changes at index zero.
 
     cart.backup[:] = output
@@ -260,29 +283,47 @@ def melonds(emulator, link, edited, case):
     from check_melonds_shop import start
 
     deck = struct.pack("<3I5H170x", 5, 0, 0, *range(4023, 4028))
-    balance = 1233 if case == "short" else 1234
+    access = case in ("original", "restricted", "known")
+    acquired = case not in ("original", "restricted")
+    bought = case in ("buy", "original", "known")
+    balance = 1000 if access else 1233 if case == "short" else 1234
     save = bytearray(start(link, deck, salida=True, pack_total=50, balance=balance, structure_deck=1))
-    save[PROFILES[1] + COLLECTION + FLAGS + 245] |= 1
+    if acquired:
+        save[PROFILES[1] + COLLECTION + FLAGS + 245] |= 1
+    if access:
+        save[PROFILES[1] + 0x23AB] |= 0x80  # Card List 32, independent of shop availability.
     end = PROFILES[1] + PROFILE_SIZE - 4
     struct.pack_into("<I", save, end, zlib.crc32(save[PROFILES[1]:end]))
     with field_session(emulator, link, save, trade=True, resume=True, keys=BUTTONS, rom=edited) as (cart, root, path):
         play(root, case)
-        check_saved(cart, path.read_bytes(), balance, case == "buy")
-    if case == "buy":
-        print("Password machine melonDS OK: 1234 DP offer, zero remaining and one saved copy")
+        check_saved(cart, path.read_bytes(), balance, bought, acquired=acquired, list_unlocked=access)
+    if bought:
+        print(f"Password machine melonDS OK: {balance} DP offer, zero remaining and one saved copy")
     else:
-        reason = "insufficient DP" if case == "short" else "zero price"
+        reason = {"short": "insufficient DP", "zero": "zero price", "restricted": "not acquired"}[case]
         print(f"Password machine melonDS OK: {reason}, {balance} DP and collection unchanged")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("link", type=Path, help="original build providing the code and baseline ROM")
-    parser.add_argument("edited", type=Path, help="PAC ROM with ID 245 priced at 1234 DP, or 0 for --case zero")
-    parser.add_argument("--melonds", type=Path, help="also play the edited ROM in Windows melonDS 1.1")
-    parser.add_argument("--case", choices=("buy", "short", "zero"), default="buy",
-                        help="exact balance, one DP short or an unavailable zero-priced card")
+    parser.add_argument("link", type=Path, help="link providing the code and ROM")
+    parser.add_argument("edited", nargs="?", type=Path, help="PAC ROM with ID 245 priced at 1234 DP, or 0 for --case zero")
+    parser.add_argument("--melonds", type=Path, help="also play the scenario in Windows melonDS 1.1")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--case", choices=("buy", "short", "zero"), default="buy",
+                      help="exact balance, one DP short or an unavailable zero-priced card")
+    mode.add_argument("--access", choices=("original", "restricted", "known"),
+                      help="test original access or acquisition-only access before or after acquiring the card")
     args = parser.parse_args()
-    check(args.link, args.edited, zero=args.case == "zero")
+    if args.access:
+        if args.edited:
+            parser.error("--access uses the linked ROM without a PAC edit")
+        check_access(args.link, args.access != "original")
+        rom = args.link / "yugioh2011_eur.nds"
+    else:
+        if not args.edited:
+            parser.error("provide a PAC ROM for the price check or select --access")
+        check(args.link, args.edited, zero=args.case == "zero")
+        rom = args.edited
     if args.melonds:
-        melonds(args.melonds, args.link, args.edited, args.case)
+        melonds(args.melonds, args.link, rom, args.access or args.case)

@@ -136,6 +136,7 @@ MOVABLE_TEXT = {
     "card_list_view.o": ("OV008", 0x11C),
     "card_list_touch.o": ("OV008", 0x4C),
     "trade_rewards.o": ("OV008", 0x2C),
+    "password_access.o": ("OV011", 0xD8),
     "race_start.o": ("OV029", 0xF4),
 }
 

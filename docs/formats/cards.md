@@ -802,8 +802,8 @@ check that the keypad still shows 1,233 DP and return to the menu.
 The save should contain the original balance and collection.
 
 To follow the decision in overlay 11, start at `02144424`. It converts
-the keypad digits, calls `Card_FindByPassword` and checks access before
-`021445F8` passes the CID to `Card_GetPasswordCost`. The update at
+the keypad digits, calls `Card_FindByPassword` and checks `Password_IsAvailable` before
+`Password_GetPrice` at `021445F8` passes the CID to `Card_GetPasswordCost`. The update at
 `02143D74` handles the copy limit. The dialog setup at `02141708`
 checks the balance. Calling the confirmation handler at `02141850`
 alone would bypass that check.
@@ -828,6 +828,36 @@ No copy is added and the 1,234 DP balance stays intact. The card's
 pack data and password remain unchanged.
 
 Restore `245,0x0FA7,1000` and run `ninja pac-sha1`.
+
+### Require prior acquisition for passwords
+
+By default, the password machine accepts a card if you have ever
+acquired it or unlocked the [Card List](save.md#change-when-a-booster-gets-a-card-list)
+of either associated pack. A pack being on sale does not unlock its list.
+The default list threshold is 80%.
+
+To make passwords a way to replace cards you once had, set
+`PASSWORD_REQUIRE_ACQUIRED` to `TRUE` in
+[password_access.c](../../src/ov011/password_access.c). This changes
+`Password_IsAvailable` at `02144530`. A card with zero copies can still
+qualify. Price, balance and copy limits still apply.
+
+Keep the original data. Build the change and compare the two ROMs.
+
+```sh
+ninja mod
+python tools/check_password_purchase.py build/eur --access original --melonds C:/tools/melonDS.exe
+python tools/check_password_purchase.py build/eur/mod --access restricted --melonds C:/tools/melonDS.exe
+python tools/check_password_purchase.py build/eur/mod --access known --melonds C:/tools/melonDS.exe
+```
+
+Each [test](../testing.md#check-a-password-purchase) enters `89631139`
+with Card List 32 unlocked, zero copies and 1,000 DP. The original
+offers Blue-Eyes White Dragon even on first acquisition. The edit
+refuses that purchase. With the acquired flag set, the edited game
+offers the card again and saves one copy and zero DP.
+
+Restore `PASSWORD_REQUIRE_ACQUIRED` to `FALSE` and run `ninja mod sha1`.
 
 ## Edit pack names and descriptions
 

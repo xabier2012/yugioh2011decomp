@@ -1319,7 +1319,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     and [list filters](formats/cards.md#open-all-cards-with-spells-only)
     from C. An optional [title tap](formats/cards.md#tap-the-title-to-clear-filters)
     clears filters in All Cards. The [password refusal checks](testing.md#check-a-password-purchase)
-    cover insufficient funds and a zero price. Check other languages in game.
+    cover insufficient funds and a zero price. Overlay 11 links the price lookup
+    and [access rule](formats/cards.md#require-prior-acquisition-for-passwords)
+    from C. Check other languages in game.
 72. [Card name search keys](formats/cards.md#edit-card-name-search-keys)
     rebuild all 18 tables. [Duel Puzzle](formats/cards.md#find-a-card-in-duel-puzzle)
     uses both keys to add a card to the hand. English is verified in

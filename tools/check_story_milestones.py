@@ -7,13 +7,14 @@ Run with Unicorn 2.1.4, for example
 import argparse
 import struct
 from collections import Counter
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 import pac
 import rpg_ws
 from check_display_cells import expect
-from check_rpg_paths import StoryReplay
+from check_rpg_paths import Replay, StoryReplay
+from check_story_save import DUEL_POINTS, LOCK, PROFILE_SIZE, STORY_SIZE, StorySave
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -68,10 +69,12 @@ class Milestones(StoryReplay):
         expect("command 0x902 keys", struct.unpack("<32I", table), (*FLAGS, COUNT))
         expect("unset stamp", self.call("SaveEvent_OnDay", 1023, 0xFFFFFFFF, thumb=True) & 0xFFFFFF, 0xFFC000)
 
-    def verify(self, sites, *, stamp_west=True):
-        self.prepare_events(stamp_west=stamp_west)
+    def verify(self, root, sites, *, stamp_west=True, skip_kch01=False):
+        self.prepare_events()
+        self.root = root
         self.sites = sites
         for stem in sorted(set(sites) | {stage[0] for stage in STAGES}):
+            self.stamp_west = stamp_west and not (skip_kch01 and stem == "kch01")
             self.story_requests(stem, False)
 
     def check_entries(self, stem, script, rows):
@@ -85,6 +88,8 @@ class Milestones(StoryReplay):
                     self.ending(i)
             for site in self.sites.get(stem, ()):
                 self.milestone(stem, site)
+                if site.key == WEST_FLAG:
+                    self.west_history(stem, site)
             if stem == "pit01":
                 self.boundaries()
 
@@ -252,6 +257,45 @@ class Milestones(StoryReplay):
             b.finish()
             self.variables({**flags, key: value})
             self.events(events)
+            if key == WEST_FLAG:
+                self.reload_west(stem)
+
+    def reload_west(self, stem):
+        # Copy the VM result into a separate CPU so cartridge I/O cannot disturb the suspended map.
+        with ExitStack() as hooks:
+            cart = StorySave(Replay(self.root), hooks)
+            cart.store(cart.addr["gSaveLockId"], LOCK)
+            cart.call("Save_ResetDirectory")
+            cart.cpu.mem_write(cart.profile, bytes(self.cpu.mem_read(self.profile, PROFILE_SIZE)))
+            cart.cpu.mem_write(cart.story, bytes(self.cpu.mem_read(self.branches.story_save, STORY_SIZE)))
+            before = cart.backup.copy()
+            amount = cart.word(cart.profile + DUEL_POINTS)
+            expect(f"{stem} commit", cart.call("Save_CommitStory"), 0)
+            cart.check_commit(0, amount, before)
+            expect(f"{stem} signature", cart.call("Save_WriteSignature"), 0)
+            cart.cpu.mem_write(cart.story, bytes(STORY_SIZE))
+            cart.load_copy(1, amount, False)
+            expect(f"{stem} West flag after load", cart.call("Save_GetVariable", WEST_FLAG), 1)
+            expect(f"{stem} counter after load", cart.call("Save_GetVariable", COUNT), 21)
+            expect(f"{stem} event history after load",
+                   cart.cpu.mem_read(cart.profile + 0x2ACC, len(EMPTY)) == self.cpu.mem_read(self.stamps, len(EMPTY)), True)
+
+    def west_history(self, stem, site):
+        b = self.branches
+        expect(f"{stem} script source", b.script.source, f"src\\{stem}.ws".encode("ascii"))
+        for done, count in ((0, 22), (0, 21), (1, 21), (1, 22)):
+            flags = {WEST_FLAG: done, COUNT: count}
+            with self.event_case(f"{stem} West done={done}, count={count}", flags):
+                # An existing pair reveals a refresh even with a fixed date.
+                prior = (266, 267) if count == 21 else ()
+                if prior:
+                    self.cpu.mem_write(self.stamps + 266 * 3, b"\x01\x00\x00\x01\x40\x00")
+                b.expect(site.call, 0x902, WEST_FLAG, 1, start=site.key_offset)
+                b.finish()
+                self.variables({WEST_FLAG: 1, COUNT: count})
+                if not done and self.stamp_west:
+                    prior = (267, 266) if prior else (266,)
+                self.events(prior + ((297, 336) if count == 22 else ()))
 
     def west_boundaries(self, code):
         # The threshold must still fire after the first flag. With an existing
@@ -313,6 +357,8 @@ def find_sites(files):
             counts.update((r.key, r.value) for r in calls)
     expected = Counter({(flag, 1): 2 for flag in FLAGS})
     expected.update({(GATE, 1): 1, (COUNT, 5): 1, (COUNT, None): 23})
+    west = {(stem, r.call) for stem, calls in sites.items() for r in calls if r.key == WEST_FLAG}
+    expect("West milestone sites", west, {("kch01", 0x3B57), ("s_0010", 0x4C0D)})
     expect("milestone scripts", len(sites), 31)
     expect("milestone operands", counts, expected)
     return sites
@@ -321,13 +367,17 @@ def find_sites(files):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
-    parser.add_argument("--without-west-stamp", action="store_true", help="expect STAMP_WEST set to FALSE")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--without-west-stamp", action="store_true", help="expect STAMP_WEST set to FALSE")
+    mode.add_argument("--without-kch01-stamp", action="store_true", help="skip West's stamp only in kch01")
     args = parser.parse_args()
     files = pac.nitrofs_files((args.links[0] / "yugioh2011_eur.nds").read_bytes())
     sites = find_sites(files)
     for root in args.links:
-        Milestones(root, files).verify(sites, stamp_west=not args.without_west_stamp)
-        print(f"{root} OK: 28 slot 3 branches, 7 scene endings, mode 11, 87 milestones in 31 scripts, 9 boundary cases")
+        Milestones(root, files).verify(root, sites, stamp_west=not args.without_west_stamp,
+                                       skip_kch01=args.without_kch01_stamp)
+        print(f"{root} OK: 28 slot 3 branches, 7 scene endings, mode 11, 87 milestones in 31 scripts, "
+              "17 boundary cases and both West saves")
 
 
 if __name__ == "__main__":

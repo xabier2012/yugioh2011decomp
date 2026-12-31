@@ -252,6 +252,6 @@ if __name__ == "__main__":
     parser.add_argument("edited", type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--melonds", type=Path)
-    mode.add_argument("--without-west-stamp", action="store_true", help="expect STAMP_WEST set to FALSE")
+    mode.add_argument("--without-west-stamp", action="store_true", help="expect no event 266 on the kch01 return")
     args = parser.parse_args()
     run(args.reference, args.edited, args.melonds, without_west_stamp=args.without_west_stamp)

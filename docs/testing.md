@@ -42,7 +42,11 @@ selection. Use the fixed-deal shop test to compare the first spell.
 For the [event 266 edit](formats/rpg_ws.md#unlock-nico-without-dating-wests-event),
 use `--without-west-stamp` with `check_story_milestones.py` on the mod
 build and `check_campaign_return.py` on the base and mod builds.
-The first checks both script sites and the second checks Nico's menu.
+For the [kch01-only edit](formats/rpg_ws.md#skip-wests-date-only-in-kch01),
+use `--without-kch01-stamp` on the milestone check instead. It checks
+both script sites, repeats, the counter threshold and the saved history.
+Keep `--without-west-stamp` on the campaign check in both cases. It
+tests the return to `kch01` and Nico's invitation.
 For the [West draw reward](formats/rpg_ws.md#award-spore-on-a-draw-with-west),
 run `check_campaign_return.py` on the base and PAC builds. It checks all
 three results for both invitations. Add `--melonds` and the executable

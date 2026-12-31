@@ -992,7 +992,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     The VM check covers all 87 milestone calls in 31 scripts. Overlay 31
     now links the variable commands and milestone table from C. You can
     [skip event 266](formats/rpg_ws.md#unlock-nico-without-dating-wests-event)
-    while preserving the flag that unlocks Nico. The
+    while preserving the flag that unlocks Nico, or [skip it only in kch01](formats/rpg_ws.md#skip-wests-date-only-in-kch01).
+    Both scripts have ARM save and reload checks. Locate the history screen in game. The
     `dae05` replay covers all four flag pairs through the region read
     and the background load. In
     [crs01](formats/rpg_ws.md#gate-models-in-crs01), 14 of 16 gate loads

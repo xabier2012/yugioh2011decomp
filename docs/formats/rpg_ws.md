@@ -735,7 +735,7 @@ of each table entry before comparing it with the requested ID.
 The replay starts at the argument setup for each of the 87 calls in
 31 scripts. It supplies January 2, 2000 to `RTC_GetDate` and checks
 the linked [event routines](../../src/main/save.c) against all 665
-three-byte stamps, starting with unset entries. Nine more cases
+three-byte stamps, starting with unset entries. Seventeen more cases
 change operands or initial state in memory. Setting 0x27E0 when the
 counter is already 22 records events 296, 318, 297 and 336 in that
 order. A set threshold bit prevents another pair at 23.
@@ -769,10 +769,41 @@ the original moves 266 to the end. The edit preserves both positions.
 The [return test](#award-spore-on-a-draw-with-west) runs the linked
 ARM code with the original scripts. A win, loss or draw against West
 still opens Nico's invitation. Both opponents keep their original
-card rewards. The checks inspect the in-memory profile with a fixed
-date and skip presentation. They do not test saving or reloading.
+card rewards. The return test skips presentation. The milestone test
+also saves and reloads the two first writes as described below.
 
 Restore `STAMP_WEST` to `TRUE` and run `ninja sha1 mod`.
+
+#### Skip West's date only in kch01
+
+Keep `STAMP_WEST` at `TRUE`. Set `STAMP_WEST_IN_KCH01` to `FALSE` in
+[story_commands.c](../../src/ov031/story_commands.c). This keeps the
+date in `s_0010` when that script sets the flag first. If `kch01`
+already set the flag, a later call in either script skips the update.
+
+```sh
+ninja mod
+python tools/check_story_milestones.py build/eur/mod --without-kch01-stamp
+python tools/check_campaign_return.py build/eur build/eur/mod --without-west-stamp
+```
+
+The VM still dispatches `0x902` at both sites. Replacing
+it with `0x900` would bypass the threshold reward and the check for an
+existing flag. The two calls share a wrapper, so the C rule compares
+the loaded [header](#observed-layout) field at +0x38 with
+`src\kch01.ws`. The header starts 0x200 bytes before the code. A change
+to the saved map path does not change the loaded script's identity.
+
+With the flag clear and variable 46 at 22, expect events 297 and 336
+in `kch01` and 266, 297 and 336 in `s_0010`. At 21, a first write in
+`kch01` leaves the history untouched. The milestone test copies each
+first write at 21 into a separate in-memory cartridge, commits it,
+clears the working buffers and reloads. It checks all 665 stamps,
+the flag and the counter. This uses linked ARM code with a fixed date,
+simulated cartridge I/O and automatic profile milestone updates
+intercepted. It does not check the history screen in melonDS.
+
+Restore `STAMP_WEST_IN_KCH01` to `TRUE` and run `ninja sha1 mod`.
 
 #### How pit01 sets 0x27E0
 

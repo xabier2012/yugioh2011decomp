@@ -20,6 +20,8 @@
 
 // Set to FALSE to unlock Nico without dating event 266 in either script.
 #define STAMP_WEST TRUE
+// Set only this switch to FALSE to keep the stamp in s_0010.
+#define STAMP_WEST_IN_KCH01 TRUE
 
 // Only the 60-second course 5 request returning to black01 uses this override.
 #define LAN03_OBJECT_PATTERN 0
@@ -59,6 +61,23 @@ void StoryCmd_GetVariable(const s32 *args)
     Story_SetCommandResult(Save_GetVariable(args[0]));
 }
 
+static inline BOOL ShouldStampMilestone(s32 key)
+{
+    if (key != WEST_FLAG) {
+        return TRUE;
+    }
+    if (!STAMP_WEST_IN_KCH01 && gStoryVmBase.code != NULL) {
+        // Use the loaded script's header even if the next map has been requested.
+        const u8 *header = gStoryVmBase.code - 0x200;
+        const char *sourcePath = (const char *)(header + 0x38);
+
+        if (strcmp(sourcePath, "src\\kch01.ws") == 0) {
+            return FALSE;
+        }
+    }
+    return STAMP_WEST;
+}
+
 // 0x902 dates a flag on its first write. The last slot is a repeatable counter.
 void StoryCmd_SetMilestone(const s32 *args)
 {
@@ -75,7 +94,7 @@ void StoryCmd_SetMilestone(const s32 *args)
         if (args[0] == (keys[i] & ~VARIABLE_TAG)) {
             if (i < MILESTONE_FLAGS) {
                 if (!Save_GetVariable(args[0])) {
-                    if (STAMP_WEST || args[0] != WEST_FLAG) {
+                    if (ShouldStampMilestone(args[0])) {
                         SaveEvent_Update(MILESTONE_FIRST_EVENT + i);
                     }
                     if (args[0] == GATE_FLAG) {

@@ -516,6 +516,51 @@ CHARITY_DECK = {2: 0x6972EC36, 3: 0xBB651E7A}
 CHARITY_GRAVEYARD = {1: 0xAC930260, 2: 0x4D10BB48}
 
 
+# Artwork at native resolution. These crops stay inside the card borders.
+CHARITY = 0xF3EF8F24
+HELPING_ROBO = 0x5DAC5871
+PTERA = 0x6E596541
+STAURIKO = 0x9B89941B
+
+
+def charity_regions(x, cards):
+    for card in cards:
+        yield (x - 6, 367, x + 6, 380), card
+        x += 24
+
+
+def charity_cards(crc, x, cards):
+    return all(crc(rect) == card for rect, card in charity_regions(x, cards))
+
+
+def check_mixed_discard(crc, remaining):
+    # With eight cards Ptera is offscreen. After Robo leaves, the cursor
+    # covers part of Stauriko, but its level and the entire row still fit.
+    if remaining:
+        expect("Ptera selected", FOSSIL_TARGETS.get(crc((0, 0, 180, 18))), "ptera")
+        expect("Ptera replaces Robo", charity_cards(crc, 56, [PTERA]), True)
+        expect("five spells", charity_cards(crc, 104, [CHARITY] * 5), True)
+    else:
+        expect("Robo and Stauriko", charity_cards(crc, 56, [HELPING_ROBO, STAURIKO]), True)
+    expect("Stauriko at the second visible slot", crc((74, 359, 89, 365)), 0x27FB09F4)
+
+
+# The field raises the selected card and spreads its neighbors.
+RAISED_STAURIKO = 0x2214A61F
+RAISED_CHARITY = 0x27126228
+MIXED_HAND = {
+    "robo-ptera": (*charity_regions(68, [RAISED_STAURIKO]), *charity_regions(96, [CHARITY] * 5)),
+    "robo-stauriko": (*charity_regions(64, [PTERA]), *charity_regions(92, [RAISED_CHARITY]),
+                      *charity_regions(120, [CHARITY] * 4)),
+    "robo": (*charity_regions(52, [PTERA]), *charity_regions(80, [RAISED_STAURIKO]),
+             *charity_regions(108, [CHARITY] * 5)),
+}
+
+
+def charity_hand(draw, keep, mixed):
+    return MIXED_HAND[mixed] if mixed else CHARITY_HAND[draw, keep]
+
+
 def check_charity_remaining(crc):
     check_hand_arrows(crc, 3, visible=False)
     expect("one discard remaining", crc((126, 301, 155, 317)), 0x21CC8CF4)
@@ -523,15 +568,15 @@ def check_charity_remaining(crc):
     expect("31 in Deck", crc((219, 338, 238, 356)), CHARITY_DECK[3])
 
 
-def charity_settled(crc, draw, keep):
+def charity_settled(crc, draw, keep, mixed=None):
     # The spell can reach the Graveyard before or after the hand animation finishes.
     return (crc((82, 173, 172, 184)) == 0x625382AC
             and crc((224, 313, 235, 323)) == CHARITY_GRAVEYARD[draw - keep]
-            and all(crc(rect) == value for rect, value in CHARITY_HAND[draw, keep]))
+            and all(crc(rect) == value for rect, value in charity_hand(draw, keep, mixed)))
 
 
-def check_charity_result(crc, draw=2, keep=1):
-    for rect, expected in CHARITY_HAND[draw, keep]:
+def check_charity_result(crc, draw=2, keep=1, mixed=None):
+    for rect, expected in charity_hand(draw, keep, mixed):
         expect("hand after discard", crc(rect), expected)
     expect("spell and discards in Graveyard", crc((224, 313, 235, 323)), CHARITY_GRAVEYARD[draw - keep])
     expect("cards left in Deck", crc((219, 338, 238, 356)), CHARITY_DECK[draw])
@@ -610,7 +655,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
          hint_display=None, banish_target=False, summon_turn=None, deal_order=None, take_double=False, triple=False,
          marker_column=None, hand_repeat=None, marker_min=None, charity_draw=None, charity_text=False,
          charity_keep=1, robo_return=None, charity_min=None, sanctity_hand=None, sanctity_empty=False,
-         starter_card=None, campaign=None, jurassic_hand=None):
+         starter_card=None, campaign=None, jurassic_hand=None, charity_mixed=None):
     duel_row = 1 if salida else 2
     invitation = 0xC101821A if salida else 0xAC0C5A72
     spells = SALIDA_SPELLS if salida else SPELLS
@@ -744,6 +789,8 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
             return True
         elif phase == "Graceful Charity in hand":
             if crc((82, 173, 172, 184)) == 0x625382AC and crc((0, 0, 180, 18)) == 0x3CD9A50B:
+                if charity_mixed and not charity_cards(crc, 68, [PTERA, HELPING_ROBO, STAURIKO] + [CHARITY] * 3):
+                    return
                 time.sleep(1.6)
                 tap_screen(user, hwnd, 185, 178)
                 phase = "Charity menu" if charity_min else "activate Graceful Charity"
@@ -797,18 +844,24 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                     check_charity_text(crc)
                 elif charity_draw == 2:
                     return True
+                if charity_mixed:
+                    check_mixed_discard(crc, remaining=False)
                 time.sleep(0.65)
-                tap_screen(user, hwnd, 128, 178)
+                tap_screen(user, hwnd, 56 if charity_mixed else 128, 178)
                 phase = "Charity second discard" if charity_draw - charity_keep == 2 else "Charity resolved"
         elif phase == "Charity second discard":
-            if (crc((23, 274, 182, 290)) == 0x8B60932D and hand_cursor(screen) == 128
+            if (crc((23, 274, 182, 290)) == 0x8B60932D
+                    and hand_cursor(screen) == (56 if charity_mixed else 128)
                     and crc((126, 301, 155, 317)) == 0x21CC8CF4):
                 check_charity_remaining(crc)
-                tap_screen(user, hwnd, 152, 178)
+                if charity_mixed:
+                    check_mixed_discard(crc, remaining=True)
+                x = {None: 152, "robo-ptera": 56, "robo-stauriko": 80}[charity_mixed]
+                tap_screen(user, hwnd, x, 178)
                 phase = "Charity resolved"
         elif phase == "Charity resolved":
-            if charity_settled(crc, charity_draw, charity_keep):
-                check_charity_result(crc, charity_draw, charity_keep)
+            if charity_settled(crc, charity_draw, charity_keep, charity_mixed):
+                check_charity_result(crc, charity_draw, charity_keep, charity_mixed)
                 return True
         elif phase in ("eight cards", "scroll hand"):
             if crc((23, 274, 182, 290)) != 0x8B60932D:
@@ -1267,7 +1320,7 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
           hint_display=None, banish_target=False, summon_turn=None, deal_order=None, save_resumed=False, hint_count=3,
           double_factor=None, triple=False, marker_column=None, hand_repeat=None, marker_min=None, charity_draw=None, charity_text=False,
           charity_keep=1, robo_return=None, charity_min=None, sanctity_hand=None, sanctity_empty=False,
-          starter_card=None, jurassic_hand=None):
+          starter_card=None, jurassic_hand=None, charity_mixed=None):
     with duel_session(emulator, rom, save, limit_fps=not after_win or board is not None) as root:
         play(root, count, value, first_spell, fossil_target, ravine_target, salida=salida,
              after_win=after_win, memory_stars=memory_stars, prize_row=prize_row, collect=board is not None,
@@ -1278,7 +1331,7 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
              marker_column=marker_column, hand_repeat=hand_repeat, marker_min=marker_min, charity_draw=charity_draw,
              charity_text=charity_text, charity_keep=charity_keep, robo_return=robo_return, charity_min=charity_min,
              sanctity_hand=sanctity_hand, sanctity_empty=sanctity_empty, starter_card=starter_card,
-             jurassic_hand=jurassic_hand)
+             jurassic_hand=jurassic_hand, charity_mixed=charity_mixed)
         if starter_card is not None:
             print(f"{link} melonDS OK: Narumi, 35 cards in both decks, first card 0x{starter_card:04X} and four remaining cards")
             return
@@ -1295,7 +1348,10 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
             print(f"{link} melonDS OK: Helping Robo test, return to {robo_return} and draw again")
             return
         if charity_draw:
-            if charity_text:
+            if charity_mixed:
+                print(f"{link} melonDS OK: Charity discarded {charity_mixed}, 31 in Deck, "
+                      f"{5 + charity_keep} in hand, {4 - charity_keep} in Graveyard")
+            elif charity_text:
                 print(f"{rom} melonDS OK: English Charity text, 6 in hand, 32 in Deck, 2 in Graveyard")
             elif charity_keep == 2:
                 print(f"{link} melonDS OK: Charity draws 3, discards 1, 7 in hand, 31 in Deck, 2 in Graveyard")
@@ -1394,6 +1450,8 @@ def main():
                         help="activate Card of Sanctity directly from the opening hand with an empty field")
     parser.add_argument("--sanctity-hand", type=int, choices=(1, 2),
                         help="check the Card of Sanctity refill with the player going first")
+    parser.add_argument("--charity-mixed", choices=MIXED_HAND,
+                        help="check the named discards with player first and seed 42 (robo alone requires keep 2)")
     parser.add_argument("--charity-min", type=int, choices=(34, 35),
                         help="check the Graceful Charity action menu with 34 cards left and this minimum")
     parser.add_argument("--charity-draw", type=int, choices=(2, 3),
@@ -1448,6 +1506,16 @@ def main():
     args = parser.parse_args()
     if args.jurassic_hand and args.first_spell != "jurassic":
         parser.error("--jurassic-hand requires --first-spell jurassic")
+    if args.charity_mixed:
+        if any(v for k, v in vars(args).items() if k not in ("emulator", "link", "charity_mixed")):
+            parser.error("--charity-mixed requires a standalone player-first test link")
+        # Save_PackDeck sorts by card index before the shuffle. Seed 42
+        # deals slots 39, 38 and 40 first: Ptera, Helping Robo and Stauriko.
+        deck = struct.pack("<3I40H100x", 40, 0, 0, *([0x12CC] * 37), 0x15DC, 0x202E, 0x20CE)
+        check(args.emulator, args.link, args.link / "yugioh2011_eur.nds", start(args.link, deck),
+              9, 1330, charity_draw=3, charity_keep=2 if args.charity_mixed == "robo" else 1,
+              charity_mixed=args.charity_mixed)
+        return
     if args.robo_return:
         if any(v for k, v in vars(args).items() if k not in ("emulator", "link", "robo_return")):
             parser.error("--robo-return requires a standalone player-first test link")

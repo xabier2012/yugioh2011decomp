@@ -52,6 +52,8 @@ the English text and the return to the field after a discard. The
 also link from C. Graceful Charity can keep an extra card without
 changing the other five effects. The melonDS check follows both the
 original two discards and the single discard back to the field.
+A [mixed hand](shift.md#identify-both-graceful-charity-discards) distinguishes
+Ptera from Stauriko after the second choice and keeps both with the edit.
 The [hand-to-deck command](shift.md#return-a-card-on-top-with-helping-robo)
 also links from C. Helping Robo For Combat can return the chosen
 card on top while Good Goblin Housekeeping still puts it last.

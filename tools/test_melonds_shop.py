@@ -144,6 +144,65 @@ def test_charity_packed_rom(tmp_path, monkeypatch):
     assert check.call_args.kwargs["charity_text"]
 
 
+@pytest.mark.parametrize(("choice", "keep"), [("robo", 2), ("robo-ptera", 1), ("robo-stauriko", 1)])
+def test_charity_mixed_deck(tmp_path, monkeypatch, choice, keep):
+    start, check = Mock(return_value=b"save"), Mock()
+    monkeypatch.setattr(shop, "start", start)
+    monkeypatch.setattr(shop, "check", check)
+    args = ["check", "emu", str(tmp_path), "--charity-mixed", choice]
+    for extra in (["--charity-draw", "3"], ["--charity-keep", "2"], ["--robo-return", "top"], ["--salida"]):
+        monkeypatch.setattr("sys.argv", args + extra)
+        with pytest.raises(SystemExit):
+            shop.main()
+    monkeypatch.setattr("sys.argv", args)
+    shop.main()
+    start.assert_called_once_with(tmp_path, struct.pack("<3I40H100x", 40, 0, 0, *([0x12CC] * 37), 0x15DC, 0x202E, 0x20CE))
+    check.assert_called_once()
+    assert check.call_args.kwargs == {"charity_draw": 3, "charity_keep": keep, "charity_mixed": choice}
+
+
+def test_charity_mixed_window():
+    # The first touch removes Robo and brings Ptera back into view.
+    first = {(50, 367, 62, 380): 0x5DAC5871, (74, 367, 86, 380): 0x9B89941B, (74, 359, 89, 365): 0x27FB09F4}
+    second = {(50, 367, 62, 380): 0x6E596541, (0, 0, 180, 18): 0xCCA1D65B, (74, 359, 89, 365): 0x27FB09F4}
+    second.update({(x - 6, 367, x + 6, 380): 0xF3EF8F24 for x in range(104, 201, 24)})
+    for remaining, fields in enumerate((first, second)):
+        shop.check_mixed_discard(fields.get, remaining)
+        with pytest.raises(SystemExit):
+            shop.check_mixed_discard(fields.get, not remaining)
+        for rect in fields:
+            with pytest.raises(SystemExit):
+                shop.check_mixed_discard((fields | {rect: 0}).get, remaining)
+
+
+@pytest.mark.parametrize(("choice", "keep", "centers", "cards"), [
+    ("robo-ptera", 1, [68, 96, 120, 144, 168, 192], [0x2214A61F] + [0xF3EF8F24] * 5),
+    ("robo-stauriko", 1, [64, 92, 120, 144, 168, 192], [0x6E596541, 0x27126228] + [0xF3EF8F24] * 4),
+    ("robo", 2, [52, 80, 108, 132, 156, 180, 204], [0x6E596541, 0x2214A61F] + [0xF3EF8F24] * 5),
+])
+def test_charity_mixed_survivors(choice, keep, centers, cards):
+    fields = {
+        (82, 173, 172, 184): 0x625382AC,
+        (224, 313, 235, 323): 0x4D10BB48 if keep == 1 else 0xAC930260,
+        (24, 368, 40, 384): 0x82A312E7,
+        (216, 368, 232, 384): 0x82A312E7,
+        (68, 193, 188, 208): 0xF9138231,
+        (219, 338, 238, 356): 0xBB651E7A,
+    }
+    fields.update({(x - 6, 367, x + 6, 380): card for x, card in zip(centers, cards, strict=True)})
+    assert shop.charity_settled(fields.get, 3, keep, choice)
+    shop.check_charity_result(fields.get, 3, keep, choice)
+    for other in shop.MIXED_HAND.keys() - {choice}:
+        assert not shop.charity_settled(fields.get, 3, keep, other)
+    for rect in fields:
+        changed = fields | {rect: 0}
+        if rect[1] in (173, 313, 367):
+            assert not shop.charity_settled(changed.get, 3, keep, choice)
+        if rect[1] != 173:
+            with pytest.raises(SystemExit):
+                shop.check_charity_result(changed.get, 3, keep, choice)
+
+
 def test_charity_keep_two(tmp_path, monkeypatch):
     check = Mock()
     monkeypatch.setattr(shop, "start", Mock(return_value=b"save"))

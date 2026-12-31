@@ -1231,6 +1231,13 @@ request, hidden arrows and first discard. After both taps it checks
 for six in hand, 31 in the deck and three in the Graveyard. With
 `--charity-keep 2` one tap leaves seven, 31 and two respectively.
 
+For a [mixed hand](shift.md#identify-both-graceful-charity-discards)
+use `--charity-mixed robo-ptera` and `--charity-mixed robo-stauriko`
+with the original discard count. Use `--charity-mixed robo` for the
+one-discard edit. Each option runs alone in the shop check with the
+player first and seed 42. The first two runs finish with identical
+counts but different monsters. The edited rule keeps both.
+
 The ARM test enters stage 0x7F directly with a synthetic
 hand for 192 requests across six effects. It varies the hand size gain,
 marks, side and Mystical Refpanel. It also checks both selection modes

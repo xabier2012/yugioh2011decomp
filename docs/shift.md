@@ -6254,6 +6254,49 @@ in place left unresolved calls across its boundary and the test duel
 did not reach the opening draw. Keep the [mod layout rule](../tools/link_layout.py)
 until those calls have been recovered.
 
+#### Identify both Graceful Charity discards
+
+To see which monsters the [one-discard edit](#keep-two-of-graceful-charitys-three-draws)
+saves, deal the same mixed hand in three duels against Narumi. In
+[story_duel.c](../src/main/story_duel.c), temporarily set
+`gDuelSetup.firstTurn = 0;` and `gDuelSetup.shuffleSeed = 42;`.
+Keep the original draw count and the original effect trigger.
+
+```sh
+# Start with GRACEFUL_CHARITY_KEEP at 1 and the fixed deal above.
+ninja mod
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --charity-mixed robo-ptera
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --charity-mixed robo-stauriko
+# Set GRACEFUL_CHARITY_KEEP to 2 in src/ov003/duel_draw_discard.c.
+ninja mod
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --charity-mixed robo
+# Restore 1 and the original turn and seed reads at offsets 0x12 and 0x16.
+ninja sha1 mod
+```
+
+The check prepares a temporary English save with 37 copies of Graceful
+Charity and one copy each of Helping Robo For Combat, Jurrac Ptera and
+Jurrac Stauriko. [Save_PackDeck](../src/main/save.c) sorts card indices.
+With seed 42 the [shuffle](../tools/check_duel_opening.py) deals slots
+39, 38 and 40 first, counting from one. The first six cards are Ptera,
+Robo, Stauriko and three spells. Activate the last spell and draw three.
+
+Only seven of the eight cards fit on screen. Ptera is off the left edge.
+Touch (56, 178) to discard Robo. With the original rule the arrows
+disappear and Ptera takes that same position. The second touch decides
+which monster stays.
+
+| Option | Second touch | Monsters left alongside five spells | Graveyard including the spell |
+| --- | --- | --- | ---: |
+| `robo-ptera` | (56, 178) | Stauriko | 3 |
+| `robo-stauriko` | (80, 178) | Ptera | 3 |
+| `robo` | None | Ptera and Stauriko | 2 |
+
+The deck stays at 31 after the draw and Narumi keeps five face-down
+cards. The test identifies the three distinct monsters by the visible
+hand before and after each choice. It does not distinguish individual
+copies of the spell.
+
 #### Return a card on top with Helping Robo
 
 Set `HELPING_ROBO_RETURN_TO_TOP` to 1 in

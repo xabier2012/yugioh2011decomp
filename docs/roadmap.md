@@ -285,8 +285,9 @@ The [story actor save and restore path](formats/save.md#turn-the-player-on-resum
 now links from C. The player can turn on resume without moving the
 other actors. A [fixed direction in bik01](formats/save.md#set-a-fixed-direction-when-resuming-bik01)
 survives a second save and load in the ARM replay. Check the same
-sequence after moving in the field. The rotation routine in overlay
-28 still uses the original object.
+sequence after moving in the field. The [actor commands and transforms](formats/rpg_ws.md#turn-one-actor-in-bik01)
+now link from C, including the Y rotation in overlay 28. Recover
+the movement update and determine when it replaces a scripted turn.
 
 ## Phase 0 — Groundwork (done)
 

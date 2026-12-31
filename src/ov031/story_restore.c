@@ -13,9 +13,6 @@
 #error BIK01_RESUME_FACING must be between -1 and 3
 #endif
 
-void func_ov028_0215162c(StoryActorModel *model, s32 angle);
-void func_ov031_0216d45c(s32 slot);
-
 void Story_RestoreActorModels(void)
 {
     s32 restoreMode;
@@ -42,8 +39,8 @@ void Story_RestoreActorModels(void)
             model->position.x = actor->position.x;
             model->position.y = actor->position.y;
             model->position.z = actor->position.z;
-            func_ov028_0215162c(actor->model, (s16)actor->angle);
+            StoryModel_SetAngle(actor->model, (s16)actor->angle);
         }
     }
-    func_ov031_0216d45c(0);
+    StoryActor_ResetDestination(0);
 }

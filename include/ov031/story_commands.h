@@ -6,6 +6,12 @@
 void Story_SetSubBg1Visible(BOOL enabled);
 void Story_SetCommandResult(s32 result);
 
+void StoryCmd_GetActorX(const s32 *args);
+void StoryCmd_GetActorY(const s32 *args);
+void StoryCmd_GetActorZ(const s32 *args);
+void StoryCmd_SetActorAngle(const s32 *args);
+void StoryCmd_GetActorDegrees(const s32 *args);
+
 void StoryCmd_SetSubBg1Visible(const s32 *args);
 void StoryCmd_GrantCard(const s32 *args);
 void StoryCmd_GetCardCount(const s32 *args);

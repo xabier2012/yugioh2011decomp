@@ -28,6 +28,10 @@ src/ov031/story_halfword.c:
     complete
     .text       start:0x0215f7dc end:0x0215f804
 
+src/ov031/story_actor_commands.c:
+    complete
+    .text       start:0x0216399c end:0x02163a3c
+
 src/ov031/story_wait_command.c:
     complete
     .text       start:0x021642b4 end:0x021642dc
@@ -52,6 +56,10 @@ src/ov031/story_restore.c:
 src/ov031/story_wait.c:
     complete
     .text       start:0x0216c214 end:0x0216c24c
+
+src/ov031/story_actor.c:
+    complete
+    .text       start:0x0216d3a0 end:0x0216d4f8
 
 src/ov031/story_cards.c:
     complete

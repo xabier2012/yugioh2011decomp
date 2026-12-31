@@ -1127,6 +1127,14 @@ and `--interval 1` on the faster link. The ARM check counts updates
 to the end of Klaus's line. Use `--confirm-caption tap` in the melonDS
 driver for the final pixels and return to the map.
 
+For [scripted actor direction](formats/rpg_ws.md#turn-one-actor-in-bik01),
+run `python tools/check_story_actor.py build/eur`. After enabling
+`BIK01_TURN_ACTOR_3` and running `ninja mod`, use
+`python tools/check_story_actor.py build/eur/mod --turn-actor-3`.
+The check covers twelve cases, including missing models, position
+queries, angle conversion and capture for the next save. When
+changing the link layout, pass the affected build directories together.
+
 For a [fixed player direction in bik01](formats/save.md#set-a-fixed-direction-when-resuming-bik01),
 run `python tools/check_story_facing.py build/eur` and
 `python tools/check_story_facing.py build/eur/mod --bik01-facing 1`

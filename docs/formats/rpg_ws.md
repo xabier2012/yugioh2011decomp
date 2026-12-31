@@ -1870,6 +1870,76 @@ region is synthetic and distinguishes the word from the stored halfword.
 | 2 | −1 | 1, 0 | 0x400 at call 0x9A2B, `bg00` |
 | 0x12340003 | 32767 | 1, 1 | 0x400 at call 0x9A50, `bg73` |
 
+#### Turn one actor in bik01
+
+To turn the character on the left of the shop entrance toward the back
+of the room, set `BIK01_TURN_ACTOR_3` to 1 in
+[story_actor_commands.c](../../src/ov031/story_actor_commands.c).
+The player keeps the original direction.
+
+```sh
+ninja sha1
+python tools/check_story_actor.py build/eur
+# Set BIK01_TURN_ACTOR_3 to 1.
+ninja mod
+python tools/check_story_actor.py build/eur/mod --turn-actor-3
+```
+
+The example changes command 0x30C for slot 3 only when the saved
+path is `data/bik01.ws` and the low halfword of argument 2 is 0x4000.
+The new angle is 0x8000. This covers any matching request, including
+ones added later. Direct calls during setup and movement bypass the
+command. The [resume setting](save.md#set-a-fixed-direction-when-resuming-bik01)
+is independent.
+
+| Call in bik01 | Effect |
+| --- | --- |
+| 0x451C | The player in slot 0 receives 0x8000. |
+| 0x4599 | Slot 3 uses `data/npc108.nsbmd` at script pointer 0x25AC. |
+| 0x45B5 | Command 0x308 places slot 3 at (−20, 0, 40) in 20.12 fixed point. |
+| 0x45DF | Command 0x30C sets the direction of slot 3, originally 90°, now 180°. |
+
+**How to edit the behavior.** The
+[actor helpers](../../src/ov031/story_actor.c) separate the current
+position from the movement destination at +0x100. Command 0x308 sets
+both. Commands 0x309 through 0x30B read X, Y and Z. The position
+getter returns a pointer into the actor and can also fill an output
+vector. Changing the destination alone leaves the current position
+unchanged.
+
+The angle setter writes +0x0C and +0x7C even without a model.
+Command 0x30D reports the first field in whole degrees, rounded down.
+[Saving](save.md#story-actors-and-variable-1) also reads +0x0C.
+A primary model at +0x98 enables both its own transform and the
+optional second model at +0xB8. The setter leaves +0xBC alone.
+The [Y rotation](../../src/ov028/story_model.c) uses bits 4–15 to
+look up a sine and cosine pair and writes a 3×3 matrix at model +0x30.
+
+The [ARM check](../../tools/check_story_actor.py) supplies arguments
+to the linked dispatcher with synthetic model buffers. It exercises
+both sides of the angle filter, another actor, another map, the four
+model combinations and a direct update. It captures the result in
+the story buffer without writing a cartridge. The same checks pass
+with overlays 28 and 31 shifted separately and together.
+
+**Visual check in Windows melonDS 1.1.** Make a disposable copy of
+the English [offer fixture](../../tools/check_melonds_offer.py) with
+100 DP. In `prepare`, replace `cart.call("Save_SetVariable", 1, 1)`
+with `cart.call("Save_SetVariable", 0, 0x58)` before committing.
+Leave variable 1 clear so the script places the actors. Use the same
+initial save in both builds. Select Continue and Story, then wait
+at the entrance without walking.
+
+In the stock build actor 3 faced right. With the edit the character
+faced away from the camera. Across the last 15 samples in each run,
+no crop of actor 3 at (8, 291, 48, 360) matched across
+builds. All six distinct edited player crops at (105, 291, 148, 360)
+also appeared in the control. Coordinates use the stacked 256×384
+screens. Both story slots stayed intact. The edited command grew
+by 52 bytes and the overlay 31 image by 96 bytes.
+
+Restore the macro to 0 and run `ninja sha1 mod`.
+
 #### Background selection in dae05
 
 The read at 0x99C8 compares variable 0 with 19. A different value

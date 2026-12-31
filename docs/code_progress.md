@@ -192,7 +192,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x023139D0–0x02313C98 | Game | [Fusion checks](#ai-fusion-checks) with three linked callbacks and helpers. The inner evaluator still uses the original object. |
 | Overlay 5 | 0x0235AAE4–0x0235AB04, 0x023909A4–0x02390A70 | Game | [AI attribute votes](#ai-attribute-votes), two linked functions in 236 bytes. |
 | Overlay 5 | 0x023512D4–0x02351450, 0x02352638–0x023526C4 | Game | [AI attack targets](#ai-battle-predictions). The target mask and both cache readers link from C, 520 bytes. |
-| Overlay 5 | 0x022DC804–0x022DC870, 0x022F0524–0x022F05C0 | Game | [AI battle predictions](#ai-battle-predictions). Five result helpers and the battle preview link from C, 258 bytes plus six alignment bytes. |
+| Overlay 5 | 0x022DC804–0x022DC870, 0x022F0524–0x022F05C0, 0x022F28D0–0x022F2948 | Game | [AI battle predictions](#ai-battle-predictions). Five result helpers, battle preview and two attack search functions link from C, 378 bytes plus six alignment bytes. |
 | Overlay 5 | 0x02351484–0x02351508 | Game | [AI revival preview](#ai-revival-preview). Two functions in 132 bytes including alignment. |
 | Overlay 5 | 0x023830F4–0x023832B4 | Game | [Field score refresh](../src/ov005/duel_ai_field_refresh.c). One function in 448 bytes. |
 | Overlay 5 | 0x0232AF40–0x0232AFD0, 0x02358008–0x02358040 | Game | [Prime Material rule and candidate masks](#ai-field-scores). Two functions in 200 bytes. |
@@ -2269,6 +2269,17 @@ at +0x12. The [poller](../src/ov003/duel_summon_request.c) waits
 for the summon to finish.
 
 ## AI battle predictions
+
+[The attack search](../src/ov005/duel_ai_attack_search.c) has two
+entry points. The planner calls `DuelAI_AdvanceAttackSearch` at
+0x022F3942, 0x022F3A94 and 0x022F3B16. It retries negative results
+from the original step at 0x022F2248. The target prompt at 0x02307B4A
+calls `DuelAI_ChooseAttackTarget`, which starts with a cleared 52-byte
+search, repeats until the three-bit cursor clears and copies out the
+48-byte result. [Choose a defender](shift.md#choose-the-defender-for-an-ai-attack)
+by excluding the other five choices for that attacker. Each row has
+one bit per opposing monster zone followed by the direct attack bit.
+The edit grows this unit from 120 to 284 bytes in the mod link.
 
 [DuelAI_PreviewBattle](../src/ov005/duel_ai_battle_preview.c) prepares
 a simulation using the attacker, target and a [48-byte result](../include/ov005/duel_ai_battle.h).

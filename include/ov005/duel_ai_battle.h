@@ -21,6 +21,21 @@ typedef struct {
     /* 0x08 */ DuelAIBattleSide sides[2];
 } DuelAIBattleResult;
 
+typedef struct {
+    /* 0x00 */ u8 cursor : 3;
+    /* 0x00 */ u8 first : 1;
+    /* 0x00 */ u8 unk_00 : 4;
+    /* 0x01 */ u8 legal;
+    /* 0x02 */ u8 candidates;
+    /* 0x03 */ u8 outcomes;
+    /* 0x04 */ DuelAIBattleResult best;
+} DuelAIAttackSearch;
+
+s32 DuelAI_AdvanceAttackSearch(s32 side, s32 attacker, u32 excluded, s32 mode, BOOL force, s32 option,
+                               DuelAIAttackSearch *search);
+s32 DuelAI_ChooseAttackTarget(s32 side, s32 attacker, DuelAIBattleResult *best, u32 excluded, s32 mode,
+                              BOOL force, s32 option);
+
 s32 DuelAI_GetBattleZone(const DuelAIBattleResult *result, s32 side);
 void DuelAI_SetBattleZone(DuelAIBattleResult *result, s32 side, s32 zone);
 BOOL DuelAI_IsDirectAttack(const DuelAIBattleResult *result);

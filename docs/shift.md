@@ -8728,6 +8728,67 @@ prepared positions. The test stops short of an actual attack or a live
 AI turn. Restore 0, run `ninja sha1 mod` and repeat the check without
 `--prefer-idol`. Each build must reject the other prediction.
 
+#### Choose the defender for an AI attack
+
+To make Narumi attack Skull Servant instead of Gilasaurus, set
+`DUEL_AI_PREFERRED_DEFENDER` to `0x0FBE` in
+[duel_ai_attack_search.c](../src/ov005/duel_ai_attack_search.c).
+Zero keeps the original search. At the forced target prompt, the edit
+checks opposing zones 0 to 4 in order. It keeps the first matching
+face-up Attack Position monster that passes the game's eligibility
+check and the attacker's exclusion mask. If none qualifies, the mask
+stays unchanged. This affects other computer opponents too. It leaves
+the earlier choice of attacker and the decision to enter battle alone.
+
+For a repeatable shop duel, first leave the preference at zero. In
+[story_duel.c](../src/main/story_duel.c), temporarily set the assignments
+to `gDuelSetup.firstTurn` and `gDuelSetup.shuffleSeed` that read offsets
+0x12 and 0x16 to 0 and 44967 respectively. Use a fresh save path.
+
+```sh
+ninja mod
+python tools/check_attack_target.py build/eur/mod --fixed-deal --save ../attack.sav
+```
+
+Now set the preference to 0x0FBE and keep the same deal.
+
+```sh
+ninja mod
+python tools/check_attack_target.py build/eur/mod --fixed-deal --prefer-skull
+```
+
+In melonDS, test each ROM with a fresh copy of the same save in an
+isolated folder. Match the ROM and save basenames. The synthetic deck
+has twenty copies of each monster to control the opening hand. It
+bypasses normal deck construction limits.
+
+1. Choose Continue and 5D's Story. At the shop counter, select the
+   third option and accept Narumi's duel. Tap the deck to draw.
+2. Special Summon Gilasaurus in Attack Position, then Normal Summon
+   Skull Servant. With automatic placement they occupy the middle
+   zone and the zone immediately to its right.
+3. End the turn. Watch Jurrac Guaiba's first attack on turn 2.
+
+| Preference | Defender | Damage | Player LP | Survivor |
+| --- | --- | --- | --- | --- |
+| 0 | Gilasaurus | 300 | 7700 | Skull Servant |
+| 0x0FBE | Skull Servant | 1400 | 6600 | Gilasaurus |
+
+Both outcomes were observed in melonDS 1.1. The [ARM check](../tools/check_attack_target.py)
+intercepts file access and presentation. It follows the shop setup and
+the two summons through the AI turn, checks the attacker's identity,
+and verifies which instance reaches the graveyard. After combat it
+reuses a snapshot from before the prompt to test exclusions, an
+unforced search, swapped cards and duplicate defenders. The duplicate
+Skull Servants show the tie rule. The original picks zone 3 in that
+position and the preference picks zone 2. Two Gilasaurus copies still
+give zone 3.
+
+Restore all three assignments and run `ninja sha1 mod`, then
+`python tools/check_attack_target.py build/eur/mod`. Without
+`--fixed-deal`, the ARM check supplies side 0 and seed 44967 between
+setup stages. The unmodified story still uses its own turn selection.
+
 #### Keep the higher field score after one pass
 
 The [refresh](../src/ov005/duel_ai_field_refresh.c) usually copies

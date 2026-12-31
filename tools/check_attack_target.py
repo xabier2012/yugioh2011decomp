@@ -1,0 +1,161 @@
+"""Follow Narumi's first attack from the shop deal through damage and destruction."""
+
+import argparse
+import struct
+from pathlib import Path
+
+import pac
+from check_deck_redirect import NARUMI, StoryDuel, record_setup
+from check_display_cells import ARGS, RETURN, expect
+from check_duel_ai import ANSWER, Decision
+from check_field_value import slot
+from check_last_turn import answer_prompt, instance
+from check_replay_decks import Slot
+from check_shift import destination
+from unicorn import UC_HOOK_CODE
+from unicorn.arm_const import UC_ARM_REG_SP
+
+SKULL, GILA, GUAIBA = 0x0FBE, 0x1488, 0x20CD
+SEED = 44967
+DECK = Slot.deck(([SKULL] * 20 + [GILA] * 20, [], []))
+CHOOSE = "DuelAI_ChooseAttackTarget"
+ADVANCE = "DuelAI_AdvanceAttackSearch"
+STEP = "DuelAI_StepAttackSearch"
+
+
+def deal(root, fixed):
+    rom = (root / "yugioh2011_eur.nds").read_bytes()
+    story = StoryDuel(root, pac.nitrofs_files(rom), extra_archives=("deck",))
+    profile = story.addr["gSaveProfile"]
+    story.cpu.mem_write(profile + 0xEC, struct.pack("<B21sHB3x", 1, b"My Deck", SKULL, 0) + DECK)
+    story.cpu.mem_write(profile + 0x2438, struct.pack("<I", 1 << 8))
+    story.cpu.mem_write(profile + 0x2448, b"Test\0")
+    opponent = NARUMI._replace(turn_option=0) if fixed else NARUMI
+    decks = story.select_loaded(opponent, opponent.stem, DECK)
+    recorder, ordered = record_setup(root, story.archives.members["bin2"], story.config, decks, 0, SEED,
+                                     from_script=fixed)
+    m = Decision(root, rom, recorder, extra=6)
+    expect("controllers", (m.word(m.modes), m.word(m.modes + 4)), (0, 1))
+    m.play(ordered, 0, first=0, seed=SEED, expired=False)
+    return m
+
+
+def check_calls(m):
+    delta = m.addr[STEP] - 0x022F2248
+    for target, sites in ((ADVANCE, (0x022F3942, 0x022F3A94, 0x022F3B16)), (CHOOSE, (0x02307B4A,))):
+        for site in sites:
+            address = site + delta
+            expect(f"{target} at {address:#x}", destination("thumb_call", address, m.word(address)), m.addr[target])
+    site = m.addr[ADVANCE] + 0x20
+    expect("step call", destination("thumb_call", site, m.word(site)), m.addr[STEP])
+
+
+def advance(m, until):
+    events = []
+    while m.updates < until:
+        events.extend(m.advance(m.updates + 1, limit=48000000))
+        if m.word(m.query + 0x2C) == 3:
+            answer_prompt(m, False, window=RETURN - 0x800)
+    return events
+
+
+def card(word):
+    return word & 0x3FFF, instance(word)
+
+
+def controls(m, before, prefer):
+    # Replay only the search against the snapshot taken before the target prompt.
+    out = RETURN - 0x900
+    for mask, force, expected in ((1 << 15, 1, (1, 2)), (1 << 14, 1, (1, 3)), (0, 0, (0, 5))):
+        m.cpu.mem_write(0x02000000, before)
+        result = m.call(CHOOSE, 1, 2, out, mask, 0, force, 0, limit=48000000)
+        zone = m.call("DuelAI_GetBattleZone", out, 0)
+        expect(f"excluded {mask:#x}, force {force}", (result, zone), expected)
+
+    # Change only the two CIDs in disposable copies. Preserve instance IDs and field order.
+    for left, right, expected in ((SKULL, SKULL, 2 if prefer else 3), (GILA, GILA, 3),
+                                  (SKULL, GILA, 2 if prefer else 3)):
+        m.cpu.mem_write(0x02000000, before)
+        for zone, cid in enumerate((left, right), 2):
+            field = slot(m, 0, zone)
+            m.store(field, (m.word(field) & ~0x3FFF) | cid)
+        result = m.call(CHOOSE, 1, 2, out, 0, 0, 1, 0, limit=48000000)
+        expect(f"pair {left}, {right}", (result, m.call("DuelAI_GetBattleZone", out, 0)), (1, expected))
+
+
+def check(root, prefer, fixed):
+    m = deal(root, fixed)
+    check_calls(m)
+    expect("draw", m.advance(31), [(31, (4, 1, 0, 0xFFFFFFFF))])
+    m.call(ANSWER, 0, 13, 0, 12)
+    expect("main", m.advance(67)[-1], (67, (4, 2, 0, 0)))
+    # Special Summon Gilasaurus, then Normal Summon Skull Servant.
+    for command, tick, prompt in (
+        ((11, 0, 2), 73, (4, 7, 48, 0xFFFFFFFF)),
+        ((2, 0, 11), 97, (4, 2, 0, 0)),
+        ((11, 1, 4), 102, (4, 7, 24, 0xFFFFFFFF)),
+        ((3, 0, 11), 123, (4, 2, 0, 0)),
+    ):
+        m.call(ANSWER, 0, *command)
+        expect(f"prompt after {command}", advance(m, tick)[-1], (tick, prompt))
+    m.call("func_ov003_0224c4cc", 5)
+    expect("attack declaration", advance(m, 330)[-1], (330, (12, 513, 0, 0xFFFFFFFF)))
+    defenders = {2: (GILA, 48), 3: (SKULL, 24)}
+    for zone, identity in defenders.items():
+        field = slot(m, 0, zone)
+        expect(f"defender {zone}", (card(m.word(field)), m.word(field + 8) & 0xFFFF), (identity, 1))
+    expect("attacker", card(m.word(slot(m, 1, 2))), (GUAIBA, 63))
+    expect("LP before", m.word(m.players), 8000)
+    before = bytes(m.cpu.mem_read(0x02000000, 0x400000))
+    calls = []
+
+    def observe(cpu, pc, size, name):
+        side, attacker, third, fourth = (cpu.reg_read(reg) for reg in ARGS)
+        options = struct.unpack("<III", cpu.mem_read(cpu.reg_read(UC_ARM_REG_SP), 12))
+        if name == CHOOSE:
+            calls.append((name, side, attacker, fourth, options))
+        else:
+            calls.append((name, side, attacker, third, (fourth, *options[:2])))
+
+    hooks = [m.cpu.hook_add(UC_HOOK_CODE, observe, name, begin=m.addr[name], end=m.addr[name])
+             for name in (CHOOSE, ADVANCE)]
+    events = advance(m, 402)
+    for hook in hooks:
+        m.cpu.hook_del(hook)
+    target, damage = (3, 1400) if prefer else (2, 300)
+    victim = defenders[target]
+    expect("attack and target", [entry[1] for entry in m.trace if entry[0] == ANSWER][-2:],
+           [(1, 2, 0, 0), (0, target, 0, 11)])
+    expect("defender prompt", calls[0], (CHOOSE, 1, 2, 0, (0, 1, 0)))
+    mask = (0x3F ^ (1 << target)) << 12 if prefer else 0
+    expect("search arguments", set(calls[1:]), {(ADVANCE, 1, 2, mask, (0, 1, 0))})
+    expect("battle", [(t, e) for t, e in events if e[0] in (12, 13, 32)], [
+        (338, (12, 513, 0, target)), (377, (13, damage, 0, 6)), (400, (32, 0, target, victim[1])),
+    ])
+    expect("LP after", (m.word(m.players), m.word(m.players + 0xB3C)), (8000 - damage, 8000))
+    expect("graveyard", (m.word(m.players + 0x14), card(m.word(m.players + 0x55C))), (1, victim))
+    expect("vacated", m.word(slot(m, 0, target)), 0)
+    expect("survivor", card(m.word(slot(m, 0, 5 - target))), defenders[5 - target])
+    expect("attacker after", card(m.word(slot(m, 1, 2))), (GUAIBA, 63))
+    controls(m, before, prefer)
+    print(f"{root} OK: Guaiba attacked zone {target}, {damage} damage, {8000 - damage} LP")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("link", type=Path)
+    parser.add_argument("--prefer-skull", action="store_true")
+    parser.add_argument("--fixed-deal", action="store_true", help="require the first turn and seed from story code")
+    parser.add_argument("--save", type=Path, help="also create a new private shop save for a manual emulator check")
+    args = parser.parse_args()
+    check(args.link, args.prefer_skull, args.fixed_deal)
+    if args.save:
+        from check_melonds_shop import start
+
+        data = start(args.link, DECK)
+        with args.save.open("xb") as save:
+            save.write(data)
+
+
+if __name__ == "__main__":
+    main()

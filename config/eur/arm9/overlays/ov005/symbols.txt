@@ -625,9 +625,9 @@ func_ov005_022f1890 kind:function(thumb,size=0x328) addr:0x022f1890
 func_ov005_022f1bb8 kind:function(thumb,size=0x50) addr:0x022f1bb8
 func_ov005_022f1c08 kind:function(thumb,size=0x3c) addr:0x022f1c08
 func_ov005_022f1c44 kind:function(thumb,size=0x604) addr:0x022f1c44
-func_ov005_022f2248 kind:function(thumb,size=0x686) addr:0x022f2248
-func_ov005_022f28d0 kind:function(thumb,size=0x2c) addr:0x022f28d0
-func_ov005_022f28fc kind:function(thumb,size=0x4c) addr:0x022f28fc
+DuelAI_StepAttackSearch kind:function(thumb,size=0x686) addr:0x022f2248
+DuelAI_AdvanceAttackSearch kind:function(thumb,size=0x2c) addr:0x022f28d0
+DuelAI_ChooseAttackTarget kind:function(thumb,size=0x4c) addr:0x022f28fc
 func_ov005_022f2948 kind:function(thumb,size=0xae8) addr:0x022f2948
 .L_022f31f0 kind:label(thumb) addr:0x022f31f0 local
 .L_022f33f0 kind:label(thumb) addr:0x022f33f0 local

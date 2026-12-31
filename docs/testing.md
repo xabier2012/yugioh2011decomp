@@ -476,6 +476,14 @@ both player records after the simulation. Monster Reborn leaves
 0x148012EA in the unused slot at +0x560, after the one active
 graveyard entry. The test checks that word separately.
 
+For [AI attack targets](shift.md#choose-the-defender-for-an-ai-attack),
+run `python tools/check_attack_target.py build/eur`. Pass
+`build/eur/shift-ov005` for the moved overlay. Use `build/eur/mod` and
+`--prefer-skull` for the preference edit. Add `--fixed-deal` only with
+the two story setup edits. The test checks the four external calls,
+the search arguments, target, damage, LP and graveyard instance.
+Use `--save PATH` to create a fresh shop save for the manual duel.
+
 For [AI battle predictions](shift.md#value-one-direct-attack-in-the-ai-preview),
 run `python tools/check_battle_preview.py build/eur/mod`. Add
 `--prefer-idol` for the one-point edit and `--accept-zero` for the

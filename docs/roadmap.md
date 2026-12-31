@@ -138,7 +138,10 @@ The [type resolver](shift.md#give-dna-surgery-priority-over-piaano)
 links from C. The [field score readers](shift.md#treat-small-positive-field-scores-as-neutral)
 and [refresh](shift.md#keep-the-higher-field-score-after-one-pass)
 also link from C. The [battle prediction](shift.md#value-one-direct-attack-in-the-ai-preview)
-now links from C. The [zero-damage case](code_progress.md#ai-battle-predictions)
+now links from C. The [defender search](shift.md#choose-the-defender-for-an-ai-attack)
+also links from C. Narumi can attack a preferred monster in a shop duel.
+Recover the individual search step at 0x022F2248 to explain how the
+planner ranks attacks before the target prompt. The [zero-damage case](code_progress.md#ai-battle-predictions)
 explains why Thousand-Eyes Idol gives −2 and +1 on side 0 in the local
 deal. The [target mask and both cache readers](shift.md#accept-direct-attacks-with-zero-predicted-damage)
 now link from C. The [score difference](shift.md#break-field-score-ties-at-minus-one)

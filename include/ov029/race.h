@@ -71,7 +71,8 @@ typedef union {
         u32 boostReady : 1;
         u32 active : 1;
         u32 crash : 2;
-        u32 unk_4 : 3;
+        u32 unk_4 : 2;
+        u32 braking : 1;
         u32 finished : 1;
         u32 unk_8 : 1;
         u32 unk_9 : 2;
@@ -94,7 +95,10 @@ typedef struct {
     /* 0x1C0 */ s32 speed;
     /* 0x1C4 */ s32 previousSpeed;
     /* 0x1C8 */ s32 steering;
-    /* 0x1CC */ u8 unk_1CC[0x214 - 0x1CC];
+    /* 0x1CC */ u8 unk_1CC[0x200 - 0x1CC];
+    /* 0x200 */ fx32 dragCoefficient;
+    /* 0x204 */ fx32 brakeStep;
+    /* 0x208 */ u8 unk_208[0x214 - 0x208];
     /* 0x214 */ fx32 boostAccelerationMultiplier;
     /* 0x218 */ fx32 boostSpeedLimit;
     /* 0x21C */ u8 unk_21C[0x500 - 0x21C];

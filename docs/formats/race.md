@@ -769,6 +769,53 @@ movement. Use the ARM test to isolate the effect of each edit.
 Restore the define to 0 and the first factor to 4096, run
 `ninja sha1 mod`, then repeat the ARM test with `--controls stock`.
 
+## Change braking for one frame
+
+In [frames.c](../../src/ov028/frames.c), find Beta Frame I (ID 4).
+Change only the value marked `// brake step` from `0.05f` to `0.1f`.
+This affects every rider using that frame, including Toru's loaner.
+Leave the preceding `700.0f` unchanged.
+
+```sh
+python tools/check_race_steering.py build/eur --controls stock
+ninja mod
+python tools/check_race_steering.py build/eur/mod --controls brake
+```
+
+With engine and controller 1, no side part and no active boost,
+one update on the first road gives these raw Q12 speeds.
+
+| Start | Buttons | Original | Edited |
+| ---: | --- | ---: | ---: |
+| 8192 | None | 8168 | 8168 |
+| 8192 | B or A+B | 7963 | 7758 |
+| 1 | B | 0 | 0 |
+| 0 | A | 42 | 42 |
+| 40960 | A | 40960 | 40960 |
+
+`DuelRunner_ApplyEquipment` rounds the [frame's brakeStep](../../include/ov028/duel_runner.h)
+to Q12 (205 or 410). Side parts 7, 8 and 9 add 205, 410 and 410
+respectively. Each raises this frame's drag coefficient from 6 to 7. The [driver](../../include/ov029/race.h)
+stores the drag coefficient at +0x200 and the brake step at +0x204.
+On this road, coasting costs `FX_Mul(FX_Mul(speed, speed), dragCoefficient)`.
+Without a side part, the loss at 8192 is 24. B adds the brake step on
+each moving update and the result stops at zero. The first press
+sets bit 6 at +0x56C and raises event bit 0 at +0x764. Release
+clears the latch and raises bit 0 at +0x768. The speed routine at
+0x0217049C still runs from the original object.
+
+To check in melonDS, hold A in Toru's first race and add B after
+eight minimap pixels. In phase 3, read the first driver through
+`gRaceState + 0xC` (context), then context +0x178 (driver pointer).
+Check A+B at +0x51C and the latch. Read previous speed (+0x1C4)
+and speed (+0x1C0) while paused on the same update. In two runs
+the original went from 12369 to 12109 (55 drag + 205 brake) and
+the edit from 9646 to 9203 (33 + 410). Starting speeds depend on
+input timing. Compare the loss after subtracting drag.
+
+Restore `0.05f`, run `ninja sha1 mod` and check both links with
+`python tools/check_race_steering.py build/eur build/eur/mod --controls stock`.
+
 ## Change launch acceleration
 
 In [controllers.c](../../src/ov028/controllers.c), find ID 1 (KPC-200)

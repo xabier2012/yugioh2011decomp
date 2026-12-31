@@ -851,6 +851,12 @@ readers and speed update. It enters the movement, course 5 and object
 blocks with prepared registers. Use `--pitch-scale 5000` on the stock
 link to check both endpoints of the course 5 pitch range.
 
+For [Beta Frame I braking](formats/race.md#change-braking-for-one-frame),
+use `--controls stock` on the base and `--controls brake` after
+doubling the brake step. The ARM check also covers release events,
+the zero floor, frame 10, three side parts, launch and the speed limit.
+In melonDS compare the brake contribution after subtracting drag.
+
 For [launch acceleration](formats/race.md#change-launch-acceleration),
 use `--quick-start` with `tools/check_race_steering.py build/eur/mod`
 and `--acceleration-link build/eur/mod` with the melonDS race driver on

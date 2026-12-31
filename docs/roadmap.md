@@ -1170,7 +1170,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     The [steering check](formats/race.md#slow-the-steering-of-one-frame)
     follows six equipment combinations into the first road. Raising
     [frame capacity](formats/race.md#raise-the-load-capacity-of-a-frame)
-    changes acceleration and steering. The [engine and controller tables](formats/race.md#change-launch-acceleration)
+    changes acceleration and steering. The [frame brake step](formats/race.md#change-braking-for-one-frame)
+    changes braking independently of coasting, launch and top speed.
+    The [engine and controller tables](formats/race.md#change-launch-acceleration)
     now set speed limits and acceleration from C. [Manual boost](formats/race.md#change-manual-boost)
     uses slot 5 and a duration table. [Turbo Jet](formats/race.md#change-turbo-jet-duration)
     extends road and pad boosts. The [slot 6 table](formats/race.md#change-quick-chip-i)

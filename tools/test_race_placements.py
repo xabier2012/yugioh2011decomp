@@ -294,27 +294,29 @@ def test_equipment_gauge(own, width):
         driver.check_equipment_gauge(samples, own)
 
 
-@pytest.mark.parametrize("scale,cues,chip", [
-    (5000, None, None), (2696, None, None), (None, "stock", None), (None, "swap", None),
-    (None, "swap-impact", None), (None, "fade-crash", None), (None, "fade-alt", None), (None, "fade-both", None),
-    (None, None, "stock"), (None, None, "loaner"), (None, None, "strong"),
-    (None, None, "rapid"), (None, None, "early"), (None, None, "short"),
+@pytest.mark.parametrize("option,value", [
+    ("pitch_scale", 5000), ("pitch_scale", 2696), ("course5_pitch", True),
+    ("driver_cues", "stock"), ("driver_cues", "swap"), ("driver_cues", "swap-impact"),
+    ("driver_cues", "fade-crash"), ("driver_cues", "fade-alt"), ("driver_cues", "fade-both"),
+    ("chip", "stock"), ("chip", "loaner"), ("chip", "strong"),
+    ("chip", "rapid"), ("chip", "early"), ("chip", "short"),
+    ("controls", "stock"), ("controls", "brake"),
 ])
-def test_rider_link(monkeypatch, tmp_path, scale, cues, chip):
+def test_rider_link(monkeypatch, tmp_path, option, value):
     (tmp_path / "yugioh2011_eur.nds").write_bytes(b"base")
     monkeypatch.setattr(pac, "nitrofs_files", lambda data: {race_road.ARCHIVE: data})
     replay = Mock()
     monkeypatch.setattr(steering, "check_steering", replay)
     monkeypatch.setattr(steering, "check_archive", lambda root, data, **kw: kw["first_course"]("cpu", "map", "road"))
-    if chip:
-        flags = ["--chip", chip]
-    else:
-        flags = ["--driver-cues", cues] if cues else ["--pitch-scale", str(scale)]
+    flags = ["--" + option.replace("_", "-")]
+    if value is not True:
+        flags.append(str(value))
     monkeypatch.setattr(sys, "argv", ["check", str(tmp_path), *flags])
     steering.main()
+    expected = {"pitch_scale": None, "driver_cues": None, "controls": None, "chip": None, "course5_pitch": False}
+    expected[option] = value
     replay.assert_called_once_with("cpu", "map", "road", slow=False, raised=False, quick=False,
-                                   boost=None, jet=None, surface=None, pitch_scale=scale, driver_cues=cues, controls=None,
-                                   chip=chip)
+                                   boost=None, jet=None, surface=None, **expected)
     monkeypatch.setattr(sys, "argv", [*sys.argv, "--quick-start"])
     with pytest.raises(SystemExit) as exc:
         steering.main()

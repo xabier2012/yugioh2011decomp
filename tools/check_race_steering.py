@@ -392,13 +392,44 @@ def check_input(cpu, addr, context, driver, call, prepare, mode):
         call("Race_ReadOpponentKeys", context, 0)
         expect("inactive rival", word(driver + 0x51C), 0)
 
+    brake = 410 if mode == "brake" else 205
+    if mode in ("stock", "brake"):
+        def update(keys, speed, expected):
+            store(driver + 0x1C0, speed)
+            store(driver + 0x764, 0)
+            store(driver + 0x768, 0)
+            read_keys(keys)
+            call("func_ov029_0217049c")
+            expect("previous speed", word(driver + 0x1C4), speed)
+            expect(f"keys {keys} at {speed}", word(driver + 0x1C0), expected)
+            return (word(driver + 0x56C) >> 6 & 1, word(driver + 0x764) & 1, word(driver + 0x768) & 1)
+
+        prepare(4, 0)
+        expect("drag and brake", (word(driver + 0x200), word(driver + 0x204)), (6, brake))
+        update(1, 0, 42)
+        update(1, 40959, 40960)
+        update(1, 40960, 40960)
+        # Latch, start event and release event. Clear pending events between samples.
+        expect("B at rest", update(2, 0, 0), (0, 0, 0))
+        expect("press B", update(2, 8192, 8168 - brake), (1, 1, 0))
+        expect("hold A+B", update(3, 8192, 8168 - brake), (1, 0, 0))
+        expect("coast", update(0, 8192, 8168), (0, 0, 1))
+        expect("stop", update(2, 1, 0), (1, 1, 0))
+        prepare(10, 0)
+        update(2, 8192, 7750)
+        for side, extra in ((7, 205), (8, 410), (9, 410)):
+            prepare(4, side)
+            expect(f"side {side} drag and brake", (word(driver + 0x200), word(driver + 0x204)), (7, brake + extra))
+        print(f"Beta Frame I: brake {brake}, B at 8192 -> {8168 - brake}, coast -> 8168")
+
     prepare(4, 0)
     factors = addr["gRaceSpeedFactors"]
     for column in range(4):
         expect("factor pointer", word(addr["func_ov029_0217049c"] + 0x604 + 4 * column), factors + 4 * column)
     for counter, steps in ((599, (84 if fast else 42, 63, 67, 71, 76)), (600, (42, 38, 38, 38, 38))):
         for index, step in enumerate(steps):
-            for keys, speed, result in ((1, 0, step), (0, 0, step if auto else 0), (2, 8192, 7963), (3, 8192, 7963)):
+            for keys, speed, result in ((1, 0, step), (0, 0, step if auto else 0), (2, 8192, 8168 - brake),
+                                        (3, 8192, 8168 - brake)):
                 store(driver + 0x560, index << 5)
                 store(driver + 0x568, counter)
                 store(driver + 0x1C0, speed)
@@ -1097,8 +1128,8 @@ def main():
     edits = parser.add_mutually_exclusive_group()
     edits.add_argument("--chip", choices=("stock", "loaner", "strong", "rapid", "early", "short"),
                        help="check the original loaner, Quick Chip I bonuses or Rapid Chip start timing")
-    edits.add_argument("--controls", choices=("stock", "auto", "fast", "both"),
-                       help="test automatic throttle and the first acceleration factor")
+    edits.add_argument("--controls", choices=("stock", "auto", "fast", "both", "brake"),
+                       help="test throttle, early acceleration or a 0.1 brake step on Beta Frame I")
     edits.add_argument("--driver-cues",
                        choices=("stock", "swap", "swap-impact", "fade-crash", "fade-alt", "fade-both"),
                        help="check rider and impact sounds and the crash fade policy")
@@ -1125,7 +1156,7 @@ def main():
         elif args.chip:
             print(f"{root} OK: chip mode {args.chip}, 16 slot 6 IDs, phase counter, road flags and braking")
         elif args.controls:
-            print(f"{root} OK: {args.controls} throttle, braking, five factor rows and course 5 object offset")
+            print(f"{root} OK: {args.controls} controls, braking, five factor rows and course 5 object offset")
         elif args.driver_cues:
             print(f"{root} OK: {args.driver_cues} driver cues, pitch and stop masks")
         elif args.pitch_scale is not None or args.course5_pitch:

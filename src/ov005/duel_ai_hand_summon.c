@@ -10,6 +10,11 @@
 
 // Zero allows every source. Exclude only the hand proposal, after simulation.
 #define AI_HAND_SUMMON_EXCLUDE_CID 0
+// Zero lets the engine choose the phases for alternate slots and single-card previews.
+#define AI_HAND_SIMULATION_FLAGS 0
+#if AI_HAND_SIMULATION_FLAGS < 0 || AI_HAND_SIMULATION_FLAGS > 7
+#error AI_HAND_SIMULATION_FLAGS must be a three-bit mask
+#endif
 // Only the default case in the single-card preview uses this three-bit mask.
 #define AI_HAND_PREVIEW_ACTIONS 7
 #if AI_HAND_PREVIEW_ACTIONS < 0 || AI_HAND_PREVIEW_ACTIONS > 7
@@ -97,7 +102,7 @@ s32 DuelAI_StepHandSimulation(s32 side, s32 index, DuelAISummonCandidate *candid
         }
         search->simulationStep--;
         if (action > 0 || plan->cid) {
-            result = DuelAI_EvaluateHandSummonAction(side, index, candidate, plan, option == -1 ? 6 : 0);
+            result = DuelAI_EvaluateHandSummonAction(side, index, candidate, plan, option == -1 ? 6 : AI_HAND_SIMULATION_FLAGS);
             if (result >= 0) {
                 switch (CARD.cid) {
                 case CID_LEVEL_WARRIOR:

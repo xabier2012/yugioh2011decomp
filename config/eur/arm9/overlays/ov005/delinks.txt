@@ -63,6 +63,10 @@ src/ov005/duel_ai_candidate_cids.c:
     complete
     .text       start:0x0230ac70 end:0x0230ad10
 
+src/ov005/duel_ai_summon_simulation.c:
+    complete
+    .text       start:0x0230c068 end:0x0230c224
+
 src/ov005/duel_ai_gemini.c:
     complete
     .text       start:0x0230c764 end:0x0230c8d4

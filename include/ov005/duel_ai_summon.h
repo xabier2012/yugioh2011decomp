@@ -63,6 +63,11 @@ typedef struct {
     /* 0x25674 */ DuelAISummonSearch search;
 } DuelAISummonWork;
 
+BOOL DuelAI_RunSummonSimulation(s32 side, s32 fieldSide, s32 index, s32 instance, s32 mode, s32 count, u16 *tributes,
+                                s32 sourceCid, s32 argument, DuelAISummonCandidate *candidate, s32 sourceMode, s32 option,
+                                u32 flags);
+s32 DuelAI_StepFieldSummonPlan(s32 side, s32 zone, DuelAISummonCandidate *candidate, DuelAISummonPlan *plan,
+                               DuelAISummonSearch *search);
 BOOL DuelAI_TrySaveSummonPlan(s32 side, s32 sourceCid, DuelAISummonCandidate *candidate,
                               DuelAISummonPlan *plan, DuelAIEffectDetails *best);
 

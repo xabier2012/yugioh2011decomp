@@ -1639,6 +1639,37 @@ under `tools/` or exercise edits in the separate PAC ROM. Also run the affected 
 link and behavior checks, including negative cases. A green run cannot prove that
 every game system tolerates growth.
 
+## Hand simulation flags
+
+Follow the [fixed deal](shift.md#change-the-hand-simulation-flags).
+The checker observes the hand calls to `DuelAI_StepSummonSimulation`
+without replacing any results. Slots 0, 2, 3, 4 and 5 all reach the
+first step in both runs. The flag byte at 0x0230E664 changes from
+0 to 2. The selector and comparison rules retain their defaults.
+
+| Observation | Original | Flags 2 |
+| --- | --- | --- |
+| Proposals by hand index | 0, 2, 4, 5 | 0, 4, 5 |
+| Guaiba proposal | Update 216 | Update 194 |
+| Effect comparisons in the checked interval | Three | None |
+| Summon | Guaiba at 253 | Dino at 227 |
+| Player after combat in melonDS | Gilasaurus destroyed, 7700 LP | Gilasaurus destroyed, 7700 LP |
+
+The edited ARM case stops at the summon. Continuing the isolated
+update loop through update 374 produced no attack and left the
+player at 8000 LP. In melonDS Dino attacked Gilasaurus and the
+player started turn three with 7700 LP. The reason for this
+difference is open. Use melonDS to check combat on this path.
+
+In the [tied hand](#alternate-summon-ties), Apocatequil
+still wins with flags 2 for its slot and 6 for Phantom Skyblaster.
+
+The [simulation code](../src/ov005/duel_ai_summon_simulation.c)
+uses local storage for a synchronous call and reuses the active
+search for a hand step. The field step needs a visible CID on entry.
+Tuned Magician selects 2 instead of 1 on that first call. Resuming
+a field simulation skips the lookup.
+
 ## Hand action level and tributes
 
 Run the [level comparison](shift.md#lower-the-level-check-for-hand-action-2).

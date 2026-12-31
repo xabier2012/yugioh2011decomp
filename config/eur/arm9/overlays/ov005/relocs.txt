@@ -10509,6 +10509,7 @@ from:0x0230c174 kind:thumb_call to:0x022c5aa4 module:overlay(5)
 from:0x0230c1d6 kind:thumb_call to:0x0230b590 module:overlay(5)
 from:0x0230c1e4 kind:load to:0x0229ac94 module:overlay(3)
 from:0x0230c200 kind:thumb_call to:0x0209a080 module:main
+from:0x0230c210 kind:thumb_call to:0x0230c15c module:overlay(5)
 from:0x0230c22a kind:thumb_call to:0x0234ecb0 module:overlay(5)
 from:0x0230c236 kind:thumb_call to:0x022cc958 module:overlay(5)
 from:0x0230c23c kind:thumb_call to:0x022cc790 module:overlay(5)

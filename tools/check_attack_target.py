@@ -610,6 +610,10 @@ def check_summon(m, root, summon):
     results = []
     proposals = []
     searches = []
+    phases = []
+    hand_plan = m.addr["DuelAI_StepHandSummonPlan"]
+    simulation = m.addr["DuelAI_StepSummonSimulation"]
+    call, = thumb_calls(m, hand_plan, m.addr["DuelAI_StepFieldSummonPlan"], "DuelAI_StepSummonSimulation")
     hand = m.addr[HAND]
     gemini = m.addr[GEMINI]
     selector = "DuelAI_TrySaveSummonPlan"
@@ -619,7 +623,13 @@ def check_summon(m, root, summon):
     test = m.addr["DuelAI_TrySaveSummonPlan"] + 0x1D4
 
     def observe(cpu, pc, size, data):
-        if pc in (hand, gemini):
+        if pc == simulation:
+            if cpu.reg_read(UC_ARM_REG_LR) == call + 5:
+                sp = cpu.reg_read(UC_ARM_REG_SP)
+                work = m.word(sp + 40)
+                if not m.word(work + 4) & 0xFFFF:
+                    phases.append((cpu.reg_read(ARGS[2]), m.word(sp + 36)))
+        elif pc in (hand, gemini):
             searches.append((m.updates, pc))
         elif pc in (hand_call, gemini_call):
             candidate, plan = (cpu.reg_read(reg) for reg in ARGS[2:4])
@@ -633,14 +643,25 @@ def check_summon(m, root, summon):
         else:
             results.append((m.updates, cpu.reg_read(ARGS[0]), cpu.reg_read(ARGS[1])))
 
-    sites = (compare, test, hand_call, gemini_call, hand, gemini)
+    sites = (compare, test, hand_call, gemini_call, hand, gemini, simulation)
     hooks = [m.cpu.hook_add(UC_HOOK_CODE, observe, begin=pc, end=pc) for pc in sites]
-    events = advance(m, 402)
+    short = summon == "phases-2"
+    events = advance(m, 227 if short else 402)
     for hook in hooks:
         m.cpu.hook_del(hook)
     exclude = summon == "exclude-guaiba"
     dino = exclude or summon in ("dino", "local-dino")
     expect("field then hand", searches[:2], [(190, gemini), (191, hand)])
+    if short or summon == "guaiba":
+        expect("hand simulation flags", phases, [(i, 2 if short else 0) for i in (0, 2, 3, 4, 5)])
+    if short:
+        expect("proposals", proposals, [(191, 0x2173, 0), (194, GUAIBA, 4), (195, 0x1FA2, 5)])
+        expect("no score comparisons", (inputs, results), ([], []))
+        expect("Dino summon", (227, (26, 65605, 23, 16389)) in events, True)
+        expect("Dino", card(m.word(slot(m, 1, 2))), (0x2173, 69))
+        # Combat after this summon diverges from melonDS in the isolated update loop.
+        print(f"{root} OK: Guaiba proposed, Dino summoned. Check combat in melonDS.")
+        return
     expected = [(198, 0x2173, 0), (202, 0x2174, 2), (216, GUAIBA, 4), (221, 0x1FA2, 5)]
     if exclude:
         expected.pop(2)
@@ -1015,7 +1036,7 @@ def check_immediate(m, hand_only, minimum):
     auto = m.addr[AUTO]
     caller = m.addr[DOUBLE]
     site, = thumb_calls(m, caller, caller + 0x68, AUTO)
-    simulate = m.addr["func_ov005_0230c15c"]
+    simulate = m.addr["DuelAI_StepFieldSummonPlan"]
     field = m.addr[GEMINI]
     hand = m.addr[HAND]
     init = m.addr["DuelAI_InitSummonSearch"]
@@ -1135,7 +1156,7 @@ def gemini_calls(m):
         ("Duel_CanGeminiSummon", (
             ("func_ov003_0224bc40", 0x178), ("func_ov003_0226be00", 0x48),
             ("func_ov005_0230a3c0", 0x40), ("func_ov005_0230a4ac", 0x6CA),
-            ("func_ov005_0230b590", 0x1D0), ("func_ov005_0237fdfc", 0x15C),
+            ("DuelAI_StepSummonSimulation", 0x1D0), ("func_ov005_0237fdfc", 0x15C),
             ("func_ov005_02387315_unk", 0xE4),
         )),
     ):
@@ -1194,7 +1215,7 @@ def gemini_controls(root, summon):
     gemini_action_controls(m, summon == "block-bronto")
     skip = summon == "skip-bronto"
     work = m.addr["data_ov003_0229deac"] + 0x25674
-    simulate = m.addr["func_ov005_0230c15c"]
+    simulate = m.addr["DuelAI_StepFieldSummonPlan"]
     callback = RETURN - 0x100
     trace = []
 
@@ -1255,7 +1276,7 @@ def check_gemini(m, root, summon):
     field, = thumb_calls(m, start, end, GEMINI)
     hand, = thumb_calls(m, start, end, HAND)
     dispatch = {init: [], field: [], hand: []}
-    simulate = m.addr["func_ov005_0230c15c"]
+    simulate = m.addr["DuelAI_StepFieldSummonPlan"]
     selector = m.addr["DuelAI_TrySaveSummonPlan"]
 
     def observe(cpu, pc, size, data):
@@ -1490,8 +1511,8 @@ def main():
     parser.add_argument("link", type=Path)
     choice = parser.add_mutually_exclusive_group()
     choice.add_argument("--summon", choices=("guaiba", "dino", "local-dino", "exclude-guaiba", "immediate", "immediate-hand",
-                                           "extra-129", *DOUBLE_CASES, *BRONTO_CASES, *ALTERNATE_CASES),
-                        help="check the summon rule through combat on turn two or four")
+                                           "extra-129", "phases-2", *DOUBLE_CASES, *BRONTO_CASES, *ALTERNATE_CASES),
+                        help="check the summon rule on turn two or four")
     parser.add_argument("--deck-rom", type=Path, help="check the packed Narumi deck from ninja pac")
     choice.add_argument("--prefer-skull", action="store_true")
     choice.add_argument("--target-damage", action="store_true", help="compare both targets by immediate damage")

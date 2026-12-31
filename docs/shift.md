@@ -6197,6 +6197,38 @@ for the moved code. Set the CID back to zero and restore the deck
 row and both story assignments. Run `ninja mod sha1 pac-sha1` before
 restoring your configure options.
 
+#### Change the hand simulation flags
+
+Set `AI_HAND_SIMULATION_FLAGS` in
+[duel_ai_hand_summon.c](../src/ov005/duel_ai_hand_summon.c)
+to 2 to change which simulations run before Narumi picks a monster.
+The setting affects alternate slots and single-card previews.
+Ordinary slots still pass 6. Leave the other AI settings unchanged.
+
+Zero uses the engine default, normally 3. It does not turn off
+simulation. The setting accepts 0 through 7. Only 0 and 2 have
+been checked through the turn below.
+
+```sh
+ninja sha1
+python tools/check_attack_target.py build/eur --summon guaiba
+# Set AI_HAND_SIMULATION_FLAGS to 2.
+# In story_duel.c set firstTurn to 0 and shuffleSeed to 44967.
+ninja mod
+python tools/check_attack_target.py build/eur/mod --fixed-deal --summon phases-2 --save ../phases.sav
+# Check the turn in melonDS before restoring all three settings.
+ninja sha1 mod
+```
+
+Use a new save path and the [shop setup](#choose-the-defender-for-an-ai-attack).
+Special Summon Gilasaurus, Normal Summon Skull Servant and end the
+turn. With the original AI, Guaiba destroys Gilasaurus for 300 damage.
+With 2, Narumi summons Dino. Check the name because both monsters
+have 1700 ATK. In melonDS Dino attacked Gilasaurus and the player
+started turn three with Skull Servant and 7700 LP. The
+[ARM test](testing.md#hand-simulation-flags) checks that the AI
+still proposes Guaiba and stops at Dino's summon.
+
 #### Lower the level check for hand action 2
 
 In [duel_ai_hand_action.c](../src/ov005/duel_ai_hand_action.c),

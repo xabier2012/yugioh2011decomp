@@ -64,8 +64,11 @@ can choose a different physical copy of a monster. The [alternate
 summon tie break](shift.md#break-a-tie-between-alternate-summons)
 can change which monster Narumi summons and whether a token appears.
 The shared simulation and [single-card preview](shift.md#restrict-a-single-card-summon-preview)
-link from C. The alternate option passes 0 to the evaluator and
-the ordinary option passes 6. The [action checks](shift.md#lower-the-level-check-for-hand-action-2)
+link from C. The [simulation flags](shift.md#change-the-hand-simulation-flags)
+default to 0 for alternate slots and single-card previews. Ordinary
+slots use 6. The four simulation wrappers link from C. Trace the
+phases in 0x0230B590 and resolve the difference between ARM and
+melonDS after Dino enters play with flags 2. The [action checks](shift.md#lower-the-level-check-for-hand-action-2)
 and variant comparison link from C. Recover the evaluator at
 0x0230CAB0 and identify how it selects among its 24 variant calls. Look for an in-game choice that
 uses the isolated preview. The signed threshold and full initializer

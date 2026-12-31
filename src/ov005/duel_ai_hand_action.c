@@ -20,9 +20,6 @@ extern DuelAIHandWork data_ov003_022c34ec;
 
 s32 func_ov005_022d6d2c(s32 side, s32 instance, s32 mode, s32 selection);
 s32 func_ov005_022d707c(s32 side, s32 instance, s32 count, u16 *tributes, s32 sourceCid);
-BOOL func_ov005_0230c068(s32 side, s32 zone, s32 index, s32 instance, s32 arg4, s32 count, u16 *tributes,
-                        s32 sourceCid, s32 argument, DuelAISummonCandidate *candidate, BOOL useSource, s32 option,
-                        u32 flags);
 
 #define CURRENT (&((DuelAISummonWork *)data_ov003_0229deac)->details)
 
@@ -30,13 +27,13 @@ BOOL DuelAI_TryHandSummonVariant(s32 side, s32 sourceCid, s32 instance, s32 argu
                                  DuelAISummonPlan *plan, const DuelAIEffectDetails *previous, u32 flags)
 {
     if (sourceCid > 0) {
-        if (func_ov005_0230c068(side, -1, -1, instance, 0, plan->tributeCount, plan->tributes, sourceCid, argument,
+        if (DuelAI_RunSummonSimulation(side, -1, -1, instance, 0, plan->tributeCount, plan->tributes, sourceCid, argument,
                                candidate, TRUE, 0, flags | 1)
             && (!previous || DuelAI_CompareEffectDetails(CURRENT, previous) > 1)) {
             return TRUE;
         }
     } else {
-        if (func_ov005_0230c068(side, -1, -1, instance, 0, plan->tributeCount, plan->tributes, 0, argument,
+        if (DuelAI_RunSummonSimulation(side, -1, -1, instance, 0, plan->tributeCount, plan->tributes, 0, argument,
                                candidate, FALSE, plan->option, flags | 1)
             && (!previous || DuelAI_CompareEffectDetails(CURRENT, previous) > 1)) {
             return TRUE;

@@ -10,9 +10,6 @@
 // Zero keeps all Gemini monsters eligible. Match the physical card in the zone.
 #define AI_GEMINI_EXCLUDE_CID 0
 
-s32 func_ov005_0230c15c(s32 side, s32 zone, DuelAISummonCandidate *candidate, DuelAISummonPlan *plan,
-                         DuelAISummonSearch *search);
-
 s32 DuelAI_StepGeminiSummonSearch(s32 side, DuelAISummonFilter filter, s32 mode)
 {
     DuelAISummonSearch *search = &((DuelAISummonWork *)data_ov003_0229deac)->search;
@@ -41,7 +38,7 @@ s32 DuelAI_StepGeminiSummonSearch(s32 side, DuelAISummonFilter filter, s32 mode)
             search->step++;
             search->simulationStep = 0;
         }
-        switch (func_ov005_0230c15c(side, zone, &search->candidate, &search->plan, search)) {
+        switch (DuelAI_StepFieldSummonPlan(side, zone, &search->candidate, &search->plan, search)) {
         case 0:
             if ((data_ov003_022c33ac.details.unk_08 >> 10) <= (search->best.unk_08 >> 10)
                 && (search->candidate.attack <= 0 || search->candidate.attack != search->targetAttack)) {

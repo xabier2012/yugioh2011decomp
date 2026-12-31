@@ -3569,6 +3569,32 @@ checks the external destinations relative to their linked callers.
 The ARM controls exercise the internal call with a legal zone and
 with a spent Normal Summon.
 
+## Summon simulation calls
+
+```sh
+python tools/rename_symbol.py func_ov005_0230b590 DuelAI_StepSummonSimulation
+python tools/rename_symbol.py func_ov005_0230c068 DuelAI_RunSummonSimulation
+python tools/rename_symbol.py func_ov005_0230c104 DuelAI_StepHandSummonPlan
+python tools/rename_symbol.py func_ov005_0230c15c DuelAI_StepFieldSummonPlan
+python tools/rename_symbol.py func_ov005_0230c1ec DuelAI_RunFieldSummonPlan
+```
+
+Link `duel_ai_summon_simulation.c` from 0x0230C068 to 0x0230C224.
+The last 56 bytes were previously classified as one of the
+[hand search call targets](#hand-summon-search-growth). The Thumb
+BL bytes `FF F7 A4 FF` at 0x0230C210 call the field step at
+0x0230C15C. Add the missing record in address order.
+
+```text
+from:0x0230c210 kind:thumb_call to:0x0230c15c module:overlay(5)
+```
+
+The decompressed overlay has six calls to the private simulation,
+one to the hand step, two to the field step and two to the field
+loop. The first three functions each call the common simulation
+at 0x0230B590. Check these counts against the original Thumb bytes
+when shifting overlay 5.
+
 ## Hand summon actions
 
 ```sh

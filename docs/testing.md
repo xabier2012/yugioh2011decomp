@@ -1037,8 +1037,11 @@ first range, run `python tools/check_story_pickup.py build/eur/mod --rom build/e
 Use the two fixed receipts in the guide for the separate melonDS check.
 For the [range selector](formats/rpg_ws.md#choose-when-the-bar-pays-the-higher-dp-range),
 use `--milestone` on the edited ROM with the original ranges and roll.
-Use `--activation` on the base build to exercise the four combinations
-at the original `black01` write. A range-only edit needs neither option.
+For the [story requirement](formats/rpg_ws.md#change-the-story-requirement-for-higher-dp),
+use `--activation` on the base build and `--activation-27e0` on the edited
+ROM. Each checks seven calls and two bypasses before testing the bar.
+With `--melonds`, use the temporary dialogue changes in the guide to
+observe the first route. A range-only edit needs neither option.
 
 For [field card grants](formats/rpg_ws.md#double-a-handcuffs-dragon-pickup),
 run `python tools/check_story_grant.py build/eur`. Add affected links

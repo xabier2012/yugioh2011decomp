@@ -1368,6 +1368,73 @@ def test_prize_conflicts(prize_ids):
         ws.build_memory_prizes(script, code, script.data, io.StringIO(header + row), prize_ids)
 
 
+def unlock_template():
+    """Seven calls share a wait, a variable test and a conditional write."""
+    code = bytearray(b"\x90" * 0x48BB)
+
+    def call(pos, target):
+        struct.pack_into("<Bh", code, pos, 0xE8, target - pos - 3)
+
+    code[0x34E3:0x34E5] = b"\x51\x52"
+    for pos, value in ((0x34E5, 90), (0x34EB, 0x2C0F), (0x34F5, 0x29E8), (0x34FE, 0x27D8)):
+        struct.pack_into("<BH", code, pos, 0xB8, value)
+    call(0x34E8, 0x1F39)
+    call(0x34EE, 0x1D65)
+    code[0x34F1:0x34F5] = b"\x85\xc0\x74\x09"
+    struct.pack_into("<BH", code, 0x34F8, 0xBB, 1)
+    call(0x34FB, 0x1D41)
+    call(0x3501, 0x1D65)
+    for pos in (0x4821, 0x483B, 0x4854, 0x486D, 0x4886, 0x489F, 0x48B8):
+        call(pos, 0x34E3)
+    return bytes(code)
+
+
+def test_pickup_unlock_roundtrip(tmp_path):
+    source, folder, output = tmp_path / "test.lzws", tmp_path / "edit", tmp_path / "out"
+    code = unlock_template()
+    source.write_bytes(ws.Script(SCRIPT.source, 0, code, b"").pack())
+    ws.export(source, folder)
+    table = folder / "pickup_unlock.csv"
+    header = "require_flag,set_flag\n"
+    assert table.read_text() == header + "flag_2c0f,flag_29e8\n"
+    ws.build(source, folder, output)
+    assert source.read_bytes() == output.read_bytes()
+    table.write_text(header + "flag_27e0,flag_29e8\n")
+    ws.build(source, folder, output)
+    assert ws.parse(output.read_bytes()).code == code[:0x34EC] + b"\xe0\x27" + code[0x34EE:]
+    with pytest.raises(ValueError, match="overwrite"):
+        ws.build(source, folder, table)
+    table.unlink()
+    ws.build(source, folder, output)
+    assert source.read_bytes() == output.read_bytes()
+
+
+@pytest.mark.parametrize("row", [
+    "", "flag_29e8,flag_29e8", "flag_27e0,flag_2c0f", "flag_2c0f", "flag_27e0,flag_29e8,extra",
+    "flag_2c0f,flag_29e8\nflag_27e0,flag_29e8",
+])
+def test_bad_pickup_unlock(row):
+    with pytest.raises(ValueError, match="pickup_unlock.csv"):
+        ws.pickup_requirement(io.StringIO("require_flag,set_flag\n" + row))
+    with pytest.raises(ValueError, match="pickup_unlock.csv"):
+        ws.pickup_requirement(io.StringIO("wrong,set_flag\n" + row))
+
+
+def test_pickup_unlock_guards_and_conflict(tmp_path):
+    code = unlock_template()
+    original = ws.instructions(code)
+    for pos in (0x34F3, 0x34FB, 0x48B8):
+        changed = original.copy()
+        del changed[pos]
+        assert not ws.has_pickup_unlock(changed)
+    rows = [ins.row() for ins in original.values()]
+    next(row for row in rows if row[0] == "0x34eb")[2] = "0x27e0"
+    with pytest.raises(ValueError, match="conflicting DP unlock"):
+        ws.build_code(code, listing(rows), unlock=tmp_path / "pickup_unlock.csv")
+    with pytest.raises(ValueError, match="no recognized DP update"):
+        ws.build_code(CODE, listing(ROWS), unlock=tmp_path / "pickup_unlock.csv")
+
+
 def pickup_template():
     """Only the operands and branch sites needed by the pickup editor."""
     code = bytearray(b"\x90" * 0x3500)

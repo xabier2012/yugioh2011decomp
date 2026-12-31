@@ -1038,9 +1038,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     are editable in 30 scripts. The bar test covers both flag states in
     ARM and a second boot after a 60 DP pickup in melonDS. The
     [range selector](formats/rpg_ws.md#choose-when-the-bar-pays-the-higher-dp-range)
-    can use the story milestone directly. The first of seven calls in
-    `black01` covers the original write of 0x29E8 in ARM. Check the
-    remaining callers and follow a normal transition to a pickup.
+    can use the story milestone directly. The [story requirement](formats/rpg_ws.md#change-the-story-requirement-for-higher-dp)
+    is editable on all seven routes in `black01`. The first route has a
+    melonDS dialogue check. Follow a normal transition to a pickup.
     The [trade menu check](formats/rpg_ws.md#opening-the-trade-menu)
     follows [all 19 direct writes](formats/rpg_ws.md#routes-to-the-black01-roll)
     into the roll using the saved story record. It covers all four flag combinations in

@@ -65,8 +65,8 @@ def check_grants(story, double):
                        True)
 
 
-def prepare(link):
-    """Put the sparkle ahead of the player and the save point behind them."""
+def prepare(link, *, black=False):
+    """Stage the bar pickup or the first black01 route in an isolated story save."""
     with ExitStack() as hooks:
         cart = StorySave(Replay(link), hooks)
         cart.store(cart.addr["gSaveLockId"], LOCK)
@@ -75,9 +75,13 @@ def prepare(link):
         cart.store(cart.profile + DUEL_POINTS, 100)
         cart.cpu.mem_write(cart.profile + 0x2E, b"\x01")
         cart.cpu.mem_write(cart.profile + 0x2A4, struct.pack("<H", 49))
-        cart.cpu.mem_write(cart.story + 4, b"data/bar01.ws\0")
-        for actor, z in ((0, -0x1D000), (7, -0x2D000), (4, -0xD000)):
-            cart.cpu.mem_write(cart.story + 0x390 + 12 * actor, struct.pack("<iii", -0xA000, 0, z))
+        if black:
+            cart.cpu.mem_write(cart.story + 4, b"data/black01.ws\0")
+            cart.call("Save_SetVariable", 0x27D8, 1)
+        else:
+            cart.cpu.mem_write(cart.story + 4, b"data/bar01.ws\0")
+            for actor, z in ((0, -0x1D000), (7, -0x2D000), (4, -0xD000)):
+                cart.cpu.mem_write(cart.story + 0x390 + 12 * actor, struct.pack("<iii", -0xA000, 0, z))
         for key, value in ((1, 1), (0x27E0, 1), (15, 7)):
             cart.call("Save_SetVariable", key, value)
         before = cart.backup.copy()

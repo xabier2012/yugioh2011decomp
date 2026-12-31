@@ -38,6 +38,7 @@ for recognized labels, backgrounds, pickups and race calls.
 * [`paths.csv`](#edit-resource-paths) lets you redirect individual resource
   paths while keeping the binary data file intact.
 * [`pickup_dp.csv`](#change-the-dp-range-of-a-sparkling-item) sets both DP ranges for sparkling items.
+* [`pickup_unlock.csv`](#change-the-story-requirement-for-higher-dp) selects the condition that sets the high-range flag in `black01`.
 * [`campaign_duels.csv`](#change-the-opponent-after-wests-invitation) selects
   West or Nico for the two `kch01` invitations.
 * [`shop_duels.csv`](#choose-who-starts-a-shop-duel) sets the opening turn,
@@ -3449,8 +3450,8 @@ original build. In the 97 European scripts the only direct write to
 0x27D9 clear, the call at 0x4821 enters 0x34E3. After a 90-tick wait,
 0x34EE reads 0x2C0F. If set, 0x34FB sets 0x29E8. Otherwise the old
 value survives. The linked ARM check covers both initial values under
-both conditions, up to the next read at 0x3501. It exercises the first
-of seven calls to 0x34E3. The script index excludes indirect writes
+both conditions, up to the next read at 0x3501. It exercises all seven
+calls to 0x34E3 and two paths that skip the update. The script index excludes indirect writes
 and native resets.
 
 The end of the `pit01` sequence sets 0x27E0 at 0x5623 and 0x2C0F at
@@ -3476,6 +3477,84 @@ The English receipt changes from 30 to 60 DP. The ARM loader reads
 130 and 160 DP respectively and an empty collection in both saves.
 Restore `flag_29e8`, the original ranges and the two roll operands.
 Run `ninja pac-sha1` before restoring the previous configure options.
+
+##### Change the story requirement for higher DP
+
+Use `pickup_unlock.csv` in `black01` to change when the story sets
+0x29E8. This affects subsequent pickups that read that flag. Keep the
+bar's `pickup_dp.csv` unchanged. The [range selector](#choose-when-the-bar-pays-the-higher-dp-range)
+is a separate edit that can bypass this story step.
+
+Export a fresh copy. The builder still accepts older exports without
+the table. Preserve your previous configuration for restoration.
+
+```sh
+ninja sha1
+python tools/rpg_ws.py export extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/black01.lzws ../unlock/RPG_SCRIPT_J/black01.lzws
+python tools/configure.py eur --rpg-ws ../unlock
+ninja pac-sha1
+python tools/check_story_pickup.py build/eur --activation
+```
+
+In `../unlock/RPG_SCRIPT_J/black01.lzws/pickup_unlock.csv`, replace
+`flag_2c0f` with `flag_27e0`. Keep the second column fixed.
+
+```csv
+require_flag,set_flag
+flag_27e0,flag_29e8
+```
+
+```sh
+ninja pac
+python tools/check_story_pickup.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --activation-27e0
+```
+
+Only the operand at 0x34EC–0x34ED changes. The other test of 0x2C0F at
+0x3518 stays intact. The builder rejects conflicting changes to this update
+in `code.csv`. A successful check sets 0x29E8. A failed check leaves its
+previous value alone. To see the difference, start with 0x29E8 clear and
+opposite values for 0x27E0 and 0x2C0F.
+
+The [ARM check](../../tools/check_story_pickup.py) starts at slot 3.
+It tests the routes in order. The first matching pair calls 0x34E3.
+
+| Call | Must be set | Must be clear |
+| --- | --- | --- |
+| 0x4821 | 0x27D8 | 0x27D9 |
+| 0x483B | 0x27FA | 0x27DA |
+| 0x4854 | 0x281F | 0x27DB |
+| 0x486D | 0x2846 | 0x27DC |
+| 0x4886 | 0x2870 | 0x27DD |
+| 0x489F | 0x289A | 0x27DE |
+| 0x48B8 | 0x28CB | 0x27DF |
+
+Each call is checked with both values of the prerequisite and both
+previous values of 0x29E8. If no pair matches, execution reaches the
+read at 0x48BE without the update. The test transfers the two results
+from the first route with 0x29E8 initially clear into isolated bar runs.
+The bar pays 30–50 DP or 50–100 DP. This verifies the range endpoints,
+balance cap and caption separately from travel between the maps.
+
+**Observe the write in Windows melonDS 1.1.** In a disposable copy
+of `black01.lzws/code.csv`, temporarily change the operand at 0x3518
+from 0x2C0F to 0x29E8 and the target at 0x3522 from 0x35F3 to 0x3564.
+This makes the next dialogue identify the flag state. Use the same
+two changes for both runs. The test starts on the first route with
+0x27E0 set and both 0x2C0F and 0x29E8 clear.
+
+```sh
+# Start with flag_2c0f in pickup_unlock.csv.
+ninja pac
+python tools/check_story_pickup.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --activation --melonds C:/tools/melonDS.exe
+# Change only the requirement to flag_27e0.
+ninja pac
+python tools/check_story_pickup.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --activation-27e0 --melonds C:/tools/melonDS.exe
+```
+
+The first message changes from system 1050 (clear) to 1051 (set).
+The test stops there. These messages are temporary indicators. Restore
+both `code.csv` operands and `flag_2c0f`, run `ninja pac-sha1`, restore
+your previous configure options and run `ninja sha1 pac-sha1`.
 
 ##### Opening the trade menu
 

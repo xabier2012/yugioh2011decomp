@@ -691,7 +691,8 @@ def insert_choices(template: bytes, code: bytes, stream: TextIO, *, added=()) ->
     return bytes(result)
 
 
-def build_code(code: bytes, stream: TextIO, *, pickup: Path | None = None) -> bytes:
+def build_code(code: bytes, stream: TextIO, *, pickup: Path | None = None,
+               unlock: Path | None = None) -> bytes:
     reader = csv.reader(stream, strict=True)
     if next(reader, None) != FIELDS:
         raise ValueError(f"expected CSV header {','.join(FIELDS)}")
@@ -729,6 +730,13 @@ def build_code(code: bytes, stream: TextIO, *, pickup: Path | None = None) -> by
             raise ValueError(f"line {line}: {error}") from error
     if len(seen) != len(original):
         raise ValueError(f"missing instruction at {min(original.keys() - seen):#x}")
+    if unlock is not None:
+        if not has_pickup_unlock(original):
+            raise ValueError("no recognized DP update for pickup_unlock.csv")
+        if result[0x34E3:0x3504] != code[0x34E3:0x3504]:
+            raise ValueError("conflicting DP unlock edits in code.csv")
+        with unlock.open(encoding="utf-8-sig", newline="") as table:
+            struct.pack_into("<H", result, 0x34EC, pickup_requirement(table))
     if pickup is not None:
         if not has_pickup_dp(original):
             raise ValueError("no recognized DP pickup for pickup_dp.csv")
@@ -1158,6 +1166,40 @@ def build_memory_prizes(script: Script, code: bytes, data: bytes, stream: TextIO
     return bytes(output)
 
 
+# The seven routes in black01 share one conditional write to the pickup flag.
+UNLOCK_FLAGS = {"flag_2c0f": 0x2C0F, "flag_27e0": 0x27E0}
+UNLOCK_FIELDS = ["require_flag", "set_flag"]
+
+
+def has_pickup_unlock(listing: dict[int, Instruction]) -> bool:
+    block = (
+        (0x34E5, "mov ax, imm16", 90), (0x34E8, "call target16", 0x1F39),
+        (0x34EB, "mov ax, imm16", 0x2C0F), (0x34EE, "call target16", 0x1D65),
+        (0x34F1, "test ax, ax", None), (0x34F3, "je target8", 0x34FE),
+        (0x34F5, "mov ax, imm16", 0x29E8), (0x34F8, "mov bx, imm16", 1),
+        (0x34FB, "call target16", 0x1D41), (0x34FE, "mov ax, imm16", 0x27D8),
+        (0x3501, "call target16", 0x1D65),
+    )
+    for offset, text, value in block:
+        ins = listing.get(offset)
+        if ins is None or (ins.text, ins.value) != (text, value):
+            return False
+    return all((ins := listing.get(site)) is not None and (ins.text, ins.value) == ("call target16", 0x34E3)
+               for site in (0x4821, 0x483B, 0x4854, 0x486D, 0x4886, 0x489F, 0x48B8))
+
+
+def pickup_requirement(stream: TextIO) -> int:
+    reader = csv.reader(stream, strict=True)
+    if next(reader, None) != UNLOCK_FIELDS:
+        raise ValueError("expected require_flag,set_flag in pickup_unlock.csv")
+    row = next(reader, [])
+    if len(row) != 2 or next(reader, None) is not None:
+        raise ValueError("expected one pair of flags in pickup_unlock.csv")
+    if row[0] not in UNLOCK_FLAGS or row[1] != "flag_29e8":
+        raise ValueError("pickup_unlock.csv requires flag_2c0f or flag_27e0 and must set flag_29e8")
+    return UNLOCK_FLAGS[row[0]]
+
+
 # Sparkling item, DP branch. Each path adds the same minimum to the
 # 32-bit payment and to the caption register (a sign-extended byte).
 PICKUP_FLAGS = {"flag_29e8": 0x29E8, "flag_27e0": 0x27E0}
@@ -1218,7 +1260,7 @@ def export(source: Path, output: Path, *, paths_only: bool = False, labels_only:
     supplemental = paths_only or labels_only or backgrounds_only
     files = ("code.csv", "data.bin", "paths.csv", "label.csv", "backgrounds.csv", "before_wait.csv",
              "before_message.csv", "message_if.csv", "message_choice.csv", "race_courses.csv", "race_limits.csv",
-             "shop_duels.csv", "memory_prizes.csv", "campaign_duels.csv", "pickup_dp.csv")
+             "shop_duels.csv", "memory_prizes.csv", "campaign_duels.csv", "pickup_dp.csv", "pickup_unlock.csv")
     if paths_only:
         files = ("paths.csv",)
     elif labels_only:
@@ -1260,6 +1302,11 @@ def export(source: Path, output: Path, *, paths_only: bool = False, labels_only:
                                  ("message_if.csv", CONDITION_FIELDS), ("message_choice.csv", CHOICE_FIELDS)):
                 with (folder / name).open("x", encoding="utf-8", newline="") as stream:
                     csv.writer(stream, lineterminator="\n").writerow(header)
+            if has_pickup_unlock(listing):
+                with (folder / "pickup_unlock.csv").open("x", encoding="utf-8", newline="") as stream:
+                    writer = csv.writer(stream, lineterminator="\n")
+                    writer.writerow(UNLOCK_FIELDS)
+                    writer.writerow(("flag_2c0f", "flag_29e8"))
             if has_pickup_dp(listing):
                 with (folder / "pickup_dp.csv").open("x", encoding="utf-8", newline="") as stream:
                     writer = csv.writer(stream, lineterminator="\n")
@@ -1327,8 +1374,9 @@ def build(template: Path, folder: Path, output: Path, *, extra: Path | None = No
     shop = folder / "shop_duels.csv"
     prizes = folder / "memory_prizes.csv"
     pickup = folder / "pickup_dp.csv"
+    unlock = folder / "pickup_unlock.csv"
     inputs = (template, listing, binary, paths, label, backgrounds, writes, messages, conditions, choices, courses, limits,
-              campaign, shop, prizes, pickup)
+              campaign, shop, prizes, pickup, unlock)
     if price is not None:
         inputs += (price,)
     if card_ids is not None:
@@ -1357,7 +1405,8 @@ def build(template: Path, folder: Path, output: Path, *, extra: Path | None = No
         with label.open(encoding="utf-8-sig", newline="") as stream:
             data = build_label(script, data, stream)
     with listing.open(encoding="utf-8-sig", newline="") as stream:
-        code = build_code(script.code, stream, pickup=pickup if pickup.exists() else None)
+        code = build_code(script.code, stream, pickup=pickup if pickup.exists() else None,
+                          unlock=unlock if unlock.exists() else None)
     if campaign.exists():
         with campaign.open(encoding="utf-8-sig", newline="") as stream:
             data = build_campaign_duels(script, code, data, stream)

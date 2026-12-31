@@ -1106,7 +1106,7 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                         for optional in ("paths.csv", "label.csv", "backgrounds.csv", "before_wait.csv",
                                          "before_message.csv", "message_if.csv", "message_choice.csv",
                                          "race_courses.csv", "race_limits.csv", "shop_duels.csv", "campaign_duels.csv",
-                                         "pickup_dp.csv"):
+                                         "pickup_dp.csv", "pickup_unlock.csv"):
                             if (folder / optional).is_file():
                                 sources.append((folder / optional).as_posix())
                         script_options = {}

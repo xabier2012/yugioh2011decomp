@@ -798,6 +798,13 @@ This checks all five object indices, the equipment flag, result export,
 the direct story return and the DP balance on success and failure.
 The script replay bypasses item presentation and scene handlers.
 
+For the [mode 5 results screen](formats/race.md#change-the-results-screen-award),
+change the first award to 125, build `ninja mod` and run
+`python tools/check_race_pattern.py build/eur --edited build/eur/mod --screen-awards 125 150 200`.
+The linked test calls the row and total formatters, repeats the total
+on the same screen and checks a near-full balance. It supplies the
+screen state. It also checks mode 1 and both screen flags on a loss.
+
 For the [KPC-200 pickup bonus](formats/race.md#choose-which-controllers-multiply-race-pickups),
 set bits 1 and 7 in `PICKUP_BONUS_CONTROLLERS`, build `ninja mod`
 and run both commands with the same controller list.

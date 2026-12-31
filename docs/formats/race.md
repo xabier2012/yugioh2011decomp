@@ -1303,6 +1303,56 @@ same-input comparison and the direct story payout were checked in ARM.
 Restore 3, the script and the original configure options. Run
 `ninja sha1 mod` and, if using the temporary script, `ninja pac-sha1`.
 
+## Change the results screen award
+
+The mode 5 screen adds a fixed award for the object pattern to the
+pickup sum and other race bonuses. In [race_award.c](../../src/ov034/race_award.c),
+change the first entry of `gRacePatternAwards` from 100 to 125.
+Patterns 1 and 2 pay 150 and 200. Leave the trailing 15 alone.
+Only patterns 0 through 2 have been verified. Use small nonnegative
+amounts and keep the sum within the signed 32-bit range.
+
+```sh
+ninja mod
+python tools/check_race_pattern.py build/eur --edited build/eur/mod --screen-awards 125 150 200
+```
+
+The check reuses the reports from [five contacts](#change-course-5-pickup-values)
+and supplies the screen state. One life point rounds down to zero DP.
+The fixture suppresses equipment points and other bonuses.
+
+| Pattern 0 | Pickups after export | Original total | Edited total |
+| --- | ---: | ---: | ---: |
+| Standard | 160 | 260 | 285 |
+| Triple pickups | 480 | 580 | 605 |
+
+The multiplier applies only to the pickups. The row formatter returns
+the award and writes its decimal text. The total routine at 0x0215F280
+adds the full pickup word at report +0x38 and credits the profile once.
+The flag at 0x021639B8 stays set on a second draw. At 9,999,998 DP the
+balance gains just one point and the text still shows the full total.
+Mode 1 excludes both terms. A loss bypasses the screen even with bit 0
+of 0x020B9140 set. The direct story return still uses variable 21.
+
+**Controlled comparison in melonDS.** Start a fresh [temporary course 5
+race](#choose-the-course-5-object-pattern) for each build. Use pattern 0,
+the loaner and the [prepared contact](#change-course-5-pickup-values).
+Copy the eight elapsed bytes at settings +0x10 to the limit at +0x18.
+At the return from `Race_ExportResult`, check mode 5 and both low bits
+of 0x020B9140 clear. Set only bit 0 to request the screen. Read the
+return value of `RaceScreen_FormatPatternAward` and compare the decimal
+buffer passed in r0 to 0x0215F280 with the change at `gSaveProfile` +0x28.
+
+Both runs started at zero DP, collected 20 and had 34 other points.
+The row changed from 100 to 125. The total and the new balance went
+from 154 to 179. The paid flag changed from zero to one in each run.
+
+This exercises the payment with the screen forced on. The guard covers
+redraws within one visit. A new screen resets it. Do not combine this
+test with the `black01` payment or assume the normal story opens this
+screen. Restore 100, the script and configure options, then run
+`ninja sha1 mod pac-sha1`.
+
 ## Change course 5 pickup values
 
 Edit `gRacePickupValues` in [race_pickups.c](../../src/ov029/race_pickups.c).
@@ -1351,8 +1401,9 @@ The test supplies mode 5, contacts and the finish conditions. It passes
 the exported report to 0x0215D220 with the intermediate screen disabled,
 then replays the script from 0x4225 with the resulting variables 8 and
 21. It clears the five optional item slots and skips scene handlers.
-The VM and the balance writes run in linked ARM code. The separate
-results screen and the full trip from `lan03` remain untested here.
+The VM and the balance writes run in linked ARM code. The
+[results screen](#change-the-results-screen-award) is a separate test.
+The full trip from `lan03` remains untested.
 
 **Controlled contact in melonDS.** Use the [temporary course 5 request](#choose-the-course-5-object-pattern)
 below with pattern 0 for both runs. Build `ninja mod pac` after each

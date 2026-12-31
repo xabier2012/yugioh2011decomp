@@ -1,4 +1,4 @@
-"""Check course 5 object selection, pickup values and story DP."""
+"""Check course 5 object selection, pickup values and DP on both return paths."""
 
 import argparse
 import struct
@@ -250,6 +250,51 @@ def check_results(game, context, driver, options, result, effects):
         expect("shared report", cpu.mem_read(addr["gRaceState"] + 0x14, 4), struct.pack("<I", result))
 
 
+def screen_rewards(link, reports, awards):
+    """Run the breakdown and total formatters on one initialized results screen."""
+    game = race_machine(link, "ov034")
+    cpu, addr = game.cpu, game.addr
+    result = addr["data_020b6d90"]
+    state = addr["data_ov034_021639a4"]
+    dp = addr["gSaveProfile"] + DUEL_POINTS
+    text = 0x02240000
+
+    def store(address, value):
+        cpu.mem_write(address, struct.pack("<I", value))
+
+    def check_text(value):
+        expected = f"{value}\0".encode()
+        expect("formatted DP", cpu.mem_read(text, len(expected)), expected)
+
+    # The fixture has one life point and no boosts. Suppress the four
+    # equipment bonuses and give the unconditional placement lookup a valid index.
+    cpu.mem_write(addr["gSaveProfile"] + 0x31, b"\x01" * 4)
+    store(state + 8, 1)
+    for report, pickups in reports:
+        cpu.mem_write(result, report)
+        for pattern, award in enumerate(awards):
+            store(result + 0x34, pattern)
+            store(result + 4, 5)
+            store(dp, 1234)
+            expect("pattern award", game.call("RaceScreen_FormatPatternAward", text, thumb=False), award)
+            check_text(award)
+            expect("unpaid breakdown", cpu.mem_read(dp, 4), struct.pack("<I", 1234))
+            # Mode 1 excludes both pickups and the pattern award.
+            for mode, initial in ((5, 1234), (5, MAX_DP - 1), (1, 1234)):
+                store(result + 4, mode)
+                store(dp, initial)
+                store(state + 0x14, 0)
+                total = pickups + award if mode == 5 else 0
+                expected = min(MAX_DP, initial + total)
+                for draw in ("first draw", "redraw"):
+                    cpu.mem_write(text, b"\xff" * 16)
+                    game.call("func_ov034_0215f280", text, thumb=False)
+                    check_text(total)
+                    expect(f"balance on {draw}", cpu.mem_read(dp, 4), struct.pack("<I", expected))
+                    expect(f"paid flag on {draw}", cpu.mem_read(state + 0x14, 4), struct.pack("<I", 1))
+            print(f"screen pattern {pattern}: {award} + {pickups} = {award + pickups} DP, paid once")
+
+
 def story_rewards(link, reports):
     """Feed exported results into overlay 34 on the direct return path."""
     game = race_machine(link, "ov034")
@@ -268,10 +313,12 @@ def story_rewards(link, reports):
         struct.pack_into("<I", test, 0x38, total)
         cases.append((bytes(test), total))
     for report, total in cases:
-        for won in (True, False):
+        # A failed race bypasses the screen even when requested.
+        for flags in (0, 2, 3):
+            won = flags == 0
             cpu.mem_write(addr["data_020b6d90"], report)
             store(effects + 0x2C, 0x10001)
-            store(effects + 0x34, 0 if won else 2)
+            store(effects + 0x34, flags)
             cpu.mem_write(addr["gOverlayState"], bytes(0x28))
             store(addr["gOverlayContext"], 0x02240000)
             store(dp, 1234)
@@ -338,12 +385,16 @@ def main():
                         help="expected values before the export multiplier")
     parser.add_argument("--bonus-controllers", type=int, nargs="*", choices=range(1, 8), default=(7,),
                         help="slot 2 IDs with the pickup bonus, empty for none")
+    parser.add_argument("--screen-awards", type=int, nargs=3, default=(100, 150, 200), metavar=("P0", "P1", "P2"),
+                        help="mode 5 results screen awards for patterns 0 through 2")
     parser.add_argument("--multiplier", type=int, default=3, help="expected bonus factor in Race_ExportResult")
     args = parser.parse_args()
     if not 0 <= args.multiplier <= 0xFFFFFFFF:
         parser.error("multiplier must fit in an unsigned 32-bit word")
     if any(not 0 <= v <= 0xFFFFFFFF for v in args.values):
         parser.error("pickup values must fit in unsigned 32-bit words")
+    if any(not 0 <= award <= MAX_DP for award in args.screen_awards):
+        parser.error("screen awards must be between 0 and 9999999 DP")
     if args.pattern and not args.edited:
         parser.error("supply --edited with a nonzero pattern")
     link = args.edited or args.base
@@ -351,6 +402,7 @@ def main():
     reports = check_objects(link, settings, args.pattern, args.values, args.multiplier, args.bonus_controllers)
     if sum(args.values) * max(1, args.multiplier) > 32767:
         print("Warning: the pickup total exceeds the positive story variable range")
+    screen_rewards(link, reports, args.screen_awards)
     payout = Payout(link, pac.nitrofs_files((link / ROM).read_bytes()))
     payout.rewards = sorted(set(story_rewards(link, reports)))
     payout.story_requests("black01", False)

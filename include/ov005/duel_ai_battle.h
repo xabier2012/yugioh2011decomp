@@ -31,6 +31,19 @@ typedef struct {
     /* 0x04 */ DuelAIBattleResult best;
 } DuelAIAttackSearch;
 
+typedef struct {
+    /* 0x00 */ u8 unk_00[0x60];
+    /* 0x60 */ s8 cursor;
+    /* 0x61 */ s8 count;
+    /* 0x62 */ u8 attackers[5];
+    /* 0x67 */ u8 flags;
+    /* 0x68 */ DuelAIAttackSearch search;
+} DuelAIAttackPlan;
+
+s32 DuelAI_UpdateAttackPlan(s32 side, u32 excluded, s32 mode, s32 option, BOOL yieldAfterInit,
+                            DuelAIAttackPlan *plan);
+s32 DuelAI_ChooseAttacker(s32 side, s32 mode, s32 option);
+
 s32 DuelAI_AdvanceAttackSearch(s32 side, s32 attacker, u32 excluded, s32 mode, BOOL force, s32 option,
                                DuelAIAttackSearch *search);
 s32 DuelAI_ChooseAttackTarget(s32 side, s32 attacker, DuelAIBattleResult *best, u32 excluded, s32 mode,

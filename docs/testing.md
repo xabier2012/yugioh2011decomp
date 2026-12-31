@@ -476,6 +476,15 @@ both player records after the simulation. Monster Reborn leaves
 0x148012EA in the unused slot at +0x560, after the one active
 graveyard entry. The test checks that word separately.
 
+To [decline an attack](shift.md#pass-instead-of-attacking-with-one-monster),
+run `python tools/check_attack_target.py build/eur/mod --pass-guaiba`
+with the attacker edit. Run again with `--salida` in place of
+`--pass-guaiba` for the other shop opponent. Add `--fixed-deal` to both
+commands if the story code sets the seed and first turn. The test
+checks 66 calls to the attacker selector and both planner calls.
+The Narumi case also tests one and two candidates, a different
+attacker and the mode and option boundaries.
+
 For [AI attack targets](shift.md#choose-the-defender-for-an-ai-attack),
 run `python tools/check_attack_target.py build/eur`. Pass
 `build/eur/shift-ov005` for the moved overlay. Use `build/eur/mod` and

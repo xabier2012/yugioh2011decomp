@@ -27,6 +27,14 @@ src/ov005/duel_ai_attack_search.c:
     complete
     .text       start:0x022f28d0 end:0x022f2948
 
+src/ov005/duel_ai_attack_plan.c:
+    complete
+    .text       start:0x022f3b78 end:0x022f3b94
+
+src/ov005/duel_ai_attacker.c:
+    complete
+    .text       start:0x02307a60 end:0x02307a88
+
 src/ov005/duel_ai_turtle.c:
     complete
     .text       start:0x0230f2fc end:0x0230f320

@@ -8728,6 +8728,54 @@ prepared positions. The test stops short of an actual attack or a live
 AI turn. Restore 0, run `ninja sha1 mod` and repeat the check without
 `--prefer-idol`. Each build must reject the other prediction.
 
+#### Pass instead of attacking with one monster
+
+Set `DUEL_AI_PASS_ATTACKER` in
+[duel_ai_attacker.c](../src/ov005/duel_ai_attacker.c) to `0x20CD` for
+Jurrac Guaiba. This changes the answer **after** the AI has selected
+an attacker. If the chosen monster has that physical card ID, the AI
+returns −1 (no attacker). It does not try the runner-up. The rule
+applies on the active side in phase 3 with both mode and option zero.
+It can affect any opponent using that query. Zero disables the edit.
+
+Use the [same two summons](#choose-the-defender-for-an-ai-attack) in
+both builds. Leave `DUEL_AI_PREFERRED_DEFENDER` at zero and set the
+story first turn to 0 and seed to 44967 as in that example. Start
+with `DUEL_AI_PASS_ATTACKER` at zero.
+
+```sh
+ninja mod
+python tools/check_attack_target.py build/eur/mod --fixed-deal --save ../guaiba.sav
+```
+
+With a fresh copy of the save, enter the shop duel in melonDS. Special
+Summon Gilasaurus, Normal Summon Skull Servant and end the turn.
+Guaiba attacks Gilasaurus for 300 damage. Now set the attacker option
+to 0x20CD, rebuild and repeat with another copy.
+
+```sh
+ninja mod
+python tools/check_attack_target.py build/eur/mod --fixed-deal --pass-guaiba
+python tools/check_attack_target.py build/eur/mod --fixed-deal --salida
+```
+
+Narumi still summons Guaiba and enters the Battle Phase. She moves
+on to Main Phase 2 without attacking. Both monsters survive and both
+players have 8000 LP at the start of turn 3. The second command checks
+Salida with the same player deck in ARM. She passes in both builds.
+
+The [ARM test](../tools/check_attack_target.py) intercepts file access
+and presentation. It follows Narumi's turn from the deal, then tests
+copies of the position immediately before the attacker query. Changing
+Guaiba to Laquari keeps the attack available. Adding Laquari in the next
+zone leaves Guaiba first in the plan. The edit still returns −1. Modes
+−1 and 1 and option 1 retain the original result. These position checks
+do not establish how other cards or mandatory attacks behave.
+
+Restore all three assignments, run `ninja sha1 mod` and check
+`python tools/check_attack_target.py build/eur/mod`. The unmodified
+selector must again produce the attack on Gilasaurus.
+
 #### Choose the defender for an AI attack
 
 To make Narumi attack Skull Servant instead of Gilasaurus, set

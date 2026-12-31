@@ -3430,6 +3430,36 @@ signed words in 0x021793E8–0x021793F8. In the [early start mod](formats/race.m
 the resized function moves to the end of overlay 29 text. The
 original slot stays reserved to keep neighboring code in place.
 
+## Overlay 5 attacker selection
+
+The stock linker layout masks 46 missing Thumb calls to 0x02307A60.
+They still reach the old address when
+[the attacker selector](shift.md#pass-instead-of-attacking-with-one-monster)
+moves to the end of overlay 5. Scan halfwords in the original overlay
+from 0x022C5900 to 0x023914B8. For each pair matching
+`word & 0xF800F800 == 0xF800F000`, decode the Thumb BL displacement
+and keep calls to 0x02307A60. The 65 sites include 19 existing records.
+For each remaining address below, insert
+`from:<site> kind:thumb_call to:0x02307a60 module:overlay(5)` in
+address order in `config/eur/arm9/overlays/ov005/relocs.txt`.
+Use lowercase hexadecimal in the file.
+
+```text
+0x02307A44 0x023131C0 0x023143AA 0x023146F0 0x02316C2A 0x023187A4
+0x0231A360 0x0231BBF8 0x02322B36 0x023232EC 0x0232388A 0x02323C02
+0x0232759C 0x02327976 0x0232A2D2 0x0232A8B4 0x0232CF2C 0x0232CFCE
+0x0232DFE0 0x0232E366 0x0232EA92 0x02330542 0x023320E4 0x02334468
+0x02337B0E 0x02337B52 0x02360EEC 0x0236FF80 0x023709C4 0x02370CF2
+0x02370DB6 0x0237271A 0x02373BE4 0x02377C12 0x02377F04 0x02378370
+0x0237846C 0x023789E6 0x02379116 0x0237A0E6 0x0237A3AE 0x0237A4B4
+0x0237ABFC 0x0238A46C 0x0238A9F0 0x0238F87A
+```
+
+The [attack check](../tools/check_attack_target.py) verifies the
+destination of all 65 calls plus the controller call from 0x0226A938
+in overlay 3. Check both the shifted overlay and the grown selector.
+The plan update at 0x022F3B78 already had both of its calls recorded.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

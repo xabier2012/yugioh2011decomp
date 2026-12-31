@@ -39,6 +39,10 @@ listed script directly, for example
 [edit-specific flags](shift.md#change-the-fossil-dig-level-limit) when
 testing a modified build. The ordinary shop job uses the original turn
 selection. Use the fixed-deal shop test to compare the first spell.
+For the [West draw reward](formats/rpg_ws.md#award-spore-on-a-draw-with-west),
+run `check_campaign_return.py` on the base and PAC builds. It checks all
+three results for both invitations. Add `--melonds` and the executable
+path to watch both returns from a staged draw.
 For the [West to Nico edit](formats/rpg_ws.md#change-the-opponent-after-wests-invitation),
 run `check_campaign_duels.py` with the base and PAC directories. Add
 `--melonds` and the executable path to compare the event 10 panels.

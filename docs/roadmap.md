@@ -357,6 +357,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    while preserving both player decks and Salida's setup.
    [Change the opponent for one campaign invitation](formats/rpg_ws.md#change-the-opponent-after-wests-invitation)
    without changing the map dialogue or the other duel.
+   [Grant Spore for a draw](formats/rpg_ws.md#award-spore-on-a-draw-with-west)
+   while keeping the result and Nico's next invitation.
    [Set starting DP](formats/save.md#change-starting-duel-points) and
    compare New Game with Continue from an earlier save in melonDS.
    [Cap download counters](formats/save.md#limit-downloaded-duel-results)

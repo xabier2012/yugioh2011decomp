@@ -559,7 +559,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
          hint_display=None, banish_target=False, summon_turn=None, deal_order=None, take_double=False, triple=False,
          marker_column=None, hand_repeat=None, marker_min=None, charity_draw=None, charity_text=False,
          charity_keep=1, robo_return=None, charity_min=None, sanctity_hand=None, sanctity_empty=False,
-         starter_card=None, versus=None):
+         starter_card=None, campaign=None):
     duel_row = 1 if salida else 2
     invitation = 0xC101821A if salida else 0xAC0C5A72
     spells = SALIDA_SPELLS if salida else SPELLS
@@ -605,12 +605,12 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
             elif crc(STORY) == STEPS[4][2] and crc((55, 197, 196, 211)) == 0x515D3645:
                 advance(1.5)
                 phase = "shop counter" if salida else "shop return"
-                if versus is not None:
-                    phase = "campaign duel"
+                if campaign is not None:
+                    phase = "campaign"
                 if resume and not hint_display:
                     phase = "walk to counter"
-        elif phase == "campaign duel":
-            return versus(crc)
+        elif phase == "campaign":
+            return campaign(crc, advance)
         elif phase == "walk to counter":
             if at_save_point(screen):
                 time.sleep(1.6)
@@ -1183,6 +1183,8 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
 
     timeout = 270 if collect else 220 if after_win or reply or summon_turn else 155
     if not run_window(root, timeout, inspect):
+        if campaign is not None:
+            raise SystemExit(f"timeout waiting for {phase} in the campaign check")
         raise SystemExit(f"timeout waiting for {phase} with {count} extra cards")
 
 

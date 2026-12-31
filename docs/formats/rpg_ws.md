@@ -4324,6 +4324,63 @@ establish which duel comes first in a new campaign.
 
 Restore `10,West`, run `ninja pac-sha1` and restore your configure options.
 
+### Award Spore on a draw with West
+
+A win, a loss and a draw all advance West's event. To give the player
+the one-time Spore reward on a draw as well as a win, change the draw
+branch in `kch01`. This also plays West's **victory dialogue** and
+skips the write of 1 to `0x29EA` normally shared by losses and draws.
+The recorded result stays a draw. Nico's own event still requires a
+win for Krebons.
+
+Start in a new directory and save your existing configure options.
+
+```sh
+python tools/rpg_ws.py export extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/kch01.lzws ../west-test/RPG_SCRIPT_J/kch01.lzws
+python tools/configure.py eur --rpg-ws ../west-test
+ninja sha1 pac-sha1
+```
+
+In `../west-test/RPG_SCRIPT_J/kch01.lzws/code.csv`, find instruction
+`0x387e`. Change its target from `0x3a63` to `0x3891`. The row becomes
+
+```csv
+0x387e,jmp target16,0x3891
+```
+
+```sh
+ninja pac
+python tools/check_campaign_return.py build/eur build/eur/pac --melonds C:/tools/melonDS.exe
+```
+
+The [check](../../tools/check_campaign_return.py) expects just this
+two-byte displacement to change. Omit `--melonds` for the file and ARM
+tests alone. Restore `0x3a63`, run `ninja pac-sha1` and restore your
+configure options.
+
+**How the return works.** Slot 3 of `kch01` reads event variable 3
+and return flag `0x2728`, then clears both. Variable 4 holds 1 for
+a win, 2 for a loss and 3 for a draw. The event selects the response,
+even when [changing the opponent](#change-the-opponent-after-wests-invitation).
+An ARM run with Nico in event 10 still followed West's response.
+
+| Event | Result read | First reply for win / loss / draw in the original | One-time reward | Progress for all three results |
+| --- | --- | --- | --- | --- |
+| 10, West | 0x3876 | 219, lines 15 / 18 / 70 | Spore, CID 0x225B, flag 0x4EE8 | Command 0x902 sets 0x27E9 and records event 266 |
+| 20, Nico | 0x3C05 | 220, lines 28 / 30 / 72 | Krebons, CID 0x1E24, flag 0x4EE9 | Command 0x900 sets 0x27EA |
+
+The ARM test empties one or both decks before the first draw to produce
+each result. It skips the replay prompt and acknowledges presentation
+commands. The linked code handles the transition, script branches,
+card grant and progress writes. The test checks the collection,
+repeats the reward route with the claim flag set, and uses West's
+resulting story data to open and cancel Nico's invitation.
+
+In Windows melonDS 1.1 the same temporary English save resumes on the
+map after a draw. The original shows West and Nico discussing the draw.
+The edited build shows West offering the card, then the Spore picture
+and receipt. This screen test skips the duel and stops before saving.
+
 ### The shop duel presentation
 
 In `car01` the actor interaction starts at 0x4933. With flag 0x27E0 set,

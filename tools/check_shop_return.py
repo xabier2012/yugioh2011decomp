@@ -113,7 +113,8 @@ def transition(story, fields, memory, bonus, prizes, multiplier, clear_pairs, fi
         story.run(end + 0xC4, end + 0x114)
     expect("story request", request(), (31, 28, 1, addr["func_ov031_0215f568"]))
     save = bytes(cpu.mem_read(addr["gStorySave"], 0x4AC))
-    expect("return destination", save[4:18], b"data/car01.ws\0")
+    path = f"data/{story.field_script}.ws\0".encode("ascii")
+    expect("return destination", save[4:4 + len(path)], path)
     return save
 
 

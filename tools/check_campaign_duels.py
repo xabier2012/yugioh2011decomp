@@ -13,11 +13,12 @@ from pathlib import Path
 import pac
 import rpg_ws
 from check_deck_index import expected_deck
-from check_deck_redirect import DECK, Encounter, StoryDuel
+from check_deck_redirect import DECK, Encounter
 from check_display_cells import expect
 from check_melonds_shop import duel_session, start
 from check_melonds_shop import play as play_scene
 from check_rpg_paths import RETURN
+from check_shop_return import Encounter as ReturningDuel
 from check_starter_profile import NAMES, ROM
 from unicorn.arm_const import UC_ARM_REG_R0
 
@@ -25,7 +26,7 @@ WEST = Encounter(85, 219, b"West", "RPG089_1_West", 10, 0x37CA, 0x225A, 0x2284, 
 NICO = Encounter(86, 220, b"Nico", "RPG091_1_Nico", 20, 0x3BE3, 0x2346, 0x22C0, 0x3FE0, 8)
 
 
-class Campaign(StoryDuel):
+class Campaign(ReturningDuel):
     field_script = "kch01"
     skip_window = False
 
@@ -87,7 +88,7 @@ class Campaign(StoryDuel):
         expect("map request", self.word(self.state + 0x77C), 1)
 
 
-def play(link, files, invitation, opponent):
+def prepare(link, files, invitation, opponent):
     story = Campaign(link, files, extra_archives=("deck",))
     # Keep the original actor, event and return path even when changing the rival.
     encounter = invitation._replace(row=opponent.row, participant=opponent.participant,
@@ -100,14 +101,19 @@ def play(link, files, invitation, opponent):
     story.cpu.mem_write(profile + 0xEC, saved)
     story.cpu.mem_write(profile + 0x2438, struct.pack("<I", 1 << 8))
     story.cpu.mem_write(profile + 0x2448, b"Test\0")
-    story.select_loaded(encounter, encounter.stem, player)
+    decks = story.select_loaded(encounter, encounter.stem, player)
     expect("saved decks unchanged", story.cpu.mem_read(profile + 0xEC, len(saved)) == saved, True)
     expect("active mode", story.word(story.addr["gSaveProfileMode"]), 0)
     config = story.config
     name, value = (b"My Almighty Legend", 750) if opponent == WEST else (b"Pretty & Prettier", 780)
     expect("deck name", config[0x222:0x25C].split(b"\0")[0], name)
     expect("trophy value", struct.unpack_from("<H", config, 0x2DE)[0], value)
-    return config
+    return story, decks
+
+
+def play(link, files, invitation, opponent):
+    story, _ = prepare(link, files, invitation, opponent)
+    return story.config
 
 
 def check_screen(crc, opponent):
@@ -144,7 +150,7 @@ def run(link, edited, emulator):
         save = start(link, player, campaign_event=WEST.event)
         for folder, opponent in ((link, WEST), (edited, NICO)):
             with duel_session(emulator, folder / ROM, save) as root:
-                play_scene(root, None, None, versus=lambda crc, rival=opponent: check_screen(crc, rival))
+                play_scene(root, None, None, campaign=lambda crc, advance, rival=opponent: check_screen(crc, rival))
             print(f"{folder} melonDS OK: event 10, {opponent.name.decode()} in the turn contest", flush=True)
 
 

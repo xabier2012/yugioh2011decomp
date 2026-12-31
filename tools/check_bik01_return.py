@@ -1,7 +1,8 @@
 """Check the bike shop's win route and the dialogue for all three results.
 
 Run tools/check_bik01_return.py build/eur build/eur/pac/yugioh2011_eur.nds.
-Only event 780 should use the direct return in the edited ROM.
+Only event 780 should use the direct return in the edited ROM. With --prizes,
+keep all memory boards enabled and change only Richard's fourth prize.
 """
 
 import argparse
@@ -14,6 +15,7 @@ import rpg_ws
 from check_bik01_duels import GLOBE, LAGOON, RICHARD, BikeDuel
 from check_deck_redirect import SEED, record_encounter
 from check_display_cells import expect
+from check_memory_prizes import prize_files
 from check_rpg_paths import RETURN
 from check_shift import overlays
 from check_shop_return import ARCHIVE, Counter, check_results
@@ -51,7 +53,7 @@ class BikeCounter(Counter):
                 expect("cleared return flag", self.call("Save_GetVariable", 0x2728, thumb=True), 0)
 
 
-def verify(link, files, invitation, selector, bonus):
+def verify(link, files, invitation, selector, bonus, *, prizes=None):
     story = BikeDuel(link, files, extra_archives=("deck",))
     decks = story.select(invitation, invitation.stem)
     effects = story.addr["data_020b910c"]
@@ -59,14 +61,12 @@ def verify(link, files, invitation, selector, bonus):
     _, recorder, ordered = record_encounter(link, story, decks, 0, SEED)
     counter = BikeCounter(link, files)
     counter.opponent = invitation
-    check_results(link, story, recorder, ordered, counter, selector == 0, bonus)
+    check_results(link, story, recorder, ordered, counter, selector == 0, bonus, prizes)
     print(f"{invitation.event} selector {selector}: win, loss, draw and replies OK", flush=True)
     return story.config, counter.outcomes
 
 
-def run(link, edited):
-    rom = (link / "yugioh2011_eur.nds").read_bytes()
-    base = pac.nitrofs_files(rom)
+def direct_files(base, edited):
     changed = pac.nitrofs_files(edited.read_bytes())
     members = dict(pac.parse_pac(base[ARCHIVE]))
     script = rpg_ws.parse(members["duel01.lzws"])
@@ -77,10 +77,25 @@ def run(link, edited):
     expected = pac.pack_pac(list(members.items()))
     expect("only Richard's selector changed", changed == {**base, ARCHIVE: expected}, True)
 
+    return changed
+
+
+def run(link, edited, *, prizes=False):
+    rom = (link / "yugioh2011_eur.nds").read_bytes()
+    base = pac.nitrofs_files(rom)
+    changed = prize_files(base, edited, rom, event=780) if prizes else direct_files(base, edited)
     start, size, bss = overlays(rom)["ov042"][1:4]
     image = (link / "build/arm9_ov042.bin").read_bytes()
     expect("memory overlay size", len(image), size)
     bonus = start, image + bytes(bss)
+    if prizes:
+        original = verify(link, base, RICHARD, 12, bonus, prizes=False)
+        updated = verify(link, changed, RICHARD, 12, bonus, prizes=True)
+        expect("same setup and story outcomes", original == updated, True)
+        verify(link, changed, GLOBE, 13, bonus, prizes=False)
+        verify(link, changed, LAGOON, 14, bonus, prizes=False)
+        print("ARM OK: Richard 6350 to 4007, other boards unchanged, discovery and inventory checked")
+        return
     original = verify(link, base, RICHARD, 12, bonus)
     direct = verify(link, changed, RICHARD, 0, bonus)
     expect("same duel setup and return saves", original == direct, True)
@@ -92,5 +107,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("link", type=Path)
     parser.add_argument("edited", type=Path)
+    parser.add_argument("--prizes", action="store_true", help="check the Blue-Eyes prize instead of a direct return")
     args = parser.parse_args()
-    run(args.link, args.edited)
+    run(args.link, args.edited, prizes=args.prizes)

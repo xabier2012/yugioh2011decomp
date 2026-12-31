@@ -6,7 +6,6 @@ from dataclasses import replace
 import card_prop
 import pac
 import rpg_ws
-from check_deck_redirect import SALIDA
 from check_display_cells import expect
 from check_rpg_paths import STACK
 from check_shift import overlays
@@ -23,6 +22,14 @@ from unicorn.arm_const import (
 ARCHIVE = "Data_arc_pac/RPG_SCRIPT_J.pac"
 ORIGINAL = 5389
 BLUE_EYES = 4007
+# Independent expectations for the five invitations, including redirected opponents.
+BOARDS = {
+    760: (10, (5162, 8435, 8490, 7220, 5548, 4969)),
+    770: (11, (7570, 8187, 8188, ORIGINAL, 7202, 6963)),
+    780: (12, (4866, 8961, 8977, 6350, 7636, 4036)),
+    790: (13, (5099, 8095, 8088, 4899, 7018, 6970)),
+    800: (14, (6821, 8022, 8023, 4815, 7426, 7107)),
+}
 
 
 def memory_overlay(rom):
@@ -33,20 +40,21 @@ def memory_overlay(rom):
     return row, rom[start:end]
 
 
-def prize_files(files, rom, link_rom):
-    """Independently require exactly the fourth Salida prize edit in NitroFS."""
+def prize_files(files, rom, link_rom, *, event=770):
+    """Require only the fourth prize edit in Salida's or Richard's record."""
     if rom is None:
         return files
     members = dict(pac.parse_pac(files[ARCHIVE]))
     script = rpg_ws.parse(members["duel01.lzws"])
     data = bytearray(script.data)
-    expect("original fourth prize", struct.unpack_from("<H", data, 0x2A6E), (ORIGINAL,))
-    struct.pack_into("<H", data, 0x2A6E, BLUE_EYES)
+    offset = {770: 0x2A6E, 780: 0x2AAA}[event]
+    expect("original fourth prize", struct.unpack_from("<H", data, offset), (BOARDS[event][1][3],))
+    struct.pack_into("<H", data, offset, BLUE_EYES)
     members["duel01.lzws"] = replace(script, data=bytes(data)).pack()
     edited = rom.read_bytes()
     expect("memory overlay matches link", memory_overlay(edited) == memory_overlay(link_rom), True)
     actual = pac.nitrofs_files(edited)
-    expect("only Salida prize in NitroFS", actual == {**files, ARCHIVE: pac.pack_pac(list(members.items()))}, True)
+    expect(f"only event {event} prize in NitroFS", actual == {**files, ARCHIVE: pac.pack_pac(list(members.items()))}, True)
     return actual
 
 
@@ -98,12 +106,9 @@ def check_board(story, edited, multiplier, clear_pairs=None, fixed=False, hint=N
     cards = story.archives.members["bin2"]
     init_memory_cards(story, game, cards)
 
-    if story.encounter == SALIDA:
-        selector = 11
-        prizes = (7570, 8187, 8188, BLUE_EYES if edited else ORIGINAL, 7202, 6963)
-    else:
-        selector = 10
-        prizes = (5162, 8435, 8490, 7220, 5548, 4969)
+    selector, prizes = BOARDS[story.encounter.event]
+    if edited and story.encounter.event in (770, 780):
+        prizes = (*prizes[:3], BLUE_EYES, *prizes[4:])
     expect("script prizes", struct.unpack("<7I", cpu.mem_read(addr["gGameState"] + 0x14C4, 28)),
            (selector, *prizes))
     draws = []
@@ -251,7 +256,7 @@ def check_progression(story, game, prizes, multiplier, pairs, draws, notices, fi
     for cid in prizes:
         story.call("Card_SetOwnedCount", cid, 0, thumb=True)
     layout = (14, 14, 8, 15, 15, 16, 16, 7 if double_factor else 3, 13)
-    selector = 11 if story.encounter == SALIDA else 10
+    selector, _ = BOARDS[story.encounter.event]
     cpu.mem_write(saved, struct.pack("<22H", selector, *prizes, *layout, *([1] * 9)))
     cpu.mem_write(game, bytes(0x1000))
     put(0xA60, 8)

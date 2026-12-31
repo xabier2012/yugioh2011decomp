@@ -1196,10 +1196,23 @@ PRIZES = struct.Struct("<6H")
 UNCOLLECTIBLE = {0xD48, 0xDAC, *range(0xF3C, 0xF58), 0xF59, 0xF5B, *range(0xF5D, 0xF80), *range(0xF81, 0xF88)}
 
 
+def bike_prizes(script: Script) -> dict[int, tuple[str, int, int]]:
+    """Identify the three original boards by invitation, independent of opponent edits."""
+    rows = {}
+    for event, (offset, name) in campaign_duels(script, BIK01).items():
+        selector = BIK01.memory_selectors[event]
+        if struct.unpack_from("<H", script.data, offset + 0x2E)[0] != selector:
+            return {}
+        rows[event] = name, offset, selector
+    return rows
+
+
 def build_memory_prizes(script: Script, code: bytes, data: bytes, stream: TextIO, ids: Path | None) -> bytes:
     rows = shop_duels(script)
     if not rows or any(code[ip:ip + 9] != script.code[ip:ip + 9] for _, _, ip, _, _ in SHOP_DUELS):
         raise ValueError("shop duel calls differ from the template")
+    bike = bike_prizes(script)
+    rows.update(bike)
     reader = csv.reader(stream, strict=True)
     if next(reader, None) != PRIZE_FIELDS:
         raise ValueError(f"expected CSV header {','.join(PRIZE_FIELDS)}")
@@ -1211,10 +1224,13 @@ def build_memory_prizes(script: Script, code: bytes, data: bytes, stream: TextIO
     output = bytearray(data)
     for line, row in enumerate(reader, 2):
         try:
-            event, name, *values = row
-            entry = rows.pop(int(event), None)
+            key, name, *values = row
+            event = int(key)
+            entry = rows.pop(event, None)
             if entry is None or entry[0] != name:
                 raise ValueError("unknown, duplicate or changed shop opponent")
+            if event in bike and any(code[ip:ip + 9] != script.code[ip:ip + 9] for _, ip, *_ in BIK01.events):
+                raise ValueError("bike shop duel calls differ from the template")
             offset = entry[1] + 0x30
             original = PRIZES.unpack_from(script.data, offset)
             if PRIZES.unpack_from(data, offset) != original:
@@ -1230,7 +1246,8 @@ def build_memory_prizes(script: Script, code: bytes, data: bytes, stream: TextIO
             PRIZES.pack_into(output, offset, *prizes)
         except ValueError as error:
             raise ValueError(f"memory_prizes.csv line {line}: {error}") from error
-    if rows:
+    # The original two-row format leaves all three bike shop boards untouched.
+    if rows and rows != bike:
         raise ValueError("missing shop opponent in memory_prizes.csv")
     return bytes(output)
 
@@ -1408,7 +1425,7 @@ def export(source: Path, output: Path, *, paths_only: bool = False, labels_only:
                 with (folder / "memory_prizes.csv").open("x", encoding="utf-8", newline="") as stream:
                     writer = csv.writer(stream, lineterminator="\n")
                     writer.writerow(PRIZE_FIELDS)
-                    for event, (name, offset, _) in shop.items():
+                    for event, (name, offset, _) in (shop | bike_prizes(script)).items():
                         writer.writerow((event, name, *PRIZES.unpack_from(script.data, offset + 0x30)))
             with (folder / "data.bin").open("xb") as stream:
                 stream.write(script.data)

@@ -5628,6 +5628,106 @@ The driver declines to save the replay. On the original route it stops
 at the Memory Mini Game. On each direct route it checks Salida's line,
 closes it, reopens the counter menu and highlights Duel again.
 
+### Change a bike shop prize
+
+Use separate disposable saves for each ROM. A saved board can hang
+on a match if a prize is missing from the new list. See the
+[save precautions](#change-a-memory-game-prize) below.
+
+Export a fresh copy from the original build.
+
+```sh
+python tools/rpg_ws.py export extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/duel01.lzws ../bike-prizes/RPG_SCRIPT_J/duel01.lzws
+```
+
+Open `../bike-prizes/RPG_SCRIPT_J/duel01.lzws/memory_prizes.csv`.
+On event 780, change only `pool_1` from 6350 (Doriado's Blessing)
+to 4007 (Blue-Eyes White Dragon). Keep the other five CIDs.
+
+```csv
+780,Richard,4866,8961,8977,4007,7636,4036
+```
+
+Keep `after_win` set to `memory` in [bik01_duels.csv](#return-to-the-bike-shop-after-a-win).
+The label in the prize table identifies the original invitation even
+if you redirect the duel to another opponent. Richard, Globe and
+Lagoon Noula use selectors 12, 13 and 14 respectively.
+
+```sh
+python tools/configure.py eur --rpg-ws ../bike-prizes
+ninja pac
+python tools/check_bik01_return.py build/eur build/eur/pac/yugioh2011_eur.nds --prizes
+```
+
+The check requires exactly the CID edit at `data.bin` offset `0x2AAA`
+in NitroFS. It runs the linked ARM routines with controlled draws and
+intercepted display calls. It checks all three results, board selection,
+resumption, the discovery bit and the change to inventory counts and
+flags. Globe and Lagoon Noula keep their original prizes.
+
+For a repeatable melonDS test, run this Python example from the repo
+root in the [project environment](../../INSTALL.md). It prepares a
+five-card opening win and a separate pending board for each ROM.
+The normal random deal can leave out the edited candidate.
+
+```python
+import struct
+import sys
+from pathlib import Path
+
+sys.path.insert(0, "tools")
+import pac
+import rpg_ws
+from check_melonds_shop import start
+
+link = Path("build/eur")
+deck = struct.pack("<3I5H170x", 5, 0, 0, *range(4023, 4028))
+for folder, cid, name in [(link, 6350, "original"), (link / "pac", 4007, "edited")]:
+    files = pac.nitrofs_files((folder / "yugioh2011_eur.nds").read_bytes())
+    scripts = dict(pac.parse_pac(files["Data_arc_pac/RPG_SCRIPT_J.pac"]))
+    data = rpg_ws.parse(scripts["duel01.lzws"]).data
+    selector, _, _, _, *pool = struct.unpack_from("<7H", data, 0x2AA2)
+    assert (selector, pool) == (12, [cid, 7636, 4036])
+    board = struct.pack("<22H", selector, *pool, 14, 14, 8, 15, 15, 16, 16, 3, 13, *([1] * 9))
+    save = start(link, deck, campaign_event=780, balance=100, board=board)
+    with Path(f"../richard-{name}.sav").open("xb") as output:
+        output.write(save)
+```
+
+In separate test directories pair each save with a copy of its ROM
+using the same filename stem. Start Story Mode, choose a hand in the
+turn contest and decline the replay. On the board, tap the top row
+from left to right. The first pair reveals Doriado's Blessing in the
+original and Blue-Eyes White Dragon in the edit. The third tile ends
+the game with Surrender. On return to Richard the profile has one
+copy of the revealed card and none of the other candidates.
+
+For the edited save, dismiss Richard's reply and walk right to the
+green save point. Press A and confirm. After “Data saved”, close
+melonDS and use the updated `../richard-edited.sav` in the same
+Python session. This loads the file through the linked ARM save
+routine. Index 245 is Blue-Eyes and 1777 is Doriado's Blessing.
+
+```python
+from contextlib import ExitStack
+from check_melonds_replays import cartridge
+
+with ExitStack() as hooks:
+    machine, cart = cartridge(link, hooks)
+    cart.backup[:] = Path("../richard-edited.sav").read_bytes()
+    assert machine.call("Save_Load", limit=5000000) == 1
+    assert cart.word(cart.addr["gSaveLoadState"]) == 1
+    profile = cart.cpu.mem_read(cart.profile, 0x28E8)
+    assert profile[0x28E7] & 8
+    for index in (245, 1777):
+        count = (profile[0x906 + index // 2] >> (4 * (index % 2))) & 15
+        flags = profile[0x116F + index] & 9
+        assert (count, flags) == ((1, 9) if index == 245 else (0, 0))
+```
+
+Keep these saves separate from normal play. Restore 6350, run
+`ninja pac-sha1` and restore your original configure options.
+
 ### Change a memory game prize
 
 **Use an isolated save with no unfinished board for that opponent.**
@@ -5637,7 +5737,7 @@ On a match, `0x0215D724` searches the six current candidates. If a
 saved CID is missing, the branch at `0x0215D7C0` loops on itself.
 Discovery bits also stay with the slot when its card changes.
 
-In a fresh directory, export the two shop records and verify the
+In a fresh directory, export the five prize lists and verify the
 original build. Use the [project environment](../../INSTALL.md)
 and substitute your path to standalone Windows melonDS 1.1.
 
@@ -5658,6 +5758,9 @@ in [shop_duels.csv](#return-to-the-shop-after-a-win).
 event,opponent,first,middle_1,middle_2,pool_1,pool_2,pool_3
 760,Narumi,5162,8435,8490,7220,5548,4969
 770,Salida Noula,7570,8187,8188,4007,7202,6963
+780,Richard,4866,8961,8977,6350,7636,4036
+790,Globe,5099,8095,8088,4899,7018,6970
+800,Lagoon Noula,6821,8022,8023,4815,7426,7107
 ```
 
 ```sh
@@ -5674,6 +5777,8 @@ a particular deal. Use six distinct collectible CIDs per row.
 Ninja supplies the active `card_intid.bin` to validate them. For
 standalone `rpg_ws.py build`, pass `--card-ids` with that binary
 when changing prizes. Older exports without the CSV still build.
+A two-row table with Narumi and Salida Noula leaves the bike shop
+untouched. Include all three bike shop rows when editing any of them.
 
 Both checks require the exact example edit when given `--rom`.
 The [ARM check](../../tools/check_memory_prizes.py) controls the

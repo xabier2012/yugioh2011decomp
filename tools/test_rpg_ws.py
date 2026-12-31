@@ -1455,6 +1455,64 @@ def prize_ids(tmp_path):
     return ids
 
 
+def all_boards():
+    bikes = bike_template()
+    shop = shop_template()
+    code, data = bytearray(bikes.code), bytearray(bikes.data)
+    code[0x3C08:0x3C1A] = shop.code[0x3C08:0x3C1A]
+    data[0x29FC:0x2A74] = shop.data[0x29FC:0x2A74]
+    return ws.Script(bikes.source, 0, bytes(code), bytes(data))
+
+
+def test_bike_prizes_and_legacy_tables(tmp_path, prize_ids):
+    script = all_boards()
+    source, folder, output = tmp_path / "duel01.lzws", tmp_path / "script", tmp_path / "out"
+    source.write_bytes(script.pack())
+    ws.export(source, folder)
+    table = folder / "memory_prizes.csv"
+    header, *rows = table.read_text().splitlines()
+    assert [row.split(",")[:2] for row in rows] == [
+        ["760", "Narumi"], ["770", "Salida Noula"], ["780", "Richard"], ["790", "Globe"], ["800", "Lagoon Noula"],
+    ]
+    ws.build(source, folder, output, card_ids=prize_ids)
+    assert source.read_bytes() == output.read_bytes()
+    table.write_text("\n".join([header, *rows[:2]]))
+    ws.build(source, folder, output)
+    assert source.read_bytes() == output.read_bytes()
+
+    # Prizes still belong to Richard's invitation when Globe takes his place.
+    routes = folder / "bik01_duels.csv"
+    routes.write_text(routes.read_text().replace("780,Richard", "780,Globe"))
+    rows[2] = rows[2].replace("4013", "4007")
+    table.write_text("\n".join([header, *reversed(rows)]))
+    with pytest.raises(ValueError, match="require --card-ids"):
+        ws.build(source, folder, output)
+    ws.build(source, folder, output, card_ids=prize_ids)
+    expected = bytearray(script.data)
+    expected[0x2A78] = 27
+    struct.pack_into("<H", expected, 0x2AAA, 4007)
+    assert ws.parse(output.read_bytes()).data == expected
+
+    for bad, reason in ((rows[:-1], "missing"), (rows + rows[2:3], "duplicate"),
+                        ([row.replace("Richard", "Globe") for row in rows], "changed shop"),
+                        ([row.replace("4007", "4010") for row in rows], "distinct")):
+        table.write_text("\n".join([header, *bad]))
+        with pytest.raises(ValueError, match=reason):
+            ws.build(source, folder, output, card_ids=prize_ids)
+
+
+def test_bike_prize_conflicts(prize_ids):
+    script = all_boards()
+    text = ",".join(ws.PRIZE_FIELDS) + "\n780,Richard,4010,4011,4012,4007,4014,4015\n"
+    code, data = bytearray(script.code), bytearray(script.data)
+    code[0x3C1B] ^= 1
+    data[0x2AAA] ^= 1
+    with pytest.raises(ValueError, match="calls differ"):
+        ws.build_memory_prizes(script, code, script.data, io.StringIO(text), prize_ids)
+    with pytest.raises(ValueError, match="conflicting"):
+        ws.build_memory_prizes(script, script.code, data, io.StringIO(text), prize_ids)
+
+
 def test_memory_prizes_edit_and_roundtrip(tmp_path, prize_ids):
     source = tmp_path / "duel01.lzws"
     source.write_bytes(shop_template().pack())

@@ -293,7 +293,8 @@ opens the same menu on A. The range and marker setters link from C.
 [Richard's Talk reply](formats/rpg_ws.md#choose-a-reply-by-dp-balance)
 can now select a new line by DP balance. The [bike shop duel table](formats/rpg_ws.md#change-the-opponent-after-richards-invitation)
 selects an opponent and [win route](formats/rpg_ws.md#return-to-the-bike-shop-after-a-win)
-per invitation. Check prize collection on return. Recover the actor selector and
+per invitation. [Edit six prizes per board](formats/rpg_ws.md#change-a-bike-shop-prize)
+and check collection on return to Richard. Recover the actor selector and
 marker display and check when movement replaces a scripted turn.
 
 ## Phase 0 — Groundwork (done)

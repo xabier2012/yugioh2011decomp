@@ -740,6 +740,12 @@ with only event 780 set to `shop`. Compare the memory board with the
 direct return in melonDS using the same five-card opening win.
 Choose a hand in the turn contest and decline the replay.
 
+For [Richard's prize](formats/rpg_ws.md#change-a-bike-shop-prize),
+keep the original routes, change only event 780's fourth candidate
+to 4007 and append `--prizes` to the same ARM command. Use the
+separate test saves from the example in melonDS. Check the revealed
+card, surrender and return to Richard.
+
 For [Richard's reply by DP balance](formats/rpg_ws.md#choose-a-reply-by-dp-balance),
 run `tools/check_story_bik01.py` with `--table` before packing and
 `--new-rom` on the isolated edit. Compare the seven preview images.

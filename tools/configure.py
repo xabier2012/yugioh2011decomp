@@ -5,6 +5,7 @@
 Usage:
     python tools/configure.py eur            # then: ninja
     python tools/configure.py eur --no-extract
+    python tools/configure.py eur --course5-pitch
     python tools/configure.py eur --card-ids extract/eur_pac/card_ids.csv
     python tools/configure.py eur --card-props extract/eur_pac/card_prop.csv
     python tools/configure.py eur --card-text extract/eur_pac/text
@@ -163,6 +164,7 @@ arm7_bios_path = root_path / "arm7_bios.bin"
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 parser.add_argument("version", choices=VERSIONS, help="game version")
 parser.add_argument("--no-extract", action="store_true", help="do not (re)extract the base ROM")
+parser.add_argument("--course5-pitch", action="store_true", help="use mods/course5_pitch.c for the player's course 5 pitch")
 parser.add_argument("--card-ids", type=Path, help="read the CID mapping and flags from a CSV")
 parser.add_argument("--card-props", type=Path, help="read card properties from this CSV for the PAC build")
 parser.add_argument("--card-packs", type=Path, help="read pack slots and rarities from this CSV for the PAC build")
@@ -727,6 +729,7 @@ def write_link(n: ninja_syntax.Writer, project: Project, lcf: str, objects: str,
     layout = (directory / "link.lcf").as_posix()
     config = project.arm9_config
     outputs = [layout]
+    extra_objects = []
     dependencies = ["tools/link_layout.py", project.arm9_config]
     options = ""
     if variant:
@@ -738,6 +741,18 @@ def write_link(n: ninja_syntax.Writer, project: Project, lcf: str, objects: str,
         elif variant == "mod":
             options += f" --objects {objects}"
             dependencies.extend([objects, *project.objects_to_link()])
+            if args.course5_pitch:
+                pitch = directory / "course5_pitch.o"
+                n.build(pitch.as_posix(), "mwcc", "mods/course5_pitch.c",
+                        implicit=[CC.as_posix(), SJISWRAP, LICENSE.as_posix()],
+                        variables={"cc_flags": "-lang=c", "basedir": native(directory),
+                                   "basefile": pitch.with_suffix("").as_posix()})
+                options += " --course5-pitch"
+                dependencies.append("tools/course5_pitch.py")
+                objects = (directory / "objects.txt").as_posix()
+                effects = (directory / "race_effects_mod.o").as_posix()
+                outputs.extend([objects, effects])
+                extra_objects.extend([pitch.as_posix(), effects])
 
     n.build(outputs, "layout", lcf, implicit=dependencies,
             variables={"layout": layout, "options": options})
@@ -748,7 +763,7 @@ def write_link(n: ninja_syntax.Writer, project: Project, lcf: str, objects: str,
         f"arm9_{Path(path).parent.name}" for path in project.delinks_files if "/overlays/" in path
     ]
     modules = [(directory / "build" / f"{name}.bin").as_posix() for name in module_names]
-    n.build(elf, "mwld", project.objects_to_link() + [layout, objects],
+    n.build(elf, "mwld", project.objects_to_link() + [layout, objects] + extra_objects,
             implicit=[LD.as_posix(), LICENSE.as_posix()],
             implicit_outputs=modules,
             variables={"extra_ld_flags": ARM9_LD_FLAGS, "lcf_file": layout, "objects_file": objects})

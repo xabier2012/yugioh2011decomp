@@ -767,6 +767,11 @@ normal path, the alternate path or both. The check covers all four
 low-bit combinations on a crash, both timeout paths, a win, result
 62 and calls changing one mask or the fade. Restore both options to
 1 and run `stock`.
+For the [course 5 player](formats/race.md#lower-the-player-pitch-on-course-5),
+use `python tools/check_race_steering.py build/eur/mod --course5-pitch`
+after enabling the matching configure option. Use `--controls stock` on
+the same link to check relative motion. Run `pytest tools/test_course5_pitch.py`
+for the object and relocation guards.
 For [speed-dependent pitch](formats/race.md#change-pitch-with-speed),
 run `python tools/check_race_steering.py build/eur/mod --pitch-scale 5000`
 or use `2696` for the lower setting. This runs the acceleration control

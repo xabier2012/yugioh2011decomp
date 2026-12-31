@@ -1072,6 +1072,73 @@ ninja sha1 mod
 python tools/check_race_steering.py build/eur/mod --driver-cues stock
 ```
 
+## Lower the player pitch on course 5
+
+Run the following from the default European build. The optional
+[course 5 multiplier](../../mods/course5_pitch.c) halves the pitch
+range above 800 for the player in Battle Royale mode. The three
+rivals and the other courses keep the [speed curve](#change-pitch-with-speed).
+
+```sh
+python tools/check_race_steering.py build/eur --pitch-scale 5000
+python tools/configure.py eur --course5-pitch
+ninja mod
+python tools/check_race_steering.py build/eur/mod --course5-pitch
+python tools/check_race_steering.py build/eur/mod --controls stock
+```
+
+The position input at context +0xE884 also places an object. Leave
+that value alone. The original code normalizes it with
+`FX_Div(offset + 0x37000, 0xEB000)` and adds 800 after scaling.
+The mod changes the multiplier from 1000 to 500. To experiment with
+other ranges, edit `COURSE5_PITCH_RANGE` and rebuild with `ninja mod`.
+The supplied check expects 500. Only 500 and the original 1000 have
+been tested.
+
+| Relative offset | Original request | Edited request |
+| --- | ---: | ---: |
+| −0x37000 | 800 | 800 |
+| 0 | 1034 | 917 |
+| 0x3E800 | 1300 | 1050 |
+| 0xB4000 | 1800 | 1300 |
+
+The ARM check starts inside the effects routine with prepared registers.
+It checks the stored pitch and the command sent to the sound library,
+including phase and blocking conditions. The controls check covers
+object placement, braking and both limits of the offset.
+
+The [mod linker](../../tools/course5_pitch.py) redirects the call at
+`Race_UpdateDriverEffects + 0x718` to the new C function in overlay 29.
+It edits the relocation in a private copy of the object in `build/eur/mod`.
+The original function remains delinked. The build rejects a changed
+caller size, scale instruction or call target. Revisit this redirect
+when recovering the caller in C. The matching build and shift probes
+keep the original object.
+
+**Check in melonDS.** Start from a fresh export of Toru's script
+using the [story race guide](rpg_ws.md#change-a-story-race). In
+`crs01.lzws/race_courses.csv` set the row to `0x4bd5,0x24f6,1,5`.
+Keep the time limit unchanged. Configure with `--rpg-ws` pointing
+to the export root, first alone and then together with `--course5-pitch`.
+Run `ninja pac` for each and use the PAC ROM. Hold A through the start.
+Use the [debugger procedure](#change-pitch-with-speed) below with
+the symbols of the corresponding mod link. Check that
+`data_ov029_0217ded4` is 5, context +0x50 is 3 and +0x84 is zero.
+Compare samples at the same offset. The exact timing can vary.
+
+The two isolated melonDS 1.1 runs used the English save created by
+`start(Path("build/eur/mod"))` in [the race check](../../tools/check_melonds_race.py).
+Both reached raw speed 53248 and offset 0xB4000 with A held. Slot 19
+held cue 319 with pitch 1800 on the control and 1300 on the mod.
+These are ARM9 requests. Audio output was disabled. The new function
+occupies 16 bytes at 0x02177708 on this build. Including alignment,
+the overlay image grew by 32 bytes and `gRaceState` moved from
+0x0218010C to 0x0218012C.
+
+Restore the original script row, remove `--course5-pitch` and restore
+your previous configure options. For the default setup run
+`python tools/configure.py eur` followed by `ninja sha1 mod pac-sha1`.
+
 ## Change pitch with speed
 
 To lower the rider sound at speed while keeping its idle pitch, edit

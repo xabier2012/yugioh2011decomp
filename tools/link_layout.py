@@ -219,10 +219,17 @@ def main() -> None:
     parser.add_argument("--config", type=Path, help="generate an isolated variant from this config")
     parser.add_argument("--shift", choices=PROBES, nargs="?", const="shift")
     parser.add_argument("--objects", type=Path, help="lay out resized code and new data in a mod link")
+    parser.add_argument("--course5-pitch", action="store_true", help="redirect the course 5 pitch call in a mod")
     args = parser.parse_args()
     script = link_layout(args.lcf.read_text(encoding="utf-8"), args.shift)
     if args.objects:
         script = include_new_sections(script, args.objects)
+    if args.course5_pitch:
+        if not args.objects or args.shift:
+            parser.error("--course5-pitch requires a mod object list")
+        from course5_pitch import pitch_layout
+
+        script = pitch_layout(script, args.objects, args.output.parent)
     if args.config:
         variant_config(args.config, args.output.with_name("config.yaml"))
     args.output.write_text(script, encoding="utf-8", newline="\n")

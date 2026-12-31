@@ -1164,8 +1164,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     effect independently on each path without changing timeouts.
     The event loop and the caller that selects the end-of-race masks
     still use original objects. The [speed-dependent pitch scale](formats/race.md#change-pitch-with-speed)
-    links from C. The pitch calculation still uses the original object,
-    including the separate player calculation on course 5.
+    links from C. A [mod-only C multiplier](formats/race.md#lower-the-player-pitch-on-course-5)
+    changes the player's course 5 pitch range. Recover the complete
+    effects routine to replace the call redirect in the mod link.
     The [steering check](formats/race.md#slow-the-steering-of-one-frame)
     follows six equipment combinations into the first road. Raising
     [frame capacity](formats/race.md#raise-the-load-capacity-of-a-frame)

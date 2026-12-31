@@ -274,7 +274,7 @@ def check_driver_cues(cpu, addr, context, driver, call, cues, impacts, *, fade_c
     print(f"Driver cues {cues}: start, scene stop and masked stops for zero to four riders")
 
 
-def check_pitch(cpu, addr, context, driver, scale, cues=DRIVER_CUES):
+def check_pitch(cpu, addr, context, driver, scale, cues=DRIVER_CUES, *, span=1000):
     """Run the speed branch through the sound library's track command writer."""
     state = addr["gRaceState"]
     effects = addr["Race_UpdateDriverEffects"]
@@ -338,17 +338,21 @@ def check_pitch(cpu, addr, context, driver, scale, cues=DRIVER_CUES):
         sample(40960, None, phase=1)
         sample(40960, None, blocked=True)
         for speed in (0, 40960):
-            sample(speed, 1034, course=5)
-        for offset, pitch in ((-0x37000, 800), (0xB4000, 1800)):
+            sample(speed, 800 + (959 * span >> 12), course=5)
+        for offset, pitch in ((-0x37000, 800), (0x3E800, 800 + span // 2), (0xB4000, 800 + span)):
             store(context + 0xE884, offset & 0xFFFFFFFF)
             sample(40960, pitch, course=5)
+            expect("unchanged object offset", struct.unpack("<i", cpu.mem_read(context + 0xE884, 4))[0], offset)
+        sample(40960, None, course=5, phase=1)
+        sample(40960, None, course=5, blocked=True)
+        sample(40960, limit, course=6)
         store(context + 0xE884, 0)
         for rider in range(1, 4):
             sample(40960, limit, course=5, rider=rider)
     finally:
         for hook in hooks:
             cpu.hook_del(hook)
-    print(f"Pitch scale {scale}: base 100, loaner limit {limit}, course 5 player override 1034")
+    print(f"Pitch scale {scale}: base 100, loaner limit {limit}, course 5 player range 800..{800 + span}")
 
 
 def check_input(cpu, addr, context, driver, call, prepare, mode):
@@ -456,7 +460,7 @@ def check_input(cpu, addr, context, driver, call, prepare, mode):
 
 
 def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, pitch_scale=None, driver_cues=None,
-                   controls=None, chip=None):
+                   controls=None, chip=None, course5_pitch=False):
     state = addr["gRaceState"]
     options = addr["data_ov029_02180180"]
     source = addr["data_020b6d90"]
@@ -1037,12 +1041,14 @@ def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, 
         check_pitch(cpu, addr, context, driver, 5000, cues)
         return
 
+    if course5_pitch:
+        pitch_scale = 5000
     if pitch_scale is not None:
         check_defaults(cpu, addr, 0, pitch_scale=pitch_scale)
         check_curve()
         prepare(4, 0)
         cpu.hook_del(hook)
-        check_pitch(cpu, addr, context, driver, pitch_scale)
+        check_pitch(cpu, addr, context, driver, pitch_scale, span=500 if course5_pitch else 1000)
         return
 
     if jet:
@@ -1096,6 +1102,7 @@ def main():
     edits.add_argument("--driver-cues",
                        choices=("stock", "swap", "swap-impact", "fade-crash", "fade-alt", "fade-both"),
                        help="check rider and impact sounds and the crash fade policy")
+    edits.add_argument("--course5-pitch", action="store_true", help="expect the 500-unit range on course 5")
     edits.add_argument("--pitch-scale", type=int, choices=(5000, 2696), help="check the speed-dependent track pitch")
     edits.add_argument("--surface", choices=("stock", "opening", "slow", "gentle"),
                        help="expect stock roads, a boost, a slow road or a slow road with lower effect costs")
@@ -1109,7 +1116,8 @@ def main():
         files = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
         check = partial(check_steering, slow=args.slow, raised=args.raised_capacity,
                         quick=args.quick_start, boost=args.boost, jet=args.jet, surface=args.surface,
-                        pitch_scale=args.pitch_scale, driver_cues=args.driver_cues, controls=args.controls, chip=args.chip)
+                        pitch_scale=args.pitch_scale, driver_cues=args.driver_cues, controls=args.controls,
+                        chip=args.chip, course5_pitch=args.course5_pitch)
         check_archive(root, files[race_road.ARCHIVE], first_course=check,
                       surface="slow" if args.surface == "gentle" else args.surface)
         if args.chip in ("rapid", "early", "short"):
@@ -1120,7 +1128,7 @@ def main():
             print(f"{root} OK: {args.controls} throttle, braking, five factor rows and course 5 object offset")
         elif args.driver_cues:
             print(f"{root} OK: {args.driver_cues} driver cues, pitch and stop masks")
-        elif args.pitch_scale is not None:
+        elif args.pitch_scale is not None or args.course5_pitch:
             print(f"{root} OK: speed curve, driver cues, track commands and course 5 override")
         elif args.surface:
             print(f"{root} OK: {args.surface} road effects, route pointers and opening contact")

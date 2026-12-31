@@ -190,6 +190,86 @@ draws with ambiguous membership. Coverage at profile +0x227A is 9%
 is 12% (6 of 50) or 10% if the booster repeats it. The linked ARM
 loader checks both rows and all 50 copies again from the melonDS save.
 
+## Change one rarity for a card in two boxes
+
+Harpie Lady 1 (CID 6186) is the only card shared by RISE OF DESTINY
+(pack 6) and Invasion of Worms!! (pack 33). To keep it common in
+the first box and move it to the fifth card pool in the second, edit
+`rarity_1` in the [pack table](cards.md#edit-pack-slots-and-card-passwords).
+Leave `rarity_0` and both pack IDs alone.
+
+```sh
+python tools/card_prop.py export --table pack extract/eur_pac/Data_arc_pac/bin2/card_pack.bin ../packs.csv
+python tools/configure.py eur --card-packs ../packs.csv
+ninja pac-sha1
+python tools/check_shop_overlap.py build/eur
+```
+
+Change the fourth field of row 1644 from 0 to 3. This selects the
+tier 2 pool in pack 33. It does not guarantee a particular draw.
+
+```csv
+internal_id,cid,rarity_0,rarity_1,unk_2,pack_0,pack_1,unk_5
+1644,0x182A,0,3,0,6,33,0
+```
+
+```sh
+ninja pac
+python tools/check_shop_overlap.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --promoted
+```
+
+The [linked ARM test](../../tools/check_shop_overlap.py) starts with
+an empty collection, the first slot in each of rows 4 and 6, Dragon's Roar in row 8
+and seed 49. Pack 6 uses tier 1 and pack 33 uses tier 2. Both draws
+use the same random stream. The state after each booster stays at
+0x58DD71F4 and 0x5ECD31DB respectively.
+
+| Box | Four commons in draw order | Fifth card |
+| --- | --- | --- |
+| 6, both builds | 6220, 6195, 6199, **6186** | 6227 |
+| 33, original | **6186**, 7702, 4889, 7811 | 7831 |
+| 33, edited | 4889, 7817, 7829, 7830 | **6186** |
+
+**Reproduce the purchase in Windows melonDS 1.1.** To remove random
+variation, temporarily set `SHOP_PACK_6_TIER` to 1 in
+[shop_draw.c](../../src/ov010/shop_draw.c). In `ShopDraw_GetTier`,
+insert this override just before the `tier == 0` check.
+
+```c
+if (list->rows[row].pack == 33) {
+    return 2;
+}
+```
+
+In `ShopDraw_FillBooster` insert the following before the five-card loop.
+
+```c
+if (list->rows[row].pack == 6) {
+    list->seed = 49;
+}
+```
+
+```sh
+# Keep the edited CSV configured. The mod link still uses the original pack table.
+ninja mod pac
+python tools/check_shop_overlap.py build/eur/mod --melonds C:/tools/melonDS.exe
+python tools/check_shop_overlap.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --promoted --melonds C:/tools/melonDS.exe
+```
+
+The isolated save starts with 3,000 DP. Buy one booster from each
+box and Dragon's Roar for 2,300 DP. Both boxes have 49 boosters left.
+The save pools the cards. After subtracting the deck's 40 copies, the
+check compares the ten remaining copies with the two ARM draws. Both
+builds give two copies of Harpie Lady 1. Each box counts the card
+once toward completion. Pack 6 reaches 9% (5 of 53) and pack 33
+reaches 12% (6 of 50 including Mystical Space Typhoon from the deck).
+The ARM loader verifies the saved counts and coverage. Only the ARM
+draw establishes which slot delivered each copy.
+
+Restore the CSV value to zero, remove both temporary blocks and reset
+`SHOP_PACK_6_TIER` to zero. Run `ninja sha1 mod pac-sha1`, restore
+your previous configure options and run `ninja sha1 pac-sha1`.
+
 ## Keep booster slots in box order
 
 Set `SHOP_BOOSTER_OFFSETS_ONLY` to `TRUE` in

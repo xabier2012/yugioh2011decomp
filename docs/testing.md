@@ -934,6 +934,12 @@ and `python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod -
 The first checks both draws with a shared seed. The second verifies
 stock, payment and each box's coverage through a profile reload.
 
+For [a card shared by two boxes](formats/save.md#change-one-rarity-for-a-card-in-two-boxes),
+run `python tools/check_shop_overlap.py build/eur` and
+`python tools/check_shop_overlap.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --promoted`.
+Add `--melonds C:/tools/melonDS.exe` only with the temporary seed and
+tier controls in the guide, using the mod link for both runs.
+
 For [booster counters](formats/save.md#save-booster-counters-by-pack-id),
 run `python tools/check_shop_list.py build/eur/mod --by-pack` and
 `python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod --counters pack`.

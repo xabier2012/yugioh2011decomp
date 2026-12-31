@@ -1010,7 +1010,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     stays sold out. [Purchase writeback](formats/save.md#save-booster-counters-by-pack-id)
     now links from C. The [next purchase](formats/save.md#check-the-fifth-card-on-the-next-purchase)
     can finish the RISE collection with 52 cards acquired. Check
-    display limits and boxes with overlapping card pools.
+    display limits and the Card List notice threshold. The
+    [shared card check](formats/save.md#change-one-rarity-for-a-card-in-two-boxes)
+    covers a single overlapping card in packs 6 and 33. Test a pair
+    with multiple shared cards and different initial rarities.
     The [bar pickup](formats/rpg_ws.md#double-a-handcuffs-dragon-pickup)
     keeps one or two copies through a second boot and field save in
     melonDS. The linked ARM loader checks both saves. The

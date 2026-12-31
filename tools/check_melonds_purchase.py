@@ -27,6 +27,7 @@ BALANCE = (193, 198, 251, 210)
 ACTIONS = (10, 360, 245, 380)
 RISE = 0xFDE5BEAA
 SYNCHRO = 0x7E866FB0
+WORMS = 0x9A25E165
 EMPTY = 0xE1C09428
 PRICES = {150: (0x277742E6, 0x419C2351), 100: (0xB0C985FC, 0x7765107D)}
 
@@ -43,7 +44,9 @@ def check_amount(crc, x, y, amount):
         x += 11
 
 
-def play(root, price, deck_price=None, boosters=1, *, starter=False, split=False, reopen=False):
+def play(root, price, deck_price=None, boosters=1, *, starter=False, split=False, reopen=False, overlap=False):
+    second_title = WORMS if overlap else SYNCHRO
+    second_mark = 0x1FE2B3A8 if overlap else 0x61898A9B
     title = STARTER if starter else DRAGON
     box_icon, selected_icon = (0x6B5DAB0F, 0xDDEC32D2) if starter else (0xC7F72325, 0x9C1FD6D6)
     preview = 0x2710C4B1 if starter else 0xB065EE7F
@@ -79,18 +82,19 @@ def play(root, price, deck_price=None, boosters=1, *, starter=False, split=False
     if deck_price:
         steps.extend([
             ("back to list", DECK_ICON, 0xB700C13E, "Right"),
-            ("pack 32", TITLE, SYNCHRO, "A" if split else "Right"),
+            ("pack 32", TITLE, SYNCHRO, "A" if split and not overlap else "Right"),
         ])
+        if overlap:
+            steps.append(("pack 33", TITLE, WORMS, "A"))
         if split:
             steps.extend([
-                ("second box", (22, 240, 50, 268), 0x31A96133, "A"),
+                ("second box", (22, 240, 50, 268), 0xB48193AB if overlap else 0x31A96133, "A"),
                 ("split cart", TOTAL, 0x0F39CA1A if price == 100 else 0x21469BE5, "B"),
-                ("leave second box", DECK_ICON, 0xB700C13E, "Right"),
+                ("leave second box", ACTIONS if overlap else DECK_ICON, 0x08114582 if overlap else 0xB700C13E, "Right"),
             ])
-        steps.extend([
-            ("pack 33", TITLE, 0x9A25E165, "Right"),
-            ("pack 34", TITLE, 0xFEECBAF0, "Right"),
-        ])
+        if not overlap:
+            steps.append(("pack 33", TITLE, WORMS, "Right"))
+        steps.append(("pack 34", TITLE, 0xFEECBAF0, "Right"))
         if reopen:
             steps.append(("empty deck row", TITLE, DRAGON, "X"))
         else:
@@ -159,7 +163,7 @@ def play(root, price, deck_price=None, boosters=1, *, starter=False, split=False
                 press(user, hwnd, "A", 0.11, keys=BUTTONS)
                 moved = time.monotonic()
             if name in ("back to list", "leave second box") and time.monotonic() - moved > 2.5:
-                expected_box = (SYNCHRO, 0x61898A9B) if name == "leave second box" else (RISE, 0x938A97AE)
+                expected_box = (second_title, second_mark) if name == "leave second box" else (RISE, 0x938A97AE)
                 if (crc(TITLE), crc((22, 240, 50, 268))) == expected_box:
                     press(user, hwnd, "B", 0.11, keys=BUTTONS)
                     moved = time.monotonic()
@@ -199,15 +203,18 @@ def play(root, price, deck_price=None, boosters=1, *, starter=False, split=False
             else:
                 check_amount(crc, 63, 365, price + 150)
         if name in ("box", "one booster", "second slot", "two boosters", "second box", "split cart"):
-            expect("pack title", crc(TITLE), SYNCHRO if name in ("second box", "split cart") else RISE)
+            expect("pack title", crc(TITLE), second_title if name in ("second box", "split cart") else RISE)
             unit = PRICES[150][0] if name in ("second box", "split cart") else label
             expect("unit price", crc((52, 198, 98, 210)), unit)
             balance = 0xAF48C460 if deck_price else 0x01173829
             if reopen:
                 balance = 0xB5C18943 if split else 0xA2E840EB
             expect("starting DP", crc(BALANCE), balance)
+        if overlap and name == "leave second box":
+            expect("returned to pack 33", crc(TITLE), WORMS)
+            expect("retained both boosters", crc(TOTAL), 0x21469BE5)
         if name == "split cart":
-            expect("pack 32 check mark", crc((22, 240, 50, 268)), 0x61898A9B)
+            expect("second box check mark", crc((22, 240, 50, 268)), second_mark)
         if name == "two boosters":
             expect("first check mark", crc((22, 240, 50, 268)), 0x938A97AE)
             expect("second check mark", crc((64, 240, 89, 268)), 0x6B7CAD32)
@@ -228,7 +235,8 @@ def play(root, price, deck_price=None, boosters=1, *, starter=False, split=False
                     expect("200 DP remaining", crc(BALANCE), 0x44214708)
                 if split:
                     expect("49 RISE boosters left", crc((60, 313, 78, 324)), 0x4FBFB696)
-                    expect("49 Synchro boosters left", crc((100, 313, 118, 324)), 0x4FBFB696)
+                    x = 140 if overlap else 100
+                    expect("49 boosters left in second box", crc((x, 313, x + 18, 324)), 0x4FBFB696)
                 elif boosters == 2:
                     expect("48 boosters left", crc((60, 313, 78, 324)), 0x507E131E)
                 return True
@@ -237,6 +245,8 @@ def play(root, price, deck_price=None, boosters=1, *, starter=False, split=False
         previous_pack = crc(TITLE) if key == "Right" and name != "one booster" else None
         delays = {"Continue": 1.5, "Story": 1.5, "Duelist Menu": 1.5, "pack 1": 3.0,
                   "back to list": 1.5, "leave second box": 1.5}
+        if overlap:
+            delays["deck title"] = 1.6
         time.sleep(delays.get(name, 0.8))
         press(user, hwnd, key, 0.09 if key == "Right" else 0.11, keys=BUTTONS)
         retry = key in ("Right", "B") or name in ("structure deck", "pack list", "turbo deck", "Get Cards", "second slot")
@@ -265,7 +275,8 @@ def structure_cards(files, cards, starter):
 COUNTERS = {6: 0x54, 32: 0xA8}
 
 
-def check_cards(before, after, packs, deck=None, boosters=1, *, split=False, repeat=False, counters=None):
+def check_cards(before, after, packs, deck=None, boosters=1, *, split=False, repeat=False, counters=None,
+                overlap=None):
     """Count copies, including repeated draws, independently of the shop RNG."""
     received = {}
     owned = set()
@@ -286,7 +297,10 @@ def check_cards(before, after, packs, deck=None, boosters=1, *, split=False, rep
             new -= deck.get(index, 0)
             expect(f"deck copies {index}", new >= 0, True)
         if new:
-            if split:
+            if overlap is not None:
+                # The shared card belongs to both pools. Check exact multiplicities below.
+                expect(f"card {index} in either box", packs[8 * index + 3] == 6 or packs[8 * index + 4] == 33, True)
+            elif split:
                 # These two pools are disjoint in BYYP. Reject ambiguous edits.
                 matches = (packs[8 * index + 3] == 6) + (packs[8 * index + 4] == 32)
                 expect(f"card {index} matches one box", matches, 1)
@@ -295,7 +309,10 @@ def check_cards(before, after, packs, deck=None, boosters=1, *, split=False, rep
             received[index] = new
     expect("delivered copies", sum(received.values()), 5 * boosters)
     # The deck can supply a card that also appears in a booster.
-    for slot, pack in enumerate((6, 32) if split else (6,)):
+    if overlap is not None:
+        expect("combined draws from packs 6 and 33", received, overlap)
+    boxes = (6, 33) if overlap is not None else (6, 32) if split else (6,)
+    for slot, pack in enumerate(boxes):
         pool = {i for i, value in enumerate(packs[3 + slot::8]) if value == pack}
         if split:
             expect(f"pack {pack} copies", sum(received[i] for i in pool.intersection(received)), 5)
@@ -315,7 +332,7 @@ def check_cards(before, after, packs, deck=None, boosters=1, *, split=False, rep
 
 
 def check_purchase(cart, output, packs, price, *, deck=None, deck_price=0, boosters=1,
-                   starter=False, split=False, counters=None):
+                   starter=False, split=False, counters=None, overlap=None):
     balance = 3000 if deck else 500
     remaining = balance - boosters * price - deck_price
     # Continue writes copy 0. The purchase replaces copy 1 without a story write.
@@ -331,6 +348,8 @@ def check_purchase(cart, output, packs, price, *, deck=None, deck_price=0, boost
     if counters:
         expect("pack 5 locked", before[0x2274], 0)
         expect("pack 32 control", before[0x22E1], COUNTERS[32])
+    if overlap is not None:
+        expect("available pack 33", before[0x22E4:0x22E8], bytes([1, 0, 0, 0]))
     if split:
         expect("available pack 32", before[0x22E0:0x22E4], bytes([1, 0, 0, 0]))
     expect("profile CRC", int.from_bytes(after[-4:], "little"), zlib.crc32(after[:-4]))
@@ -341,14 +360,14 @@ def check_purchase(cart, output, packs, price, *, deck=None, deck_price=0, boost
         expect("deck purchased", after[row:row + 4], bytes([1, 0, 0, 0]))
         expect("structure selection cleared", after[0x2815], 0)
         expect("rotation, age and stock", after[0x3324:0x3327], bytes([21 if starter else 1, 0, 0]))
-    received = check_cards(before, after, packs, deck, boosters, split=split, counters=counters)
+    received = check_cards(before, after, packs, deck, boosters, split=split, counters=counters, overlap=overlap)
     cart.backup[:] = output
     cart.load_copy(1, remaining, False, language=1)
     loaded = cart.cpu.mem_read(cart.profile, PROFILE_SIZE)
     if deck:
         for offset, size in ((row, 4), (0x2815, 1), (0x3324, 3)):
             expect(f"reloaded deck state {offset:#x}", loaded[offset:offset + size], after[offset:offset + size])
-    reloaded = check_cards(before, loaded, packs, deck, boosters, split=split, counters=counters)
+    reloaded = check_cards(before, loaded, packs, deck, boosters, split=split, counters=counters, overlap=overlap)
     expect("reloaded cards", reloaded, received)
     return received
 

@@ -178,6 +178,35 @@ def test_starter_deck_extra_and_pack_coverage(purchase, shared):
         check_purchase(cart, output, packs, 150, deck=deck, deck_price=2000, starter=True)
 
 
+def test_shared_card_counts_twice_but_adds_one_to_each_box(purchase):
+    _, _, packs = purchase
+    for i in [1, *range(60, 109)]:
+        packs[8 * i + 4] = 33
+    draws = {1: 2, **dict.fromkeys([2, 3, 4, 5, 60, 61, 62, 63], 1)}
+    before = bytes(PROFILE_SIZE)
+    after = bytearray(before)
+    # One extra card from the structure deck belongs to pack 33.
+    for i, count in {**draws, 64: 1}.items():
+        after[COLLECTION + i // 2] += count << (4 * (i % 2))
+        after[COLLECTION + FLAGS + i] = 0x19
+    after[0x2278:0x227C] = bytes([1, 0, 9, 0])
+    after[0x22E4:0x22E8] = bytes([1, 0, 12, 0])
+
+    def check():
+        return shop.check_cards(before, after, packs, {64: 1}, 2, overlap=draws)
+
+    assert check() == draws
+    after[0x22E6] = 14
+    with pytest.raises(SystemExit, match="pack 33 after purchase"):
+        check()
+    after[0x22E6] = 12
+    # Keep ten copies and both coverage percentages while moving one copy.
+    after[COLLECTION] -= 0x10
+    after[COLLECTION + 1] += 1
+    with pytest.raises(SystemExit, match="combined draws"):
+        check()
+
+
 @pytest.mark.parametrize("shared", [False, True])
 def test_split_cart_uses_secondary_pack_and_rarity(purchase, shared):
     _, _, packs = purchase

@@ -253,8 +253,8 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 29 | 0x0216919C–0x02169290 | Game | The [start boost check](formats/race.md#change-the-rapid-chip-start-window) links 244 ARM bytes and a 16-byte deadline table. The countdown caller tests the player's held keys before the speed update. |
 | Overlay 29 | 0x02163118–0x02163568, 0x0216618C–0x02166584, 0x02166834–0x021668D4, 0x02166AC0–0x02166C4C, 0x02167E14–0x021681FC, 0x02169290–0x02169FB8, 0x0216A43C–0x0216A5B4 | Game | Nine functions for rider setup, laps, [time limits](formats/rpg_ws.md#change-a-story-time-limit), frame updates and the [finish check](#race-finish). |
 | Overlay 31 | 0x0215D0A8–0x0215D46C | Game | Ten [field touch functions](formats/rpg_ws.md#require-a-button-to-advance-dialogue), 964 bytes linked from C. The field initializes calibration and bounds and reads current, start and previous samples. |
-| Overlay 31 | 0x0215E708–0x0215F760 | Game | [Display setup](#overlay-31-title-menu), [menu destination](shift.md#main-menu-destinations) with 14 routes and three direct stage handlers, followed by the script offset resolver at 0x0215F744. |
-| Overlay 31 | 0x0215F760–0x0215F804, 0x021629E8–0x02162B4C | Game | Nine functions, 520 bytes. The [story interpreter](formats/rpg_ws.md#startup-registrations) reads script data, fetches operands, accesses 16-bit values, initializes or enters the VM and dispatches opcodes. The last function is an empty return called during cleanup. |
+| Overlay 31 | 0x0215E708–0x0215F760 | Game | [Display setup](#overlay-31-title-menu), [menu destination](shift.md#main-menu-destinations) with 14 routes and three direct stage handlers, followed by the [linked script offset resolver](../src/ov031/story_vm.c) at 0x0215F744. |
+| Overlay 31 | 0x0215F760–0x0215F804, 0x021629E8–0x02162B4C | Game | Nine functions, 520 bytes. The [story interpreter](formats/rpg_ws.md#startup-registrations) reads script data, fetches operands, accesses 16-bit values, initializes or enters the VM and dispatches opcodes. The byte fetch and both absolute halfword helpers link from C. The last function is an empty return called during cleanup. |
 | Overlay 31 | 0x0215CD5C–0x0215CD7C, 0x021642B4–0x021642DC, 0x02164D84–0x02164ED0, 0x0216C214–0x0216C24C | Game | Twelve functions, 460 bytes linked from C. [Command 0x502](../src/ov031/story_wait_command.c) selects the [wait mode](../src/ov031/story_wait_mode.c). [Commands 0xA00–0xA07](../src/ov031/story_commands.c) handle random choices, waits, profile bits and map options. [Field mode 5](../src/ov031/story_wait.c) counts down before the [script resumes](formats/rpg_ws.md#shorten-one-wait-in-std03). |
 | Overlay 31 | 0x021714A4–0x0217150C, 0x02173320–0x021733A4, 0x021733F8–0x02173428 | Game | Six functions, 284 bytes. The [scene reset](formats/rpg_ws.md#releasing-and-replacing-map-slots) removes nodes by group and clears seven lists before releasing map slots. |
 | Overlay 31 | 0x021681B4–0x02168434, 0x02172EF0–0x02173048, 0x02173194–0x02173238, 0x02173260–0x02173320, 0x021733A4–0x021733F8, 0x02173440–0x02173488 | Game | Twelve functions, 1,496 bytes. The [command 0x80 replay](formats/rpg_ws.md#map-loading-for-command-0x80) uses the start of the scene initializer, its callback and the three auxiliary layer lists through release. |
@@ -3011,6 +3011,18 @@ adds 20 bytes, moving the following routine from 0x021681FC to
 The [loaner comparison](formats/race.md#win-and-return-the-loaner)
 checks the same growth with both loadouts. The defaults move from
 0x02179388 to 0x021793A8, including the side part at 0x021793B4.
+
+The [survival example](formats/race.md#win-a-time-trial-by-surviving)
+adds 36 bytes to the finish check. The next function starts at
+0x02168220 and `Race_ExportResult` moves from 0x02169A9C to 0x02169AC0.
+The exporter still uses its original object. It copies settings
++0x2AC and +0x2B0 to result +0x30 and +0x34, then writes their low
+halfwords to 0x020B9148 and 0x020B914A in the base link. Bit 8 at
+settings +0xB8 adds the 0x4000 flag to the first value. The
+[linked check](../tools/check_story_race.py) varies these fields
+separately. They change the report and leave the mode 0 outcome
+unchanged. The word at +0x2B0 also selects tables at 0x02166310
+and 0x0216FC98. Its full meaning is open.
 
 The clock is unsigned and 64 bits wide. In mode 0, zero life takes
 precedence over timeout, which takes precedence over finishing.

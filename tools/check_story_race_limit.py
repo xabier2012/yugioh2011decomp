@@ -42,7 +42,7 @@ def prepare(replay, words, name):
     story = addr["gStorySave"] + 4
     cpu.mem_write(block, b"\xA5" * 0x2B8)
     cpu.mem_write(story, b"keep\0")
-    cpu.mem_write(addr["data_ov031_02198304"] + 0x28, struct.pack("<I", SOURCE))
+    cpu.mem_write(addr["gStoryVmBase"] + 0x28, struct.pack("<I", SOURCE))
     cpu.mem_write(SOURCE, struct.pack("<2I4I", 8, 24 if name else 0, *words) + name + b"\0")
     for key in ("gStoryVmStatus", "data_ov031_021bca0c"):
         cpu.mem_write(addr[key], bytes(4))
@@ -74,33 +74,38 @@ def compare(original, edited, files):
         expect(f"{label} complete settings", actual == expected, True)
 
 
-def run(link, files, seconds):
+def run(link, files, seconds, *, survival=False):
     config = Race(link, files).replay(1, seconds)
 
     def timer(cpu, addresses, loaded):
         check_timer(cpu, addresses, loaded, config, seconds, sweep=False, short=False,
-                    start_life=70, beta_life=70, armor_life=30)
+                    start_life=70, beta_life=70, armor_life=30, survival=survival)
 
     check_archive(link, files[race_road.ARCHIVE], first_course=timer)
-    print(f"{link} OK: crs01 responses, course 1, {seconds} s clock and expiry")
+    outcome = "clear at 70 life" if survival else "timeout at 70 life"
+    print(f"{link} OK: crs01 responses, course 1, {seconds} s clock, {outcome}, course 2 timeout")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base", type=Path)
     parser.add_argument("edited", type=Path)
-    parser.add_argument("--melonds", type=Path, help="also drive both builds in Windows melonDS 1.1")
+    parser.add_argument("--melonds", type=Path, help="also drive the selected races in Windows melonDS 1.1")
+    parser.add_argument("--expiry", choices=("timeout", "survival"),
+                        help="check only the seven-second race after comparing both requests")
     args = parser.parse_args()
     files = pac.nitrofs_files((args.base / ROM).read_bytes())
     expect("unchanged NitroFS", pac.nitrofs_files((args.edited / ROM).read_bytes()) == files, True)
     compare(StoryReplay(args.base, files), StoryReplay(args.edited, files), files)
     print("OK: Toru only, six other race records and six boundary controls unchanged")
-    for link, seconds in ((args.base, 180), (args.edited, 7)):
-        run(link, files, seconds)
+    races = [(args.edited, 7)] if args.expiry else [(args.base, 180), (args.edited, 7)]
+    survival = args.expiry == "survival"
+    for link, seconds in races:
+        run(link, files, seconds, survival=survival)
         if args.melonds:
             from check_melonds_race import check
 
-            check(args.melonds, link, link / ROM, 1, seconds=seconds)
+            check(args.melonds, link, link / ROM, 1, seconds=seconds, survival=survival)
 
 
 if __name__ == "__main__":

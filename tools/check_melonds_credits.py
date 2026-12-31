@@ -60,7 +60,7 @@ def check_rider(link):
     cpu, addr = story.cpu, story.addr
     cpu.mem_write(SCRIPT_DATA + 0x35E0, b"data/Dw01_npc01.nsbmd\0")
     cpu.mem_write(SCRIPT_DATA + 4, struct.pack("<8I", 4, 0x35E0, 0, 0, 0, 0, 3, 1))
-    cpu.mem_write(addr["data_ov031_02198304"] + 0x28, struct.pack("<I", SCRIPT_DATA))
+    cpu.mem_write(addr["gStoryVmBase"] + 0x28, struct.pack("<I", SCRIPT_DATA))
     for model, stem in enumerate((None, "DwA", "DwA2")):
         cpu.mem_write(addr["gSaveProfile"] + 0x2E, bytes([model]))
         cpu.reg_write(UC_ARM_REG_R0, 0x303)

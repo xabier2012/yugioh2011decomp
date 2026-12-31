@@ -3,6 +3,9 @@
 #include "ov029/race.h"
 #include "ov029/race_finish.h"
 
+// A positive threshold lets a course 1 time trial end in a win at expiry.
+#define RACE_COURSE_1_SURVIVAL_LIFE 0
+
 enum {
     DRIVER_FINISHED = 0x80,
 };
@@ -35,6 +38,11 @@ BOOL Race_CheckFinish(void) {
             gRaceState.context->settings->elapsed = gRaceState.context->settings->timeLimit;
             race->drivers[0]->flags.raw |= DRIVER_FINISHED;
             gRaceState.context->result = RACE_TIMEOUT;
+#if RACE_COURSE_1_SURVIVAL_LIFE > 0
+            if (race->settings->course == 1 && race->drivers[0]->life >= RACE_COURSE_1_SURVIVAL_LIFE) {
+                race->result = RACE_CLEAR;
+            }
+#endif
             finished = TRUE;
         } else if (gRaceState.context->drivers[0]->laps > 0 || gRaceState.context->drivers[0]->road->end) {
             gRaceState.context->drivers[0]->flags.raw |= DRIVER_FINISHED;

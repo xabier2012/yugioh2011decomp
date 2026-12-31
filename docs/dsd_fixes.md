@@ -3038,7 +3038,7 @@ Separating the two gives a cycle in the link order.
 Claim 0x02180AD8–0x02180CA0 in the same unit. The last 296 bytes at
 0x02180B78 are the independent story pack exclusions used by 0xB00. The local initializer at
 0x02180AD8 is 32 bytes and the one at 0x02180AF8 is 128 bytes.
-With the current includes, mwcc names them `@1049` and `@881`.
+With `ov031/story_vm.h` included, mwcc names them `@1064` and `@897`.
 Mark both `local` in the overlay symbols. These compiler names can
 change with header declarations. Verify the offsets, sizes and
 relocations before accepting new names from `ninja check`.

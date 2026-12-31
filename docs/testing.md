@@ -598,6 +598,12 @@ Add `--melonds C:/tools/melonDS.exe` to check the clock and outcome.
 The comparison requires identical NitroFS files. Use `--limit-rom`
 with the separate script edit below.
 
+For the [survival rule](formats/race.md#win-a-time-trial-by-surviving),
+add `--expiry timeout` or `--expiry survival` to test just the
+seven-second race. Both options compare the original and modified
+requests. The emulator checks the clock and the dialogue specific
+to each outcome.
+
 Use `--only story_race.eur` for the [story course selector](formats/rpg_ws.md#change-a-story-race)
 and [clock](formats/rpg_ws.md#change-a-story-time-limit) on the first four
 links. The five batches cover all 19 links. The

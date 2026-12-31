@@ -17,7 +17,7 @@ PACKS = 0x02250000
 class Draw(StoryReplay):
     def __init__(self, root, files, cards):
         super().__init__(root, files)
-        self.store(self.addr["data_ov031_02198304"] + 0x24, SOURCE)
+        self.store(self.addr["gStoryVmBase"] + 0x24, SOURCE)
         self.tables = ((0x38, 0x02230000, "card_prop.bin"), (0x3C, 0x02240000, "card_intid.bin"),
                        (0x10, PACKS, "card_pack.bin"))
         for _, base, name in self.tables:

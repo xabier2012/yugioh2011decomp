@@ -46,12 +46,12 @@ func_ov031_0215f3cc kind:function(arm,size=0xd0) addr:0x0215f3cc
 func_ov031_0215f49c kind:function(arm,size=0xbc) addr:0x0215f49c
 func_ov031_0215f558 kind:function(arm,size=0x10) addr:0x0215f558
 func_ov031_0215f568 kind:function(arm,size=0x1dc) addr:0x0215f568
-func_ov031_0215f744 kind:function(arm,size=0x1c) addr:0x0215f744
-func_ov031_0215f760 kind:function(arm,size=0x28) addr:0x0215f760
-func_ov031_0215f788 kind:function(arm,size=0x20) addr:0x0215f788
-func_ov031_0215f7a8 kind:function(arm,size=0x34) addr:0x0215f7a8
-func_ov031_0215f7dc kind:function(arm,size=0x18) addr:0x0215f7dc
-func_ov031_0215f7f4 kind:function(arm,size=0x10) addr:0x0215f7f4
+StoryVm_ResolveData kind:function(arm,size=0x1c) addr:0x0215f744
+StoryVm_ReadData16 kind:function(arm,size=0x28) addr:0x0215f760
+StoryVm_FetchByte kind:function(arm,size=0x20) addr:0x0215f788
+StoryVm_FetchHalfword kind:function(arm,size=0x34) addr:0x0215f7a8
+StoryVm_ReadHalfword kind:function(arm,size=0x18) addr:0x0215f7dc
+StoryVm_WriteHalfword kind:function(arm,size=0x10) addr:0x0215f7f4
 func_ov031_0215f804 kind:function(arm,size=0x3e4) addr:0x0215f804
 func_ov031_0215fbe8 kind:function(arm,size=0x2f4) addr:0x0215fbe8
 func_ov031_0215fedc kind:function(arm,size=0xb0) addr:0x0215fedc
@@ -877,8 +877,8 @@ StoryPack_CheckPairs kind:function(arm,size=0x54) addr:0x0217fce0
 StoryPack_HasSingleResult kind:function(arm,size=0x30) addr:0x0217fd34
 StoryPack_HasPairResult kind:function(arm,size=0x30) addr:0x0217fd64
 StoryPack_AddAvailable kind:function(arm,size=0xd44) addr:0x0217fd94
-@1049 kind:data(any) addr:0x02180ad8 local
-@881 kind:data(any) addr:0x02180af8 local
+@1064 kind:data(any) addr:0x02180ad8 local
+@897 kind:data(any) addr:0x02180af8 local
 gStoryExcludedCids kind:data(any) addr:0x02180b78
 data_ov031_02180ca0 kind:data(any) addr:0x02180ca0
 data_ov031_02180cb0 kind:data(any) addr:0x02180cb0
@@ -1446,7 +1446,7 @@ gStoryTouchSlotPreviousValidity kind:bss addr:0x021981a6
 data_ov031_02198210 kind:bss addr:0x02198210
 data_ov031_021982f0 kind:bss addr:0x021982f0
 data_ov031_021982f8 kind:bss addr:0x021982f8
-data_ov031_02198304 kind:bss addr:0x02198304
+gStoryVmBase kind:bss addr:0x02198304
 gStoryVmStatus kind:bss addr:0x02198318
 data_ov031_02198328 kind:bss addr:0x02198328
 data_ov031_0219833c kind:bss addr:0x0219833c

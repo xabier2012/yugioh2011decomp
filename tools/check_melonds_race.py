@@ -390,7 +390,7 @@ def tap(user, hwnd, duration=0.13):
         send(0x202, 0)  # WM_LBUTTONUP
 
 
-def play(root, course, moved, seconds, finish, *, save=False, resume=False, reply=None, nearby=False, followup=None,
+def play(root, course, moved, seconds, finish, *, survival=False, save=False, resume=False, reply=None, nearby=False, followup=None,
          answer=None,
          language="EN", west=103, confirm_caption=None, compare_patch=False, samples=None, caption=None,
          impact_damage=None, object_cooldown=None, start_life=70, own=None, slow=None, launch=False, boost=False, jet=False,
@@ -502,6 +502,9 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
             if crc(MAP) == outline and elapsed(screen, whole=True) == 0x6C96FF7D:
                 check_limit(screen, 180)
                 return distance
+        elif phase == "survival":
+            if elapsed(screen) == 0xAAD981B8:
+                phase = "Toru after finish"
         elif phase == "timeout":
             # 00:07:00 on the upper clock and the pink expiry message.
             if elapsed(screen) == 0xAAD981B8 and mask_crc(
@@ -681,9 +684,9 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
                 if not seconds:
                     return travel
                 distance = travel
-                phase = "timeout" if seconds == 7 else "eight seconds"
+                phase = "survival" if survival else "timeout" if seconds == 7 else "eight seconds"
 
-    timeout = 210 if save else 150 if finish else 110
+    timeout = 210 if save else 150 if finish or seconds == 7 else 110
     travel = run_window(root, timeout, inspect, poll_ms=40 if slow is not None or launch else 120)
     if travel is None:
         raise SystemExit(f"timeout waiting for {phase} on course {course}")
@@ -703,7 +706,7 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
 
 
 def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *,
-          saved_value=None, reply_rom=None, home_value=None, language="EN", west=103, confirm_caption=None,
+          survival=False, saved_value=None, reply_rom=None, home_value=None, language="EN", west=103, confirm_caption=None,
           followup=None, answer=None,
           compare_patch=False, samples=None, caption=None, impact_damage=None, object_cooldown=None, start_life=70, own=None,
           slow=None, launch=False, boost=False, jet=False, loaner_side=None, hands_free=None,
@@ -736,7 +739,7 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
                   f"Klaus line {reply}{result}", flush=True)
             return
         save = saved_value is not None
-        travel, left, right = play(root, course, moved, seconds, finish, save=save, west=west,
+        travel, left, right = play(root, course, moved, seconds, finish, survival=survival, save=save, west=west,
                                    compare_patch=compare_patch, samples=samples, impact_damage=impact_damage,
                                    object_cooldown=object_cooldown, start_life=start_life, own=own, slow=slow,
                                    launch=launch, boost=boost, jet=jet, loaner_side=loaner_side, hands_free=hands_free,
@@ -751,7 +754,9 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
                 reply = 120 if saved_value == VALUE else 52
             play(root, course, moved, seconds, finish, resume=True, reply=reply)
     patch = f", patch pixels left {left}, right {right}" if course == 1 and slow is None and not launch else ""
-    if finish:
+    if survival:
+        patch += f", 7 s survival, Toru and West victory line {west} and next day"
+    elif finish:
         patch += f", Toru and West victory line {west} and next day"
     elif seconds:
         patch += ", 7 s timeout, loss dialogue and next day" if seconds == 7 else ", 180 s limit, still racing at 8 s"

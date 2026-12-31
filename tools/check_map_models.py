@@ -266,7 +266,7 @@ class MapModels:
                 # Compare the single-slot command and the scene reset from the
                 # same loaded map. Reuse the load command's slot argument for 0x81.
                 with self.saved_allocations():
-                    args = word(addr["data_ov031_02198304"] + 0x24) + 4
+                    args = word(addr["gStoryVmBase"] + 0x24) + 4
                     check("loaded slot argument", word(args), index)
                     story.call("func_ov031_02165678", 0x81, args)
                     self.check_single_release(index)

@@ -58,7 +58,7 @@ def dispatch(replay, mapping):
     start = addr["func_ov031_02165678"]
     state = addr["gStoryVmStatus"]
     # The caller at 0x02162B90 keeps the address of the data pointer in r4.
-    saved = addr["data_ov031_02198304"] + 0x24
+    saved = addr["gStoryVmBase"] + 0x24
     cpu.mem_write(saved, struct.pack("<I", SCRIPT_DATA))
     calls = []
 

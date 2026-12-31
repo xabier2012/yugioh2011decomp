@@ -82,7 +82,7 @@ class Controls(StoryReplay):
         expect("unchanged sentinel", self.word(SOURCE), 0xFFFFFFFF)
 
     def neighbors(self):
-        self.store(self.addr["data_ov031_02198304"] + 0x24, SOURCE + 0x100)
+        self.store(self.addr["gStoryVmBase"] + 0x24, SOURCE + 0x100)
         for seed, bound in ((1, 2), (3, 2), (37, 17)):
             self.call("srand", seed, thumb=True)
             self.command_args(0xA00, bound)

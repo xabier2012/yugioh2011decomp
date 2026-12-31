@@ -7,6 +7,7 @@
 #include "ov031/story_field.h"
 #include "ov031/story_packs.h"
 #include "ov031/story_sound.h"
+#include "ov031/story_vm.h"
 #include "ov029/race.h"
 #include "bytes.h"
 #include "card.h"
@@ -274,8 +275,6 @@ enum {
 
 extern s32 data_ov031_021bca0c;
 
-void *func_ov031_0215f744(s32 offset);
-
 static inline void RequestActivity(void)
 {
     gStoryVmStatus = VM_SUSPENDED;
@@ -291,8 +290,8 @@ void StoryCmd_SetFieldMode13(s32 *args)
 
 void StoryCmd_PrepareDuel(const s32 *args)
 {
-    const u8 *record = func_ov031_0215f744(args[0]);
-    const char *name = func_ov031_0215f744(args[1]);
+    const u8 *record = StoryVm_ResolveData(args[0]);
+    const char *name = StoryVm_ResolveData(args[1]);
 
     Story_PrepareDuel(record, name);
     Save_SetVariable(4, 0);
@@ -301,13 +300,13 @@ void StoryCmd_PrepareDuel(const s32 *args)
 
 void StoryCmd_PrepareRace(const s32 *args)
 {
-    const u8 *record = func_ov031_0215f744(args[0]);
-    const char *name = func_ov031_0215f744(args[1]);
+    const u8 *record = StoryVm_ResolveData(args[0]);
+    const char *name = StoryVm_ResolveData(args[1]);
     RaceSettings *settings;
     u32 seconds;
 
     Story_SetPostDuelMode1(record, name);
-    record = func_ov031_0215f744(args[0]);
+    record = StoryVm_ResolveData(args[0]);
     settings = (RaceSettings *)data_020b6d90;
     memset(settings, 0, RACE_SETTINGS_SIZE);
     settings->course = (u16)(*(const u32 *)record + 1);
@@ -330,8 +329,8 @@ void StoryCmd_PrepareRace(const s32 *args)
 // Commands 0xA83 through 0xA8D skip mode 9. Only five save the actors.
 void StoryCmd_RequestMode2(const s32 *args)
 {
-    const u8 *record = func_ov031_0215f744(args[0]);
-    const char *name = func_ov031_0215f744(args[1]);
+    const u8 *record = StoryVm_ResolveData(args[0]);
+    const char *name = StoryVm_ResolveData(args[1]);
 
     Story_SetPostDuelMode2(record, name);
     Story_SaveActorPositions(2);
@@ -340,8 +339,8 @@ void StoryCmd_RequestMode2(const s32 *args)
 
 void StoryCmd_RequestMode3(const s32 *args)
 {
-    const u8 *record = func_ov031_0215f744(args[0]);
-    const char *name = func_ov031_0215f744(args[1]);
+    const u8 *record = StoryVm_ResolveData(args[0]);
+    const char *name = StoryVm_ResolveData(args[1]);
 
     Story_SetPostDuelMode3(record, name);
     Story_SaveActorPositions(2);
@@ -350,8 +349,8 @@ void StoryCmd_RequestMode3(const s32 *args)
 
 void StoryCmd_RequestMode4(const s32 *args)
 {
-    const u8 *record = func_ov031_0215f744(args[0]);
-    const char *name = func_ov031_0215f744(args[1]);
+    const u8 *record = StoryVm_ResolveData(args[0]);
+    const char *name = StoryVm_ResolveData(args[1]);
 
     Story_SetPostDuelMode4(record, name);
     Story_SaveActorPositions(2);
@@ -360,8 +359,8 @@ void StoryCmd_RequestMode4(const s32 *args)
 
 void StoryCmd_RequestMode5(const s32 *args)
 {
-    const u8 *record = func_ov031_0215f744(args[0]);
-    const char *name = func_ov031_0215f744(args[1]);
+    const u8 *record = StoryVm_ResolveData(args[0]);
+    const char *name = StoryVm_ResolveData(args[1]);
 
     Story_SetPostDuelMode5(record, name);
     RequestActivity();
@@ -370,8 +369,8 @@ void StoryCmd_RequestMode5(const s32 *args)
 
 void StoryCmd_RequestMode6(const s32 *args)
 {
-    const u8 *record = func_ov031_0215f744(args[0]);
-    const char *name = func_ov031_0215f744(args[1]);
+    const u8 *record = StoryVm_ResolveData(args[0]);
+    const char *name = StoryVm_ResolveData(args[1]);
 
     Story_SetPostDuelMode6(record, name);
     Story_SaveActorPositions(2);
@@ -380,8 +379,8 @@ void StoryCmd_RequestMode6(const s32 *args)
 
 void StoryCmd_RequestMode7(const s32 *args)
 {
-    const u8 *record = func_ov031_0215f744(args[0]);
-    const char *name = func_ov031_0215f744(args[1]);
+    const u8 *record = StoryVm_ResolveData(args[0]);
+    const char *name = StoryVm_ResolveData(args[1]);
 
     Story_SetPostDuelMode7(record, name);
     Story_SaveActorPositions(2);
@@ -390,8 +389,8 @@ void StoryCmd_RequestMode7(const s32 *args)
 
 void StoryCmd_OpenTrade(const s32 *args)
 {
-    const u8 *record = func_ov031_0215f744(args[0]);
-    const char *name = func_ov031_0215f744(args[1]);
+    const u8 *record = StoryVm_ResolveData(args[0]);
+    const char *name = StoryVm_ResolveData(args[1]);
 
     Story_SetPostDuelMode8(record, name);
     RequestActivity();
@@ -417,8 +416,8 @@ void StoryCmd_RequestMode12(const s32 *args)
 
 void StoryCmd_RequestMode13(const s32 *args)
 {
-    const u8 *record = func_ov031_0215f744(args[0]);
-    const char *name = func_ov031_0215f744(args[1]);
+    const u8 *record = StoryVm_ResolveData(args[0]);
+    const char *name = StoryVm_ResolveData(args[1]);
 
     Story_SetPostDuelMode13(record, name);
     RequestActivity();

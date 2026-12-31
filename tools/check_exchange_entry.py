@@ -86,7 +86,7 @@ class TradeRoll(StoryReplay):
         expect("map requests", len(self.arrivals), 19 * 2 * len(SEEDS))
         self.story_requests("black01", False)
         # Read the same flag with another return path and with Helio's path.
-        self.cpu.mem_write(self.addr["data_ov031_02198304"] + 0x24, SOURCE.to_bytes(4, "little"))
+        self.cpu.mem_write(self.addr["gStoryVmBase"] + 0x24, SOURCE.to_bytes(4, "little"))
         self.cpu.mem_write(SOURCE, TRADE_AVAILABLE.to_bytes(4, "little"))
         self.call("Save_SetVariable", TRADE_AVAILABLE, 0, thumb=True)
         for path, value in ((b"data/car01.ws", 0), (b"data/car02.ws", int(skip_roll))):

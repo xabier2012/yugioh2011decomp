@@ -157,7 +157,7 @@ class Replay:
         addr = self.addr
         cpu.mem_write(SCRIPT_DATA, data)
         cpu.mem_write(SCRIPT_DATA + 4, struct.pack("<III", actor, slot, offset))
-        cpu.mem_write(addr["data_ov031_02198304"] + 0x28, struct.pack("<I", SCRIPT_DATA))
+        cpu.mem_write(addr["gStoryVmBase"] + 0x28, struct.pack("<I", SCRIPT_DATA))
         cpu.mem_write(addr["data_ov031_021bd348"] + actor * 0x3F4 + 0x98, struct.pack("<I", SOURCE))
         cpu.mem_write(addr["gSaveProfile"] + 0x2E, bytes([profile]))
         cpu.mem_write(addr["data_ov028_0215c64c"], struct.pack("<I", direct))
@@ -394,7 +394,7 @@ class StoryReplay(Replay):
         cpu = self.cpu
         if cpu.mem_read(code, len(payload)) != payload:
             raise SystemExit(f"{stem}: script decompression mismatch")
-        vm = self.addr["data_ov031_02198304"]
+        vm = self.addr["gStoryVmBase"]
         work = self.addr["data_ov031_02198360"]
         data = len(parsed.code) + len(parsed.code) % 2
         aligned = work + (-data % 4)
@@ -411,7 +411,7 @@ class StoryReplay(Replay):
 
     def check_startup(self, stem, parsed):
         cpu, addr = self.cpu, self.addr
-        vm = addr["data_ov031_02198304"]
+        vm = addr["gStoryVmBase"]
         data = self.word(vm + 0x24)
         slots = addr["data_ov031_021bcb78"]
         rows = rpg_ws.registrations(parsed.code)
@@ -572,7 +572,7 @@ class StoryReplay(Replay):
         dispatch = addr["func_ov031_0216b0bc"]
         entry = addr["func_ov031_02162b4c"]
         handler = addr["func_ov031_02165678"]
-        vm = addr["data_ov031_02198304"]
+        vm = addr["gStoryVmBase"]
         data = self.word(vm + 0x24)
         label = f"{stem} case {case} slot {slot}"
         selector = self.word(self.state + 0x7A0)
@@ -734,7 +734,7 @@ class StoryReplay(Replay):
 
     def check_scene(self, stem, script, target, loads):
         """Run the entire initial sequence without jumping between calls or resetting the pools."""
-        vm = self.addr["data_ov031_02198304"]
+        vm = self.addr["gStoryVmBase"]
         base, data = self.word(vm + 0x28), self.word(vm + 0x24)
         handler = self.addr["func_ov031_02165678"]
         copy = self.addr["func_ov031_02162c18"]
@@ -763,7 +763,7 @@ class StoryReplay(Replay):
 
     def check_empty_release(self, stem, script, row):
         """Verify the literal slot and the real release target of each direct call."""
-        vm = self.addr["data_ov031_02198304"]
+        vm = self.addr["gStoryVmBase"]
         data = self.word(vm + 0x24)
         self.start_map_window(row.start, data)
         command, ip = self.command(f"{stem} call {row.call:#x}", script.code, vm, data)
@@ -776,13 +776,13 @@ class StoryReplay(Replay):
         # words through its halfword reader, relative to the aligned base.
         offset = data - self.word(vm + 0x28)
         for i, half in enumerate((0x81, 0, row.slot, 0)):
-            check("VM release data", self.call("func_ov031_0215f760", offset + 2 * i), half)
+            check("VM release data", self.call("StoryVm_ReadData16", offset + 2 * i), half)
         self.maps.empty_calls += 1
 
     def check_replacement(self, stem, script, index, load, release):
         """Run stock command windows without restoring the heap between the load and release."""
         cpu, addr, word = self.cpu, self.addr, self.word
-        vm = addr["data_ov031_02198304"]
+        vm = addr["gStoryVmBase"]
         base, data = word(vm + 0x28), word(vm + 0x24)
         entry = addr["func_ov031_02162b4c"]
         handler = addr["func_ov031_02165678"]
@@ -1002,7 +1002,7 @@ class SpriteReplay(GraphicsReplay):
                 data = bytes(offset) + path.encode("ascii") + b"\0"
             cpu.mem_write(SCRIPT_DATA, data)
             cpu.mem_write(SCRIPT_DATA + pad, struct.pack("<III", 0x550, pad + offset, slot))
-            cpu.mem_write(addr["data_ov031_02198304"] + 0x28, struct.pack("<I", SCRIPT_DATA))
+            cpu.mem_write(addr["gStoryVmBase"] + 0x28, struct.pack("<I", SCRIPT_DATA))
             cpu.reg_write(UC_ARM_REG_R0, 0x550)
             cpu.reg_write(UC_ARM_REG_R1, SCRIPT_DATA + pad + 4)
             start = addr["func_ov031_02165678"]
@@ -1178,7 +1178,7 @@ class MulticellReplay(MulticellBuffers):
         cpu.reg_write(UC_ARM_REG_R0, index)
         self.run(addr["func_ov031_021672c8"], RETURN)
         cpu.mem_write(SCRIPT_DATA, data)
-        self.store(addr["data_ov031_02198304"] + 0x28, SCRIPT_DATA)
+        self.store(addr["gStoryVmBase"] + 0x28, SCRIPT_DATA)
         self.command(pad, pointer)
         io = self.DIRECT if direct else self.PACKED
         sync = ("Sound_Update", "OS_WaitVBlankIntr")
@@ -1324,7 +1324,7 @@ class BackgroundReplay(GraphicsReplay):
         self.begin(requests, buffers, direct, packed=packed)
         cpu.mem_write(SCRIPT_DATA, data)
         cpu.mem_write(SCRIPT_DATA + 12, struct.pack("<II", 0x400, pointer))
-        cpu.mem_write(addr["data_ov031_02198304"] + 0x28, struct.pack("<I", SCRIPT_DATA))
+        cpu.mem_write(addr["gStoryVmBase"] + 0x28, struct.pack("<I", SCRIPT_DATA))
         cpu.mem_write(self.CONTEXT, bytes(16))
         cpu.mem_write(self.CONTROL, bytes(2))
         # A previous row can use exactly the same map. Force every byte to change.

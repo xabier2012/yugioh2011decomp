@@ -1758,6 +1758,44 @@ To follow a timeout back to the story, use the separate
 [seven-second example](rpg_ws.md#change-a-story-time-limit) with
 `--limit-rom`. To test the other outcome, [shorten the race](#finish-on-the-opening-straight).
 
+## Win a time trial by surviving
+
+Set `RACE_COURSE_1_SURVIVAL_LIFE` in
+[Race_CheckFinish](../../src/ov029/race_finish.c) to **70** to let a
+rider with at least 70 life win when the clock expires. Zero disables
+the rule. It applies to every mode 0 trial on course 1, regardless of
+the time limit. Crashing still ends the race first. Finishing a lap
+or reaching the end of the road before the deadline still wins.
+
+To compare both outcomes quickly, run `ninja sha1` and apply only the
+[seven-second example](rpg_ws.md#limit-torus-race-in-c) in
+`StoryCmd_PrepareRace`. Keep that edit for both runs. Leave the scripts
+and equipment unchanged.
+
+```sh
+ninja mod
+python tools/check_story_race_limit.py build/eur build/eur/mod --expiry timeout --melonds C:/tools/melonDS.exe
+# Set RACE_COURSE_1_SURVIVAL_LIFE to 70.
+ninja mod
+python tools/check_story_race_limit.py build/eur build/eur/mod --expiry survival --melonds C:/tools/melonDS.exe
+# Restore zero and remove the seven-second override.
+ninja sha1 mod
+```
+
+The [ARM check](../../tools/check_story_race.py) controls the clock
+and movement. At the deadline the edited trial times out at 69 life
+and clears at 70 and 71. A course 2 selector with the same geometry
+still times out at 70. Zero life gives a crash. The test runs the
+result exporter and the return to story variable 8. The clock stops
+at the same limit for both outcomes.
+
+The [melonDS check](../../tools/check_melonds_race.py) uses a prepared
+English save and drives straight on the loaner. At seven seconds the
+original rule gives the timeout message and Toru's loss line 104.
+The survival rule gives Toru's victory line and West's line 103.
+Both routes reach the next day, so that scene alone cannot establish
+the outcome. Omit `--melonds` to run only the ARM checks.
+
 ## Finish on the opening straight
 
 To shorten the course 1 time trial, edit the mode 0 branch of

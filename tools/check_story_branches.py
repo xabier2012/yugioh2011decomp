@@ -70,7 +70,7 @@ class StoryBranches:
         self.story = story
         self.cpu, self.maps = story.cpu, story.maps
         addr = story.addr
-        self.vm = addr["data_ov031_02198304"]
+        self.vm = addr["gStoryVmBase"]
         self.dispatch = addr["func_ov031_02165678"]
         self.returned = addr["func_ov031_02162b4c"] + 0x48
         self.story_save = addr["gStorySave"]

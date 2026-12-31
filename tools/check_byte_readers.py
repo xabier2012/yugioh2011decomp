@@ -97,7 +97,24 @@ def check_byte_readers(root, addresses, table):
                 check(f"{name} +{offset}", call(addresses[name] | 1, BASE + offset), value & mask)
             check("unchanged input", word(BASE + offset), value)
 
-    store(addresses["data_ov031_02198304"] + 0x28, BASE)
+    vm = addresses["gStoryVmBase"]
+    store(vm + 0x28, BASE)
+    store(vm + 0x2C, COMMAND)
+    for offset in (0, 1, 2, 3):
+        check("optional data", call(addresses["StoryVm_ResolveData"], offset), BASE + offset if offset else 0)
+        cpu.mem_write(BASE + offset - 1, b"\xAA\x00\x00\xBB")
+        call(addresses["StoryVm_WriteHalfword"], BASE + offset, 0xFFFF80FE)
+        check("unaligned write and guards", word(BASE + offset - 1), 0xBB80FEAA)
+        check("absolute halfword", call(addresses["StoryVm_ReadHalfword"], BASE + offset), 0x80FE)
+        check("data halfword", call(addresses["StoryVm_ReadData16"], offset), 0x80FE)
+    for pc in (0, 1, 0xFFFF):
+        cpu.mem_write(COMMAND + pc, b"\xFE\x80")
+        for name, count, value in (("StoryVm_FetchByte", 1, 0xFE), ("StoryVm_FetchHalfword", 2, 0x80FE)):
+            store(vm + 0x48, 0xA5A50000 | pc)
+            check(name, call(addresses[name], 0), value)
+            check("16-bit code cursor", word(vm + 0x48), 0xA5A50000 | ((pc + count) & 0xFFFF))
+    store(vm + 0x48, 0)
+    store(vm + 0x2C, 0)
     cpu.mem_write(BASE + 0x100, b"Test\0")
     buffer = addresses["data_020b6d90"]
     # Exercise both ends of the table and every intermediate course.

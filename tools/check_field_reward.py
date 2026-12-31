@@ -47,7 +47,7 @@ class FieldReward:
         self.menu, self.graphics, self.trade = menu, graphics, trade
         self.cid = int.from_bytes(trade.variable, "little")
         self.state = menu.addr["data_ov031_021bcb24"]
-        self.vm = menu.addr["data_ov031_02198304"]
+        self.vm = menu.addr["gStoryVmBase"]
         self.tick = -1
         self.entries = []
         self.reads = []

@@ -211,6 +211,10 @@ ends the original race and leads through the loss dialogue to the next
 day in melonDS. [The race command in C](formats/rpg_ws.md#limit-torus-race-in-c)
 can select that same event by return path, course, mode and duration.
 The other six direct requests retain their original settings in ARM.
+[Winning by survival](formats/race.md#win-a-time-trial-by-surviving)
+changes the outcome at the same deadline. The script pointer resolver,
+byte fetch and absolute halfword helpers now link from C. Recover the
+two remaining halfword readers and the race result exporter.
 [Move the finish to row 120](formats/race.md#finish-on-the-opening-straight)
 in C to reach the victory dialogue on the opening straight. Both outcomes
 write story variable 8 and return to the same scene. [Record only the

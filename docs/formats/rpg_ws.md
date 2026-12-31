@@ -4532,8 +4532,15 @@ relative to the aligned data base. The next writes zero two bytes later.
 In `bad01.lzws` the first stores occur at code offsets 0x204E and 0x2075.
 At 0x02162B90 overlay 31 passes the first data word and the address
 of the following word to 0x02165678. Both handlers resolve two argument
-offsets with 0x0215F744. Zero gives a null pointer. Other offsets use
-the base at 0x02198304 + 0x28, before the loader adds the low four bits.
+offsets with [StoryVm_ResolveData](../../src/ov031/story_vm.c) at
+0x0215F744. Zero gives a null pointer. Other offsets use the data base
+at [gStoryVmBase](../../include/ov031/story_vm.h) +0x28, before the
+loader adds the low four bits. The halfword reader at 0x0215F760
+reads data even at offset zero. The [byte fetch](../../src/ov031/story_fetch.c)
+uses the code base at +0x2C and advances the 16-bit cursor at +0x48.
+The [unaligned halfword helpers](../../src/ov031/story_halfword.c)
+read and write little-endian values through absolute pointers.
+The data and instruction halfword readers still use original objects.
 
 The [linked test](../../tools/check_byte_readers.py) enters the dispatcher
 directly. The following results use controlled arguments.

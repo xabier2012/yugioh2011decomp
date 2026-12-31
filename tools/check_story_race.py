@@ -308,7 +308,7 @@ def check_equipment(root, files, changed, *, seconds=180, loaner_side=0, short=F
 
         # Exit restores the profile after freeing resources. Skip those calls and the result export.
         hooks = []
-        for name in ("Save_GetVariable", "func_ov029_02169a9c", "func_ov028_0214fec0",
+        for name in ("Save_GetVariable", "Race_ExportResult", "func_ov028_0214fec0",
                      "func_ov028_0214c940", "func_ov029_0215d380"):
             entry = addr[name] & ~1
             hooks.append(cpu.hook_add(UC_HOOK_CODE, intercept, name, begin=entry, end=entry))
@@ -366,11 +366,14 @@ def ticks(seconds):
     return (seconds * 1000 + 9) * 0x82EA // 0xFA00
 
 
-def check_timer(cpu, addr, loaded, config, seconds, *, sweep, short, start_life, beta_life, armor_life):
+def check_timer(cpu, addr, loaded, config, seconds, *, sweep, short, start_life, beta_life, armor_life, survival=False):
     """Run the linked ov029 setup, limit display and a controlled racing frame."""
     state = addr["gRaceState"]
     size = addr["func_ov029_021681fc"] - addr["Race_CheckFinish"]
-    expect("finish code size", size, 0x3FC if short else 0x3E8)
+    if survival:
+        expect("extended finish code", size > 0x3E8, True)
+    else:
+        expect("finish code size", size, 0x3FC if short else 0x3E8)
     options = addr["data_ov029_02180180"]
     source = addr["data_020b6d90"]
     context, driver = 0x02200000, 0x02210000
@@ -490,9 +493,13 @@ def check_timer(cpu, addr, loaded, config, seconds, *, sweep, short, start_life,
         state = addr["gOverlayState"]
         store(effects + 0x2C, 0x10001)
         store(effects + 0x34, 0x57 if won else 0x55)
-        call("func_ov029_02169a9c")
+        call("Race_ExportResult")
         expect("race result bit", read(effects + 0x34), 0x55 if won else 0x57)
-        expect("returned course", read(source), 1)
+        expect("returned course", read(source), read(options))
+        tag = read(options + 0x2AC) | (0x4000 if read(options + 0xB8) & 0x100 else 0)
+        variant = read(options + 0x2B0)
+        expect("result fields", (read(source + 0x30), read(source + 0x34)), (tag, variant))
+        expect("result halfwords", (read(effects + 0x3C, 2), read(effects + 0x3E, 2)), (tag, variant))
         expect("returned life", read(source + 0x10), read(driver + 0x540))
         cpu.mem_write(state, bytes(0x28))
         store(addr["gOverlayContext"], 0x02240000)
@@ -534,6 +541,19 @@ def check_timer(cpu, addr, loaded, config, seconds, *, sweep, short, start_life,
     finish(120, 61, due=True)
     finish(120, 61, laps=1, due=True)
     finish(120, 60, laps=1, life=0, due=True)
+
+    # Isolate the mode 0 expiry rule from the normal finish line and the exported fields.
+    finish(119, 0, life=70)
+    finish(119, 61, life=69, due=True)
+    finish(119, 61, course=2, life=70, due=True)
+    clear = -1 if survival else 61
+    finish(119, clear, life=70, due=True)
+    finish(119, clear, life=71, due=True)
+    for offset, value in ((0x2AC, 4), (0x2B0, 2), (0xB8, 0x100)):
+        original = read(options + offset)
+        store(options + offset, value)
+        finish(119, clear, life=70, due=True)
+        store(options + offset, original)
     store(driver, 1)
     store(driver + 0x540, 1)
     store(driver + 0x544, 0)

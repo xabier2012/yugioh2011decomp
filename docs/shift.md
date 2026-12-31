@@ -6197,6 +6197,67 @@ for the moved code. Set the CID back to zero and restore the deck
 row and both story assignments. Run `ninja mod sha1 pac-sha1` before
 restoring your configure options.
 
+#### Break a tie between alternate summons
+
+Enable `AI_LAST_ALTERNATE_ON_TIE` in
+[duel_ai_hand_options.c](../src/ov005/duel_ai_hand_options.c) to
+keep the later hand slot when the highest alternate priorities tie.
+The original keeps the first. Leave the other summon settings at
+their defaults. The switch applies to any tied cards in this search.
+
+Each pair of bits describes one hand slot. The even bit lets the
+AI consider the card. The odd bit changes the simulation argument
+from -1 to 0. When all counted alternatives have priorities above 1,
+the AI keeps only the highest alternate. A nonpositive priority
+clears the alternatives above 1. A priority of 1 is skipped without
+counting or clearing that bit. The ordinary options always survive.
+
+Start with the unmodified sources. Both [ARM checks](testing.md#alternate-summon-ties)
+can supply the test deck in memory.
+
+```sh
+ninja sha1
+python tools/check_attack_target.py build/eur --summon alternate-first
+# Set AI_LAST_ALTERNATE_ON_TIE to TRUE.
+ninja mod
+python tools/check_attack_target.py build/eur/mod --summon alternate-last
+```
+
+With this deal, Narumi originally summons Apocatequil. The edited
+search chooses Phantom Skyblaster and activates its effect. The
+[code change](dsd_fixes.md#alternate-summon-options) affects just
+one byte of overlay 5.
+
+To watch the result, use fresh paths for the deck file and save.
+
+```sh
+python tools/deck.py export extract/eur/files/Data_arc_pac/deck.pac extract/eur_pac/Data_arc_pac/bin2/card_intid.bin ../tie.jsonl
+```
+
+1. In `rpg024_8_narumi.ydc`, replace `main` with 20 copies of
+   `"0x21B9"` followed by 20 of `"0x1CD8"`. Empty `extra` and `side`.
+2. In [story_duel.c](../src/main/story_duel.c) replace the assignments
+   reading 0x12 and 0x16 with `gDuelSetup.firstTurn = 0;` and
+   `gDuelSetup.shuffleSeed = 44967;`. Keep the tie switch on.
+3. Preserve any other configure options.
+
+```sh
+python tools/configure.py eur --decks ../tie.jsonl
+ninja mod pac
+python tools/check_attack_target.py build/eur/mod --fixed-deal --summon alternate-last --deck-rom build/eur/pac/yugioh2011_eur.nds --save ../tie.sav
+```
+
+Open the PAC ROM with a private copy of the save in melonDS. Duel
+Narumi at the shop, Special Summon Gilasaurus, Normal Summon Skull
+Servant and end the turn. In melonDS Narumi summoned Phantom
+Skyblaster with 1100 ATK in the center. A Skyblaster Token with
+500 ATK and 500 DEF appeared beside it before battle.
+
+Restore the switch to `FALSE`, both story assignments and the
+original configure options without the test deck. Run
+`ninja sha1 mod pac-sha1` after restoring the deck or `ninja sha1 mod`
+if you only used the in-memory checks.
+
 #### Choose the last copy in hand
 
 Set `AI_PREFER_LAST_HAND_COPY` to `TRUE` in

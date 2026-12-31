@@ -3569,6 +3569,23 @@ checks the external destinations relative to their linked callers.
 The ARM controls exercise the internal call with a legal zone and
 with a spent Normal Summon.
 
+## Alternate summon options
+
+```sh
+python tools/rename_symbol.py func_ov005_022dcd6c DuelAI_PruneAlternateSummons
+python tools/rename_symbol.py func_ov005_022dce98 DuelAI_CollectHandSummonOptions
+```
+
+Extend `duel_ai_hand_options.c` through 0x022DCED0. Replace the hand
+count alias at 0x022DCE8C with `gDuelState + 0xC`, as at 0x022DCD5C.
+Keep the call to `__clear` at 0x022DCD78 for the eight-byte local
+mask. The priority query at 0x022DCDD4 takes the side, CID and mode 1.
+
+The pruning function is called at 0x022DCEC4 and 0x0230C710. The
+one-pass caller has two incoming calls at 0x022FF472 and 0x0232687C.
+All four original Thumb records are present. The [tie edit](shift.md#break-a-tie-between-alternate-summons)
+changes the branch at 0x022DCE06 without moving either function.
+
 ## Hand option builder growth
 
 ```sh

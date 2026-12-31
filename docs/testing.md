@@ -1635,6 +1635,30 @@ under `tools/` or exercise edits in the separate PAC ROM. Also run the affected 
 link and behavior checks, including negative cases. A green run cannot prove that
 every game system tolerates growth.
 
+## Alternate summon ties
+
+Use [the two tie checks](shift.md#break-a-tie-between-alternate-summons)
+with the other hand options at their defaults. The game deals
+Apocatequil at index 0 and Phantom Skyblaster at 1. Both get priority
+0x40001 from the original evaluator at update 190. Before pruning,
+0xF enables both ordinary and both alternate options.
+
+| Check | First maximum | Last maximum |
+| --- | --- | --- |
+| Mask after pruning | 0x7 | 0xD |
+| Final argument of the simulation for slots 0 and 1 | 0, -1 | -1, 0 |
+| Hand command | (1, 11, 0, 4) | (1, 11, 1, 4) |
+| Monster in the center | Apocatequil, instance 69 | Phantom Skyblaster, instance 31 |
+| Adjacent slot at battle start | Empty | Token, instance 83 |
+| Battle starts | Update 297 | Update 336 |
+
+The ARM test observes the evaluator without overriding its scores.
+It then restores the state before the search and checks that the
+one-pass caller returns 1 and the same mask. Prepared hands exercise
+an empty list, both orders of unequal scores, a zero score and two
+tied maxima after a lower score. The last case changes 0x1D to 0x35
+while retaining all three ordinary options.
+
 ## Hand copy selection
 
 Run [the original and edited hand searches](shift.md#choose-the-last-copy-in-hand).

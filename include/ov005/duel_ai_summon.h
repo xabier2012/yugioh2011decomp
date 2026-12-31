@@ -67,6 +67,8 @@ s32 DuelAI_AdjustSummonMode(s32 side, s32 instance, s32 arg2, s32 mode);
 BOOL DuelAI_ResetHandSummonOptions(s32 side, u32 *options);
 void DuelAI_BuildHandSummonOptions(s32 side, u32 *options, DuelAISummonFilter filter, s32 mode,
                                    s32 requestedIndex, BOOL firstPass);
+s32 DuelAI_PruneAlternateSummons(s32 side, u32 *options);
+s32 DuelAI_CollectHandSummonOptions(s32 side, u32 *options, DuelAISummonFilter filter, s32 mode, s32 requestedIndex);
 u32 DuelAI_GetSummonActions(s32 side, s32 instance, s32 mode, s32 argument, BOOL filtered);
 
 BOOL DuelAI_RunSummonSearch(s32 side, u32 actions, DuelAISummonFilter filter, s32 mode, s32 argument);

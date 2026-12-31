@@ -11,7 +11,7 @@ from check_display_cells import ARGS, RETURN, expect
 from check_dna_surgery import LAQUARI
 from check_duel_ai import ANSWER, Decision
 from check_field_value import slot
-from check_last_turn import answer_prompt, instance
+from check_last_turn import STRIDE, answer_prompt, instance
 from check_replay_decks import Slot
 from check_shift import (
     AUTO_END,
@@ -26,6 +26,7 @@ from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_SP
 
 SKULL, GILA, GUAIBA = 0x0FBE, 0x1488, 0x20CD
 BRONTO = 7339
+APOCATEQUIL, SKYBLASTER = 0x21B9, 0x1CD8
 IMMEDIATE = "DuelAI_RunSummonSearch"
 AUTO = "DuelAI_RunAutoSummonSearch"
 DOUBLE = "DuelAI_CheckDoubleSummon"
@@ -34,7 +35,8 @@ COORDINATOR = "DuelAI_StepSummonSearch"
 GEMINI = "DuelAI_StepGeminiSummonSearch"
 HAND = "DuelAI_StepHandSummonSearch"
 BUILD_OPTIONS = "DuelAI_BuildHandSummonOptions"
-CLEAN_OPTIONS = "func_ov005_022dcd6c"
+CLEAN_OPTIONS = "DuelAI_PruneAlternateSummons"
+ALTERNATE_CASES = ("alternate-first", "alternate-last")
 DOUBLE_CASES = ("double", "preview-double", "last-copy")
 BRONTO_CASES = ("bronto", "skip-bronto", "hand-only", "block-bronto")
 SEED = 44967
@@ -56,16 +58,14 @@ class AttackDecision(Decision):
         super().observe_choice(cpu, pc, size, name)
 
 
-def deal(root, fixed, opponent, *, bronto=False, deck_rom=None, double=False, mixed=False):
+def deal(root, fixed, opponent, *, bronto=False, deck_rom=None, double=False, main=None):
     rom = (root / "yugioh2011_eur.nds").read_bytes()
     files = pac.nitrofs_files(rom)
-    if bronto or mixed:
+    if bronto or main is not None:
         path = "Data_arc_pac/deck.pac"
         decks = dict(pac.parse_pac(files[path]))
         key = NARUMI.stem.lower() + ".ydc"
-        if mixed:
-            main = [0x1C33] * 15 + [GUAIBA] * 10 + [0x22BD] * 15
-        else:
+        if main is None:
             main = [0x1C33] * 20 + [BRONTO] * 20 if double else [4007] * 35 + [BRONTO] * 5
         decks[key] = decks[key][:8] + struct.pack("<H40H2H", 40, *main, 0, 0)
         files[path] = pac.pack_pac(list(decks.items()))
@@ -665,6 +665,68 @@ def check_summon(m, root, summon):
     print(f"{root} OK: {summon}, {'Dino' if dino else 'Guaiba'} summoned, Gilasaurus destroyed, 7700 LP")
 
 
+def check_alternate_tie(m, last):
+    """Observe the original evaluator and the option passed to each hand simulation."""
+    advance(m, 189)
+    saved = bytes(m.cpu.mem_read(0x02000000, 0x400000))
+    prune = m.addr[CLEAN_OPTIONS]
+    collect = m.addr["DuelAI_CollectHandSummonOptions"]
+    query, = thumb_calls(m, prune, collect, "func_ov005_022d3d68")
+    field = m.addr[GEMINI]
+    simulate = m.addr["func_ov005_0230e448"]
+    options = m.addr["data_ov003_0229deac"] + 0x25674 + 0x10
+    masks, priorities, trials = [], [], []
+
+    def observe(cpu, pc, size, data):
+        if pc in (prune, field):
+            masks.append((m.updates, m.word(options)))
+        elif pc == query:
+            priorities.append((cpu.reg_read(ARGS[1]),))
+        elif pc == query + 4:
+            priorities[-1] += (cpu.reg_read(ARGS[0]),)
+        else:
+            trial = cpu.reg_read(ARGS[1]), m.word(cpu.reg_read(UC_ARM_REG_SP) + 12)
+            if not trials or trials[-1] != trial:
+                trials.append(trial)
+
+    sites = (prune, field, query, query + 4, simulate)
+    hooks = [m.cpu.hook_add(UC_HOOK_CODE, observe, begin=pc, end=pc) for pc in sites]
+    try:
+        events = advance(m, 336 if last else 297)
+    finally:
+        for hook in hooks:
+            m.cpu.hook_del(hook)
+    mask = 0xD if last else 0x7
+    expect("alternate priorities", priorities, [(APOCATEQUIL, 0x40001), (SKYBLASTER, 0x40001)])
+    expect("before and after pruning", masks, [(190, 0xF), (190, mask)])
+    expect("simulation modes", trials, [(0, 0xFFFFFFFF if last else 0), (1, 0 if last else 0xFFFFFFFF)])
+    expect("summon command", (ANSWER, (1, 11, int(last), 4)) in m.trace, True)
+    expect("summoned instance", card(m.word(slot(m, 1, 2))), (SKYBLASTER, 31) if last else (APOCATEQUIL, 69))
+    expect("Skyblaster effect", (245, (34, 16389, SKYBLASTER, 31)) in events, last)
+    expect("token", card(m.word(slot(m, 1, 3))), (0x0F5F, 83) if last else (0, 0))
+    expect("battle", events[-1], (336 if last else 297, (5, 1, 3, 0)))
+
+    # Reuse the pre-search state for the one-pass caller and prepared hand controls.
+    m.cpu.mem_write(0x02000000, saved)
+    out = RETURN - 0x900
+    count = m.call("DuelAI_CollectHandSummonOptions", 1, out, 0, 0, 0xFFFFFFFF, limit=8000000)
+    expect("direct collection", (count, m.word(out)), (1, mask))
+    player = m.players + STRIDE
+    for cids, expected in (
+        ((), 0),
+        ((0x100C, 0x1DF9), 0x7),
+        ((0x1DF9, 0x100C), 0xD),
+        ((0x100C, 0x22BD), 0xD),
+        ((0x1DF9, 0x100C, 0x1152), 0x35 if last else 0x1D),
+    ):
+        m.store(player + 12, len(cids))
+        for index, cid in enumerate(cids):
+            m.store(player + 0x124 + 4 * index, cid)
+        m.store(out, (1 << (2 * len(cids))) - 1)
+        count = m.call(CLEAN_OPTIONS, 1, out, limit=8000000)
+        expect(f"alternate bits for {cids}", (count, m.word(out)), (int(bool(cids)), expected))
+
+
 def hand_copy_controls(m, last_copy):
     """Use a disposable hand to isolate duplicate handling from card legality."""
     player = m.addr["gDuelState"] + 0xB3C
@@ -1147,9 +1209,19 @@ def check_gemini(m, root, summon):
 
 
 def check(root, prefer, fixed, passes, salida, attack_order=None, target_damage=False, summon=None, deck_rom=None):
+    if summon in ALTERNATE_CASES:
+        last = summon == "alternate-last"
+        main = [APOCATEQUIL] * 20 + [SKYBLASTER] * 20
+        m = deal(root, fixed, NARUMI, main=main, deck_rom=deck_rom)
+        check_calls(m, root)
+        play_to_opponent(m)
+        check_alternate_tie(m, last)
+        print(f"{root} OK: {summon}, {'Phantom Skyblaster and token' if last else 'Apocatequil'}")
+        return
     if summon in DOUBLE_CASES:
         preview = summon == "preview-double"
-        m = deal(root, fixed, NARUMI, mixed=True, deck_rom=deck_rom)
+        main = [0x1C33] * 15 + [GUAIBA] * 10 + [0x22BD] * 15
+        m = deal(root, fixed, NARUMI, main=main, deck_rom=deck_rom)
         check_calls(m, root, preview=preview)
         play_to_opponent(m)
         last_copy = summon == "last-copy"
@@ -1309,7 +1381,7 @@ def main():
     parser.add_argument("link", type=Path)
     choice = parser.add_mutually_exclusive_group()
     choice.add_argument("--summon", choices=("guaiba", "dino", "local-dino", "exclude-guaiba", "immediate", "immediate-hand",
-                                           "extra-129", *DOUBLE_CASES, *BRONTO_CASES),
+                                           "extra-129", *DOUBLE_CASES, *BRONTO_CASES, *ALTERNATE_CASES),
                         help="check the summon rule through combat on turn two or four")
     parser.add_argument("--deck-rom", type=Path, help="check the packed Narumi deck from ninja pac")
     choice.add_argument("--prefer-skull", action="store_true")
@@ -1321,8 +1393,9 @@ def main():
     parser.add_argument("--fixed-deal", action="store_true", help="require the first turn and seed from story code")
     parser.add_argument("--save", type=Path, help="also create a new private shop save for a manual emulator check")
     args = parser.parse_args()
-    if args.deck_rom and args.summon not in BRONTO_CASES + DOUBLE_CASES:
-        parser.error(f"--deck-rom requires --summon with one of {', '.join(BRONTO_CASES + DOUBLE_CASES)}")
+    packed_cases = BRONTO_CASES + DOUBLE_CASES + ALTERNATE_CASES
+    if args.deck_rom and args.summon not in packed_cases:
+        parser.error(f"--deck-rom requires --summon with one of {', '.join(packed_cases)}")
     check(args.link, args.prefer_skull, args.fixed_deal, args.pass_guaiba, args.salida, args.attack_order,
           args.target_damage, args.summon, args.deck_rom)
     if args.save:

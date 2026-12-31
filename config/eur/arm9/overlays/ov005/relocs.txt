@@ -3843,7 +3843,7 @@ from:0x022dcd64 kind:load to:0x022c412c module:overlay(3)
 from:0x022dcd68 kind:load to:0x0229ac94 module:overlay(3)
 from:0x022dcd78 kind:thumb_call to:0x0209a080 module:main
 from:0x022dcdd4 kind:thumb_call to:0x022d3d68 module:overlay(5)
-from:0x022dce8c kind:load to:0x0229aca0 module:overlay(3)
+from:0x022dce8c kind:load to:0x0229ac94 add:0xc module:overlay(3)
 from:0x022dce90 kind:load to:0x0229ac94 module:overlay(3)
 from:0x022dcea4 kind:thumb_call to:0x022dcb54 module:overlay(5)
 from:0x022dcebc kind:thumb_call to:0x022dcb6c module:overlay(5)

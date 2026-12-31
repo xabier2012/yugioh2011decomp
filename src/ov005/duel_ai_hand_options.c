@@ -10,6 +10,8 @@
 
 // Only unrestricted searches may change which physical copy represents a CID.
 #define AI_PREFER_LAST_HAND_COPY FALSE
+// Keep the later hand slot when the highest alternate priorities tie.
+#define AI_LAST_ALTERNATE_ON_TIE FALSE
 #define CID_BOOK_OF_TAIYOU 0x1537
 #define OPTION_WORD(n) options[(n) >> 5]
 #define OPTION_BIT(n) (1u << ((n) & 31))
@@ -113,4 +115,71 @@ void DuelAI_BuildHandSummonOptions(s32 side, u32 *options, DuelAISummonFilter fi
             OPTION_WORD(2 * i + 1) |= OPTION_BIT(2 * i + 1);
         }
     }
+}
+
+// Only odd bits can be cleared here. The ordinary hand options remain intact.
+s32 DuelAI_PruneAlternateSummons(s32 side, u32 *options)
+{
+    s32 i;
+    s32 count;
+    u32 remove[2] = { 0 };
+    s32 best = 0;
+    s32 winner = -1;
+    s32 marked = 0;
+    s32 remaining;
+
+    count = gDuelState.players[side & 1].handCount;
+    count = (u32)count > 60 ? 60 : count;
+    remaining = 0;
+    for (i = 0; i < count; i++) {
+        s32 priority;
+
+        if (!(OPTION_WORD(i * 2 + 1) & OPTION_BIT(i * 2 + 1))) {
+            continue;
+        }
+        priority = func_ov005_022d3d68(side, gDuelState.players[side & 1].hand[i].cid, 1);
+        // The builder normally excludes priority 1. Do not count it or clear its bit.
+        if (priority == 1) {
+            continue;
+        }
+        remaining++;
+        if (priority > 1) {
+            remove[i >> 5] |= OPTION_BIT(i);
+            if (AI_LAST_ALTERNATE_ON_TIE ? priority >= best : priority > best) {
+                best = priority;
+                winner = i;
+            }
+            marked++;
+        } else {
+            best = 0x7FFFFFFF;
+        }
+    }
+    if (!marked) {
+        return remaining;
+    }
+    // Keep a single maximum only when every counted option was marked.
+    if (marked == remaining) {
+        remove[winner >> 5] &= ~OPTION_BIT(winner);
+        marked--;
+    }
+    if (marked > 0) {
+        for (i = 0; i < count; i++) {
+            if (remove[i >> 5] & OPTION_BIT(i)) {
+                OPTION_WORD(i * 2 + 1) &= ~OPTION_BIT(i * 2 + 1);
+                remaining--;
+            }
+        }
+    }
+    return remaining;
+}
+
+s32 DuelAI_CollectHandSummonOptions(s32 side, u32 *options, DuelAISummonFilter filter, s32 mode, s32 requestedIndex)
+{
+    s32 result = 0;
+
+    if (DuelAI_ResetHandSummonOptions(side, options)) {
+        DuelAI_BuildHandSummonOptions(side, options, filter, mode, requestedIndex, TRUE);
+        result = DuelAI_PruneAlternateSummons(side, options);
+    }
+    return result;
 }

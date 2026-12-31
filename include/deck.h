@@ -31,6 +31,7 @@ typedef struct {
     /* 0x1C */ Deck deck;
 } NamedDeck; // size 0xDC
 
+const char *DeckList_GetStructureDeckStem(s32 index);
 s32 DeckList_GetCount(void);
 const char *DeckList_GetFilePath(s32 index);
 s32 DeckList_GetParticipantId(s32 deckIndex);

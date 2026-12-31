@@ -3043,6 +3043,14 @@ Mark both `local` in the overlay symbols. These compiler names can
 change with header declarations. Verify the offsets, sizes and
 relocations before accepting new names from `ninja check`.
 
+## Overlay 10 structure deck path
+
+The [loader](../src/ov010/shop_structure_deck.c) owns the local
+`sShopStructureDeckPath` at 0x02158764. Split the last 12 zero bytes
+off as `data_ov010_02158774`. The original symbol ran to 0x02158780,
+past the 16 bytes emitted by the compiler. Keep the relocation at
+0x02157E00 pointing to the start of the format string.
+
 ## Overlay 1 shop pack lists
 
 The [shop pack unit](../src/ov001/shop_packs.c) owns the 22 lists at

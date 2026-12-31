@@ -13,7 +13,7 @@
 extern const char *data_020a9f7c[];
 extern const char *data_020a9fdc[];
 extern const char *data_020aa018[];
-extern const char *data_020aa584[];
+extern const char *sStructureDeckStems[];
 extern const u16 data_020aa5d8[];
 extern const char data_020aab84[]; // "Deck/%s.ydc"
 extern const char data_020aab90[]; // "/Bin/DECK_FileIdx.bin"
@@ -32,8 +32,8 @@ s32 func_020180d8(void) {
     return 15;
 }
 
-const char *func_020180dc(s32 index) {
-    return data_020aa584[index];
+const char *DeckList_GetStructureDeckStem(s32 index) {
+    return sStructureDeckStems[index];
 }
 
 const char *func_020180e8(s32 index) {

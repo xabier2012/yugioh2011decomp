@@ -48,6 +48,60 @@ are present, post-duel selectors 0 and 5 set bit 0x10 at profile offset
 next order and current day if unset. Story slots 4 and 8 are separate
 signed halfwords at offsets 0x2C and 0x34 of `gStorySave`.
 
+## Change the price of Dragon's Roar
+
+Set `SHOP_DRAGONS_ROAR_PRICE` to **1000** in
+[shop_list.c](../../src/ov010/shop_list.c). This changes shop ID 61
+only. Keep RISE OF DESTINY at 150 DP. The test starts with 3,000 DP
+and an empty collection in an isolated English save.
+
+```sh
+python tools/check_shop_list.py build/eur
+python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur --deck-price 2000
+# Change SHOP_DRAGONS_ROAR_PRICE to 1000.
+ninja mod
+python tools/check_shop_list.py build/eur/mod --deck-price 1000
+python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod --deck-price 1000
+# Restore 2000.
+ninja sha1 mod
+```
+
+| One booster and one deck | Original | Edited |
+| --- | ---: | ---: |
+| RISE OF DESTINY | 150 DP | 150 DP |
+| DRAGON'S ROAR | 2,000 DP | 1,000 DP |
+| Cart | 2,150 DP | 1,150 DP |
+| Saved balance | 850 DP | 1,850 DP |
+
+In Get Cards, [select one booster](#change-the-price-of-rise-of-destiny).
+Press B to return to the list, move right four times and press A twice
+to select the structure deck. Press X to buy both, A to open the
+booster, X to inspect the deck and B to return. The deck is sold out.
+The [melonDS check](../../tools/check_melonds_purchase.py) reads the
+displayed deck price and total. It checks all 40 deck copies against
+`sd01_dragon.ydc` in the ROM's `deck.pac`, including duplicates, then
+checks the five remaining cards against pack 6. The linked ARM loader
+reloads the resulting save. Both story slots stay intact.
+
+[ShopDraw_LoadStructureDeck](../../src/ov010/shop_structure_deck.c)
+takes the shop ID minus 61. The main program supplies the filename
+stem. The [ARM check](../../tools/check_shop_list.py) intercepts file
+I/O and compares all 21 loaded decks with their YDC records. The
+purchase loop at 0x021555A8 adds each main deck entry once per copy.
+Only ID 81 also processes the extra deck at 0x02155650.
+
+In the saved profile the first deck's row at +0x2354 changes from
+`04 00 00 01` to `01 00 00 00`. The selection at +0x2815 and stock
+at +0x3326 clear. The previous choice and age at +0x3324 and +0x3325
+stay at 1 and 0. The [rotation rule](#unlock-pack-6-earlier-in-the-shop)
+uses the age. An isolated ARM check of the duel exit at 0x02144BE8
+in overlay 3 increments it up to 255.
+
+The mixed purchase test covers one booster. With two boosters in row
+4 and a structure deck in row 8, `ShopDraw_GetRowIndex` skips the deck
+but `ShopDraw_GetRowOffset` counts it. In ARM the two offsets come back
+as 1 and 0. The price edit preserves this behavior.
+
 ## Choose the fifth card rarity in RISE OF DESTINY
 
 Set `SHOP_PACK_6_TIER` to **2** in [shop_draw.c](../../src/ov010/shop_draw.c).

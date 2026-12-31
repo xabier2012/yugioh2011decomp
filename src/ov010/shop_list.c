@@ -10,6 +10,7 @@
 
 // The original row builder sets all booster prices before this pass.
 #define SHOP_PACK_6_PRICE 150
+#define SHOP_DRAGONS_ROAR_PRICE 2000
 
 typedef struct {
     /* 0x0000 */ u8 unk_0000[0x2264];
@@ -43,6 +44,11 @@ void ShopList_UpdateCompletion(ShopList *list)
             list->rows[i].percent = j == 0 ? 0 : owned * 100 / j;
             SHOP_PROFILE->packs[list->rows[i].pack - 1][2] = list->rows[i].percent;
         } else {
+#if SHOP_DRAGONS_ROAR_PRICE != 2000
+            if (pack == 61) {
+                list->rows[i].price = SHOP_DRAGONS_ROAR_PRICE;
+            }
+#endif
             list->rows[i].percent = -1;
         }
     }

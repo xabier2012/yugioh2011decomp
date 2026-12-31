@@ -1,12 +1,16 @@
-"""Buy one RISE OF DESTINY booster in Windows melonDS 1.1 and reload its isolated save."""
+"""Buy RISE OF DESTINY with or without Dragon's Roar in Windows melonDS 1.1 and reload the save."""
 
 import argparse
 import struct
 import time
 import zlib
+from collections import Counter
 from pathlib import Path
 
 import pac
+from card_ids import TABLE
+from card_prop import CID_FIRST, CID_MASK, INDEX_MASK
+from check_deck_index import expected_deck
 from check_display_cells import expect
 from check_exchange_menu import COLLECTION, FLAGS, RECORD_COUNT
 from check_melonds_exchange import KEYS, NOTICE, STEPS, STORY, field_session, press
@@ -26,7 +30,18 @@ EMPTY = 0xE1C09428
 PRICES = {150: (0x277742E6, 0x419C2351), 100: (0xB0C985FC, 0x7765107D)}
 
 
-def play(root, price):
+DRAGON = 0x9903FF81
+DECK_ICON = (24, 260, 46, 300)
+DIGITS = {"0": 0x8FB97834, "1": 0xEC46D9D1, "2": 0xFEFB48BC, "5": 0x3B1FC917}
+
+
+def check_amount(crc, x, y, amount):
+    for digit in str(amount):
+        expect(f"{amount} DP at x={x}", crc((x, y, x + 11, y + 12)), DIGITS[digit])
+        x += 11
+
+
+def play(root, price, deck_price=None):
     label, total = PRICES[price]
     # Match the English captions, not the animated NEW markers or random cards.
     steps = [
@@ -44,11 +59,28 @@ def play(root, price):
         ("pack 4", TITLE, 0x40901F13, "Right"),
         ("pack 6", TITLE, RISE, "A"),
         ("box", (15, 229, 60, 243), 0xDB78F314, "A"),
-        ("one booster", TOTAL, total, "X"),
-        ("open", ACTIONS, 0x64D00A80, "A"),
-        ("cards", ACTIONS, 0xD7B0A9DA, "B"),
-        ("back in shop", TITLE, RISE, None),
+        ("one booster", TOTAL, total, "B" if deck_price else "X"),
     ]
+    if deck_price:
+        steps.extend([
+            ("back to list", DECK_ICON, 0xB700C13E, "Right"),
+            ("pack 32", TITLE, 0x7E866FB0, "Right"),
+            ("pack 33", TITLE, 0x9A25E165, "Right"),
+            ("pack 34", TITLE, 0xFEECBAF0, "Right"),
+            ("Dragon's Roar", TITLE, DRAGON, "A"),
+            ("deck box", DECK_ICON, 0xC7F72325, "A"),
+            ("mixed cart", DECK_ICON, 0x9C1FD6D6, "X"),
+            ("open booster", ACTIONS, 0x64D00A80, "A"),
+            ("view deck", ACTIONS, 0x88DA6DA5, "X"),
+            ("deck cards", ACTIONS, 0xD7B0A9DA, "B"),
+            ("sold out", TITLE, DRAGON, None),
+        ])
+    else:
+        steps.extend([
+            ("open", ACTIONS, 0x64D00A80, "A"),
+            ("cards", ACTIONS, 0xD7B0A9DA, "B"),
+            ("back in shop", TITLE, RISE, None),
+        ])
     step = 0
     moved = 0.0
 
@@ -64,7 +96,7 @@ def play(root, price):
             # The first title can appear while the shop still ignores input.
             # Only retry a move if the previous pack is still selected.
             if (moved and time.monotonic() - moved > 2.5 and crc(TITLE) == steps[step - 1][2]
-                    and crc(ACTIONS) == 0xA1CD92BF):
+                    and crc(ACTIONS) in (0xA1CD92BF, 0xC7ED9F04)):
                 press(user, hwnd, "Right", 0.09, keys=BUTTONS)
                 moved = time.monotonic()
             return
@@ -73,12 +105,21 @@ def play(root, price):
         if name in ("box", "one booster"):
             expect("pack title", crc(TITLE), RISE)
             expect("unit price", crc((52, 198, 98, 210)), label)
-            expect("500 DP", crc(BALANCE), 0x01173829)
+            expect("starting DP", crc(BALANCE), 0xAF48C460 if deck_price else 0x01173829)
+        if name == "mixed cart":
+            expect("deck title", crc(TITLE), DRAGON)
+            # Keep the action strip separate from the four changing digits.
+            if crc((118, 360, 245, 380)) != 0x54113F1C:
+                return
+            check_amount(crc, 40, 198, deck_price)
+            check_amount(crc, 52, 365, deck_price + price)
+        if name == "sold out" and crc((210, 312, 246, 325)) != 0x1101C356:
+            return
         if key is None:
             if crc(TOTAL) == EMPTY and crc(ACTIONS) == 0xA1CD92BF:
                 return True
             return
-        time.sleep({"Continue": 1.5, "Story": 1.5, "pack 1": 3.0}.get(name, 0.8))
+        time.sleep({"Continue": 1.5, "Story": 1.5, "Duelist Menu": 1.5, "pack 1": 3.0}.get(name, 0.8))
         press(user, hwnd, key, 0.09 if key == "Right" else 0.11, keys=BUTTONS)
         moved = time.monotonic() if key == "Right" else 0.0
         step += 1
@@ -87,7 +128,16 @@ def play(root, price):
         raise SystemExit(f"timeout waiting for {steps[step][0]}")
 
 
-def check_cards(before, after, packs):
+def dragon_cards(files, cards):
+    """Translate the main deck into the save's internal indices, preserving duplicates."""
+    decks = dict(pac.parse_pac(files["Data_arc_pac/deck.pac"]))
+    deck = expected_deck(decks["sd01_dragon.ydc"])
+    expect("Dragon's Roar counts", struct.unpack_from("<3I", deck), (40, 0, 0))
+    ids = TABLE.unpack(cards["card_intid.bin"])
+    return Counter(ids[(cid & CID_MASK) - CID_FIRST] & INDEX_MASK for cid in struct.unpack_from("<40H", deck, 12))
+
+
+def check_cards(before, after, packs, deck=None):
     """Count copies, including repeated draws, independently of the shop RNG."""
     received = {}
     for index in range(RECORD_COUNT):
@@ -97,8 +147,12 @@ def check_cards(before, after, packs):
         new = after[offset] >> shift & 15
         expect("empty starting collection", old, 0)
         if new:
-            expect(f"card {index} primary pack", packs[8 * index + 3], 6)
             expect(f"acquisition flags {index}", after[COLLECTION + FLAGS + index] & 0x19, 0x19)
+        if deck:
+            new -= deck.get(index, 0)
+            expect(f"deck copies {index}", new >= 0, True)
+        if new:
+            expect(f"card {index} primary pack", packs[8 * index + 3], 6)
             received[index] = new
     expect("delivered copies", sum(received.values()), 5)
     coverage = len(received) * 100 // packs[3::8].count(6)
@@ -106,7 +160,9 @@ def check_cards(before, after, packs):
     return received
 
 
-def check_purchase(cart, output, packs, price):
+def check_purchase(cart, output, packs, price, *, deck=None, deck_price=0):
+    balance = 3000 if deck else 500
+    remaining = balance - price - deck_price
     # Continue writes copy 0. The purchase replaces copy 1 without a story write.
     menu = bytearray(output)
     for offset, size in ((DIRECTORIES[1], DIR_SIZE), (PROFILES[1], PROFILE_SIZE)):
@@ -115,15 +171,20 @@ def check_purchase(cart, output, packs, price):
     word, = struct.unpack_from("<I", output, DIRECTORIES[1] + 4)
     expect("purchase generation and slots", (word >> 20 & 15, word >> 24 & 1, word >> 27 & 1), (3, 1, 1))
     before, after = (output[p:p + PROFILE_SIZE] for p in PROFILES)
-    expect("starting balance", struct.unpack_from("<I", before, DUEL_POINTS)[0], 500)
+    expect("starting balance", struct.unpack_from("<I", before, DUEL_POINTS)[0], balance)
     expect("new pack 6", before[0x2278:0x227C], b"\x04\0\0\x01")
     expect("profile CRC", int.from_bytes(after[-4:], "little"), zlib.crc32(after[:-4]))
-    expect("payment", struct.unpack_from("<I", after, DUEL_POINTS)[0], 500 - price)
-    received = check_cards(before, after, packs)
+    expect("payment", struct.unpack_from("<I", after, DUEL_POINTS)[0], remaining)
+    if deck:
+        expect("deck available", before[0x2354:0x2358], bytes([4, 0, 0, 1]))
+        expect("deck purchased", after[0x2354:0x2358], bytes([1, 0, 0, 0]))
+        expect("structure selection cleared", after[0x2815], 0)
+        expect("rotation, age and stock", after[0x3324:0x3327], bytes([1, 0, 0]))
+    received = check_cards(before, after, packs, deck)
     cart.backup[:] = output
-    cart.load_copy(1, 500 - price, False, language=1)
+    cart.load_copy(1, remaining, False, language=1)
     loaded = cart.cpu.mem_read(cart.profile, PROFILE_SIZE)
-    expect("reloaded cards", check_cards(before, loaded, packs), received)
+    expect("reloaded cards", check_cards(before, loaded, packs, deck), received)
     return received
 
 
@@ -142,17 +203,26 @@ def main():
     parser.add_argument("link", type=Path)
     parser.add_argument("--price", type=int, choices=PRICES, default=150)
     parser.add_argument("--tier", type=int, choices=(1, 2, 3), help="expect this pack 6 tier override")
+    parser.add_argument("--deck-price", type=int, choices=(2000, 1000), help="also buy Dragon's Roar")
     args = parser.parse_args()
-    rom = (args.link / "yugioh2011_eur.nds").read_bytes()
-    packs = dict(pac.parse_pac(pac.nitrofs_files(rom)["Data_arc_pac/bin2.pac"]))["card_pack.bin"]
+    if args.deck_price and args.price != 150:
+        parser.error("the mixed order uses a 150 DP booster")
+    files = pac.nitrofs_files((args.link / "yugioh2011_eur.nds").read_bytes())
+    cards = dict(pac.parse_pac(files["Data_arc_pac/bin2.pac"]))
+    packs = cards["card_pack.bin"]
+    dragon = dragon_cards(files, cards) if args.deck_price else None
+    balance = 3000 if dragon else 500
+    cost = args.price + (args.deck_price or 0)
     deck = struct.pack("<3I5H170x", 5, 0, 0, *range(4023, 4028))
-    save = start(args.link, deck, salida=True, pack_total=50, balance=500, structure_deck=1)
+    save = start(args.link, deck, salida=True, pack_total=50, balance=balance, structure_deck=1)
     with field_session(args.emulator, args.link, save, trade=True, resume=True, keys=BUTTONS) as (cart, root, path):
-        play(root, args.price)
-        received = check_purchase(cart, path.read_bytes(), packs, args.price)
+        play(root, args.price, args.deck_price)
+        received = check_purchase(cart, path.read_bytes(), packs, args.price,
+                                  deck=dragon, deck_price=args.deck_price or 0)
     rarity = check_rarities(received, packs, args.tier)
-    print(f"{args.link} melonDS purchase OK: 500 - {args.price} = {500 - args.price} DP, "
-          f"five copies {received}, fifth rarity {rarity}, profile reloaded, story intact")
+    print(f"{args.link} melonDS purchase OK: {balance} - {cost} = {balance - cost} DP, "
+          f"{sum(dragon.values()) if dragon else 0} deck cards, booster {received}, "
+          f"fifth rarity {rarity}, profile reloaded, story intact")
 
 
 if __name__ == "__main__":

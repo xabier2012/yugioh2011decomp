@@ -12,3 +12,8 @@ src/ov010/shop_list.c:
 src/ov010/shop_draw.c:
     complete
     .text       start:0x021557f8 end:0x02155dd8
+
+src/ov010/shop_structure_deck.c:
+    complete
+    .text       start:0x02157dc0 end:0x02157e04
+    .data       start:0x02158764 end:0x02158774

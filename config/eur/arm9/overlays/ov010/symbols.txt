@@ -131,7 +131,7 @@ func_ov010_02157b5c kind:function(arm,size=0x98) addr:0x02157b5c
 func_ov010_02157bf4 kind:function(arm,size=0x28) addr:0x02157bf4
 func_ov010_02157c1c kind:function(arm,size=0x30) addr:0x02157c1c
 func_ov010_02157c4c kind:function(arm,size=0x174) addr:0x02157c4c
-func_ov010_02157dc0 kind:function(arm,size=0x44) addr:0x02157dc0
+ShopDraw_LoadStructureDeck kind:function(arm,size=0x44) addr:0x02157dc0
 func_ov010_02157e04 kind:function(arm,size=0x12c) addr:0x02157e04
 func_ov010_02157f30 kind:function(arm,size=0xfc) addr:0x02157f30
 data_ov010_0215802c kind:data(any) addr:0x0215802c
@@ -211,7 +211,8 @@ data_ov010_021586fc kind:data(any) addr:0x021586fc
 data_ov010_0215871c kind:data(any) addr:0x0215871c
 data_ov010_02158734 kind:data(any) addr:0x02158734
 data_ov010_0215874c kind:data(any) addr:0x0215874c
-data_ov010_02158764 kind:data(any) addr:0x02158764
+sShopStructureDeckPath kind:data(any) addr:0x02158764 local
+data_ov010_02158774 kind:data(any) addr:0x02158774
 data_ov010_02158780 kind:bss addr:0x02158780
 data_ov010_02158784 kind:bss addr:0x02158784
 data_ov010_0215878c kind:bss addr:0x0215878c

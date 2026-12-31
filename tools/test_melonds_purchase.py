@@ -98,6 +98,29 @@ def test_fifth_rarity_is_independent_of_collection_order(tier):
         shop.check_rarities(cards, packs, tier)
 
 
+@pytest.mark.parametrize("price", [1000, 2000])
+def test_mixed_order_subtracts_the_whole_deck_before_counting_boosters(purchase, price):
+    cart, output, packs = purchase
+    # Twenty pairs outside pack 6 plus the five booster copies.
+    deck = dict.fromkeys(range(60, 80), 2)
+    start = PROFILES[1] + COLLECTION
+    output[start + 30:start + 40] = bytes([0x22] * 10)
+    output[start + FLAGS + 60:start + FLAGS + 80] = bytes([0x19] * 20)
+    output[PROFILES[1] + 0x3324] = 1
+    for i, offset in enumerate(PROFILES):
+        output[offset + 0x2354:offset + 0x2358] = bytes([1, 0, 0, 0] if i else [4, 0, 0, 1])
+        struct.pack_into("<I", output, offset + DUEL_POINTS, 3000 - (price + 150) * i)
+        end = offset + PROFILE_SIZE - 4
+        struct.pack_into("<I", output, end, zlib.crc32(output[offset:end]))
+    cart.cpu.mem_read.return_value = output[PROFILES[1]:PROFILES[1] + PROFILE_SIZE]
+    with pytest.raises(SystemExit, match="payment"):
+        check_purchase(cart, output, packs, 150, deck=deck, deck_price=price - 1)
+    with pytest.raises(SystemExit, match="deck copies"):
+        check_purchase(cart, output, packs, 150, deck={**deck, 60: 3}, deck_price=price)
+    assert check_purchase(cart, output, packs, 150, deck=deck, deck_price=price) == {1: 2, 2: 1, 3: 1, 4: 1}
+    cart.load_copy.assert_called_once_with(1, 2850 - price, False, language=1)
+
+
 def test_retry_only_when_the_same_pack_is_still_selected(monkeypatch):
     clock = Mock()
     clock.monotonic.return_value = 10

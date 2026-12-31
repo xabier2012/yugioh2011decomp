@@ -1020,7 +1020,7 @@ Duelist_BuildOpponentWithDeck kind:function(thumb,size=0xd8) addr:0x02017ff8
 func_020180d0 kind:function(thumb,size=0x4) addr:0x020180d0
 func_020180d4 kind:function(thumb,size=0x4) addr:0x020180d4
 func_020180d8 kind:function(thumb,size=0x4) addr:0x020180d8
-func_020180dc kind:function(thumb,size=0xc) addr:0x020180dc
+DeckList_GetStructureDeckStem kind:function(thumb,size=0xc) addr:0x020180dc
 func_020180e8 kind:function(thumb,size=0xc) addr:0x020180e8
 func_020180f4 kind:function(thumb,size=0xc) addr:0x020180f4
 DeckList_GetCount kind:function(thumb,size=0x8) addr:0x02018100
@@ -6515,7 +6515,7 @@ data_020aa508 kind:data(any) addr:0x020aa508
 data_020aa524 kind:data(any) addr:0x020aa524
 data_020aa540 kind:data(any) addr:0x020aa540
 data_020aa55c kind:data(any) addr:0x020aa55c
-data_020aa584 kind:data(any) addr:0x020aa584
+sStructureDeckStems kind:data(any) addr:0x020aa584
 data_020aa5d8 kind:data(any) addr:0x020aa5d8
 gParticipantNameIds kind:data(any) addr:0x020aa7d4
 sPortraitTagHairDir kind:data(any) addr:0x020aaa30

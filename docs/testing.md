@@ -767,6 +767,13 @@ normal path, the alternate path or both. The check covers all four
 low-bit combinations on a crash, both timeout paths, a win, result
 62 and calls changing one mask or the fade. Restore both options to
 1 and run `stock`.
+For [course 5 pickup values](formats/race.md#change-course-5-pickup-values),
+edit the first value to 25, run `ninja mod` and use
+`python tools/check_race_pattern.py build/eur --edited build/eur/mod --values 25 50 100`.
+This checks all five object indices, the equipment flag, result export,
+the direct story return and the DP balance on success and failure.
+The script replay bypasses item presentation and scene handlers.
+
 For the [course 5 object pattern](formats/race.md#choose-the-course-5-object-pattern),
 run `python tools/check_race_pattern.py build/eur` on the original.
 After changing the macro to 2 and running `ninja mod`, add

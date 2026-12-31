@@ -1205,6 +1205,70 @@ ninja sha1 mod
 python tools/check_race_steering.py build/eur/mod --driver-cues stock
 ```
 
+## Change course 5 pickup values
+
+Edit `gRacePickupValues` in [race_pickups.c](../../src/ov029/race_pickups.c).
+The three entries apply to objects 2, 3 and 4 across all patterns on
+course 5. To raise the first value, change `{10, 50, 100}` to
+`{25, 50, 100}`. Keep the stock story scripts and pattern for this test.
+
+```sh
+ninja mod
+python tools/check_race_pattern.py build/eur --edited build/eur/mod --values 25 50 100
+```
+
+Restore the original values and run `ninja sha1 mod`. The edit changes
+one byte of overlay 29 at file offset 0x1E10C in the default layout.
+The [ARM check](../../tools/check_race_pattern.py) also runs on the
+original with `python tools/check_race_pattern.py build/eur`.
+
+| One contact with each object from 0 to 4 | Original | Edited |
+| --- | ---: | ---: |
+| Value before export | 160 | 175 |
+| Value with the triple bonus | 480 | 525 |
+| Valued pickups | 3 | 3 |
+| Counts for objects 0 and 1 | 1 each | 1 each |
+
+**From contact to result.** At 0x02170074 the update uses the object
+index minus two to read a word from 0x0217AB4C. The sum and count
+are at race context +0xC and +0x10. Objects 0 and 1 increment +8 and
++4 respectively. Controller 7 (KPC-DG) sets bit 9 at settings +0xB8
+in the equipment test. Controller 1 leaves it clear. With bit 9 set,
+`Race_ExportResult` triples the sum in place. Use a fresh race for
+each comparison. Bit 8 changes the tag independently. The four words
+at result +0x38 hold the final value, pickup count, object 1 count
+and object 0 count. The copy at 0x020B9146 holds only the low 16 bits.
+The export leaves the player's DP unchanged.
+
+**Story payout.** Keep the total after bonuses within 0 to 32,767.
+On the direct return path, overlay 34 passes the full result word to
+`Save_SetVariable` for variable 21 on success. A rejected write leaves
+the old reward in place. With a previous value of 77, 32,767 works
+and both 32,768 and 65,537 leave 77. The success branch of `black01`
+uses this variable for the caption and command 0x601 at 0x4491.
+Zero skips the payment. Losing clears the reward without paying.
+The profile balance caps at 9,999,999 DP.
+
+The test supplies mode 5, contacts and the finish conditions. It passes
+the exported report to 0x0215D220 with the intermediate screen disabled,
+then replays the script from 0x4225 with the resulting variables 8 and
+21. It clears the five optional item slots and skips scene handlers.
+The VM and the balance writes run in linked ARM code. The separate
+results screen and the full trip from `lan03` remain untested here.
+
+**Controlled contact in melonDS.** Use the [temporary course 5 request](#choose-the-course-5-object-pattern)
+below with pattern 0 for both runs. Build `ninja mod pac` after each
+table change. During phase 3 with A held, pause about nine seconds
+after reaching the starting line. Read the rider pointer at context
++0x178 and check that the model pointer at +0xEC08 is valid. Write
+six words at context +0xEBDC with the debugger. Use state 3, index 2,
+the rider's three coordinates from rider +0xBC and the negated word
+from context +0xE884. Resume briefly and pause again. Both runs at
+speed 53248 and offset 0xB4000 started at (0, 0) for value and count.
+The game produced (10, 1) and (25, 1). This exercises the contact
+with a placed object. Stop before the story return and restore the
+script, table and build options as described below.
+
 ## Choose the course 5 object pattern
 
 Set `LAN03_OBJECT_PATTERN` in [story_commands.c](../../src/ov031/story_commands.c)
@@ -1283,8 +1347,9 @@ Both melonDS 1.1 runs reached raw speed 53248 and offset 0xB4000.
 The stock sample had pattern 0, pointer 0x0217821C (row 0) and
 453 elapsed ticks. The edited sample had pattern 2, pointer 0x021785E4
 (row 1) and 452 elapsed ticks. This verifies table selection in a
-running race. The original journey to `lan03` and the controlled
-pickups above have not been replayed in melonDS.
+running race. The original journey to `lan03` and the full pattern
+matrix remain untested in melonDS. See the [object 2 contact](#change-course-5-pickup-values)
+for a separate check with pattern 0.
 
 Restore the original export, set the macro to 0 and run
 `ninja sha1 mod pac-sha1`. Restore your previous configure options.

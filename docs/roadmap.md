@@ -1188,9 +1188,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     changes the player's course 5 pitch range. Recover the complete
     effects routine to replace the call redirect in the mod link.
     The [course 5 pattern](formats/race.md#choose-the-course-5-object-pattern)
-    changes timing and object weights from the story handler. Trace
-    the pickup counters into the final result and replay the original
-    route from `lan03`.
+    changes timing and object weights from the story handler. The
+    [pickup values](formats/race.md#change-course-5-pickup-values) link
+    from C. The direct story return pays the sum through variable 21.
+    Check the separate results screen and replay the original route
+    from `lan03`.
     The [steering check](formats/race.md#slow-the-steering-of-one-frame)
     follows six equipment combinations into the first road. Raising
     [frame capacity](formats/race.md#raise-the-load-capacity-of-a-frame)

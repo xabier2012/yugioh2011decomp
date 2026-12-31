@@ -3161,6 +3161,13 @@ it gives −1. For the other finishes, modes 0 and 5 mark the first
 rider with bit 7 at +0x56C. Modes 1, 4 and 6 mark both riders and
 copy their position values to +0x55C. Modes 2 and 3 set neither flag.
 
+The [course 5 values](formats/race.md#change-course-5-pickup-values)
+at 0x0217AB4C link from C. The update at 0x0216F318 accumulates
+objects 2 to 4. The exporter at 0x02169A9C applies the multiplier
+and writes the total to result +0x38. On a successful direct return
+0x0215D378 in overlay 34 calls the variable setter with this word.
+The story script `black01` reads variable 21 at 0x4470 for the DP award.
+
 For Toru's time trial, 0x02169A9C exports the outcome to main.
 Bit 1 at `data_020b910c` +0x34 is clear on success and set on failure.
 [Game_RequestPostDuelTransition](../src/main/game_startup.c) converts

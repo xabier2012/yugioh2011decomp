@@ -428,7 +428,7 @@ data_ov029_0217aab4 kind:data(any) addr:0x0217aab4
 data_ov029_0217aac0 kind:data(any) addr:0x0217aac0
 data_ov029_0217ab34 kind:data(any) addr:0x0217ab34
 data_ov029_0217ab40 kind:data(any) addr:0x0217ab40
-data_ov029_0217ab4c kind:data(any) addr:0x0217ab4c
+gRacePickupValues kind:data(any) addr:0x0217ab4c
 data_ov029_0217ab58 kind:data(any) addr:0x0217ab58
 gRaceBoostDurations kind:data(any) addr:0x0217ab64
 data_ov029_0217ab74 kind:data(any) addr:0x0217ab74

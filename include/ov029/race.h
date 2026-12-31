@@ -168,7 +168,10 @@ typedef struct {
 
 typedef struct {
     /* 0x0000 */ RaceSettings *settings;
-    /* 0x0004 */ u8 unk_0004[0x14 - 4];
+    /* 0x0004 */ u32 object1Count;
+    /* 0x0008 */ u32 object0Count;
+    /* 0x000C */ u32 pickupValue;
+    /* 0x0010 */ u32 pickupCount;
     /* 0x0014 */ s32 startUpdates;
     /* 0x0018 */ u8 unk_0018[0x4C - 0x18];
     /* 0x004C */ s32 driverCount;
@@ -205,6 +208,7 @@ extern fx32 gRaceSteeringLimitFactors[7];
 extern RaceSpeedFactors gRaceSpeedFactors[5];
 extern RaceState gRaceState;
 extern s32 gRaceStartBoostLast[4];
+extern u32 gRacePickupValues[3];
 extern s32 gRaceBoostDurations[4];
 extern s32 gRaceDriverCues[4];
 extern s32 gRaceSpatialCues[7];

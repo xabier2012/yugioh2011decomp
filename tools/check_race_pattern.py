@@ -1,4 +1,4 @@
-"""Check the course 5 object pattern from the story command through a pickup."""
+"""Check course 5 object selection, pickup values and story DP."""
 
 import argparse
 import struct
@@ -8,7 +8,9 @@ import pac
 from check_display_cells import STACK, Machine, expect
 from check_rpg_paths import StoryReplay
 from check_shift import overlays
+from check_story_dp import DUEL_POINTS, MAX_DP, balance, signed, transaction
 from check_story_race_limit import ROM, prepare, records
+from check_story_rewards import presentation
 from unicorn.arm_const import UC_ARM_REG_PC, UC_ARM_REG_SP
 
 LAN03 = ("lan03.lzws", 0x47BB)
@@ -45,12 +47,17 @@ def compare(base, link, pattern):
     return settings
 
 
-def check_objects(link, settings, pattern):
+def race_machine(link, overlay):
     game = Machine(link, duel=False, hooks=[])
-    cpu, addr = game.cpu, game.addr
     modules = overlays((link / ROM).read_bytes())
-    for module in ("ov028", "ov029"):
-        cpu.mem_write(modules[module][1], (link / f"build/arm9_{module}.bin").read_bytes())
+    for module in ("ov028", overlay):
+        game.cpu.mem_write(modules[module][1], (link / f"build/arm9_{module}.bin").read_bytes())
+    return game
+
+
+def check_objects(link, settings, pattern, values):
+    game = race_machine(link, "ov029")
+    cpu, addr = game.cpu, game.addr
 
     def store(address, value):
         cpu.mem_write(address, struct.pack("<I", value))
@@ -65,6 +72,7 @@ def check_objects(link, settings, pattern):
     store(addr["gRaceState"] + 12, context)
     store(addr["data_ov029_0217ded4"], 5)
     cpu.mem_write(options, settings)
+    expect("pickup table", cpu.mem_read(addr["gRacePickupValues"], 12), struct.pack("<3I", *values))
     for count, seed, choices in (
         (4, 66, (2, 3, 4)), (5, 66, (2, 3, 4)),
         (4, 1, (2, 2, 3)), (5, 1, (2, 3, 3)),
@@ -99,9 +107,139 @@ def check_objects(link, settings, pattern):
         game.call("func_ov029_0216f318", context, driver, thumb=False)
         expect("collected state", word(context + 0xEBDC), 100)
         expect("collection flag", word(driver + 0x764), 0x02000000)
-        value = (10, 50, 100)[index - 2]
+        value = values[index - 2]
         expect("value and count", (word(context + 12), word(context + 16)), (value, 1))
         print(f"seed {seed}, counter sum {count}: object {index}, value {value}")
+
+    # Use a fresh context for each export. The multiplier updates the total in place.
+    result = addr["data_020b6d90"]
+    effects = addr["data_020b910c"]
+    dp = addr["gSaveProfile"] + DUEL_POINTS
+    for controller in (1, 7):
+        cpu.mem_write(result, settings)
+        cpu.mem_write(addr["gSaveProfile"] + 0x2E, bytes((4, 1, controller)) + bytes(7) + b"\xff" * 28)
+        game.call("DuelRunner_ApplyEquipment", thumb=False)
+        expect("equipment multiplier", word(result + 0xB8) & 0x200, 0x200 if controller == 7 else 0)
+
+    reports = []
+    store(options + 4, 5)  # Course 5 overrides the requested mode during setup.
+    for flags, initial in ((0, 0), (0x100, 0), (0x200, 0), (0x300, 65535), (0, 0xFFFFFFFF)):
+        cpu.mem_write(context, bytes(0x20000))
+        store(context, options)
+        store(context + 0x178, driver)
+        store(context + 0x4C, 1)
+        store(context + 0xEBC8, driver + 0x2000)
+        store(context + 12, initial)
+        store(options + 0xB8, flags)
+        store(dp, 1234)
+        store(context + 0x58, 0xFFFFFFFF)
+        store(driver + 0x540, 1)
+        store(effects + 0x34, 0)
+        store(slot, first)
+        total = initial
+        for index in range(5):
+            store(driver + 0x764, 0)
+            store(context + 0xEBDC, 3)
+            store(context + 0xEBE0, index)
+            store(context + 0xEBF8 + 8 * index, driver + 0x3000)
+            game.call("func_ov029_0216f318", context, driver, thumb=False)
+            if index >= 2:
+                total = (total + values[index - 2]) & 0xFFFFFFFF
+            expect("pickup flag", word(driver + 0x764), 0x02000000 if index >= 2 else 0x04000000)
+            expect("all counters", tuple(word(context + i) for i in (4, 8, 12, 16)),
+                   (int(index >= 1), 1, total, max(0, index - 1)))
+        game.call("Race_ExportResult", thumb=False)
+        final = total * (3 if flags & 0x200 else 1) & 0xFFFFFFFF
+        expect("total in context", word(context + 12), final)
+        expect("result counters", tuple(word(result + i) for i in (0x38, 0x3C, 0x40, 0x44)), (final, 3, 1, 1))
+        expect("result halfword", word(effects + 0x3A) & 0xFFFF, final & 0xFFFF)
+        expect("course tag", word(result + 0x30), word(options + 0x2AC) | (0x4000 if flags & 0x100 else 0))
+        expect("DP after export", word(dp), 1234)
+        print(f"flags {flags:#x}, initial {initial}: total {final}, halfword {final & 0xFFFF}")
+        if not initial and flags in (0, 0x200):
+            expect("success", word(effects + 0x34) & 2, 0)
+            expect("returned mode and pattern", (word(result + 4), word(result + 0x34)), (5, pattern))
+            reports.append((bytes(cpu.mem_read(result, 0x60)), final))
+    return reports
+
+
+def story_rewards(link, reports):
+    """Feed exported results into overlay 34 on the direct return path."""
+    game = race_machine(link, "ov034")
+    cpu, addr = game.cpu, game.addr
+
+    def store(address, value):
+        cpu.mem_write(address, struct.pack("<I", value))
+
+    effects = addr["data_020b910c"]
+    dp = addr["gSaveProfile"] + DUEL_POINTS
+    # The variable setter rejects values outside -32767..32767. Include
+    # a word with low halfword 1 to distinguish rejection from truncation.
+    cases = reports.copy()
+    for total in (0, 32767, 32768, 65537):
+        test = bytearray(reports[0][0])
+        struct.pack_into("<I", test, 0x38, total)
+        cases.append((bytes(test), total))
+    for report, total in cases:
+        for won in (True, False):
+            cpu.mem_write(addr["data_020b6d90"], report)
+            store(effects + 0x2C, 0x10001)
+            store(effects + 0x34, 0 if won else 2)
+            cpu.mem_write(addr["gOverlayState"], bytes(0x28))
+            store(addr["gOverlayContext"], 0x02240000)
+            store(dp, 1234)
+            game.call("Save_SetVariable", 21, 77)
+            game.call("func_ov034_0215d220", thumb=False)
+            result = game.call("Save_GetVariable", 8)
+            amount = game.call("Save_GetVariable", 21) & 0xFFFF
+            expect("story outcome", result, 1 if won else 2)
+            accepted = won and abs(signed(total)) <= 32767
+            expect("story reward", amount, (total & 0xFFFF) if accepted else 77)
+            expect("DP on return", cpu.mem_read(dp, 4), struct.pack("<I", 1234))
+            if amount > 32767:
+                raise SystemExit("negative story reward after overflow, reduce the pickup values")
+            yield result, amount
+
+
+class Payout(StoryReplay):
+    def check_entries(self, stem, script, rows):
+        b = self.branches
+        b.bind(script)
+        self.checked = 0
+        # Isolate DP from the five optional item presentations.
+        for result, amount in self.rewards:
+            for initial in (100, MAX_DP - 1):
+                variables = {3: 0, 8: result, 16: 0, 17: 0, 18: 0, 19: 0, 20: 0, 21: amount}
+                label = f"black01 outcome {result}, reward {amount}, balance {initial}"
+                with self.maps.isolated(), b.case(label, variables), balance(b, initial):
+                    b.expect(0x422B, 0x901, 8, start=0x4225)
+                    b.finish(result)
+                    if result == 1:
+                        for i, site in enumerate((0x423B, 0x42AC, 0x431D, 0x438E, 0x43FF)):
+                            b.read(site, 16 + i, 0)
+                        b.read(0x4470, 21, amount)
+                        if amount:
+                            b.expect(0x447C, 0x889, amount)
+                            b.finish()
+                            expect("caption value", self.word(self.state + 0x4E8), amount)
+                            presentation(b, (0x882, 0xFFFF812C, 520))
+                            b.expect(0x4491, 0x601, amount)
+                            with transaction(b, initial, amount):
+                                b.finish()
+                            presentation(b, (0x888, 0))
+                            b.expect(0x449E, 0x900, 21, 0)
+                            b.finish()
+                        b.read(0x44A4, 3, 0)
+                    else:
+                        for site, key in ((0x4502, 16), (0x450A, 17), (0x4512, 18), (0x451A, 21)):
+                            b.expect(site, 0x900, key, 0)
+                            b.finish()
+                        b.read(0x4520, 3, 0)
+                    expect("consumed", self.call("Save_GetVariable", 21, thumb=True), 0)
+                    expected = min(MAX_DP, initial + amount) if result == 1 else initial
+                    expect("DP after script", self.word(self.addr["gSaveProfile"] + DUEL_POINTS), expected)
+                    self.checked += 1
+            print(f"black01 outcome {result}, variable 21 = {amount}: {amount if result == 1 else 0} DP before cap")
 
 
 def main():
@@ -109,13 +247,24 @@ def main():
     parser.add_argument("base", type=Path)
     parser.add_argument("--edited", type=Path)
     parser.add_argument("--pattern", type=int, choices=range(3), default=0)
+    parser.add_argument("--values", type=int, nargs=3, default=(10, 50, 100), metavar=("OBJ2", "OBJ3", "OBJ4"),
+                        help="expected values before the export multiplier")
     args = parser.parse_args()
+    if any(not 0 <= v <= 0xFFFFFFFF for v in args.values):
+        parser.error("pickup values must fit in unsigned 32-bit words")
     if args.pattern and not args.edited:
         parser.error("supply --edited with a nonzero pattern")
     link = args.edited or args.base
     settings = compare(args.base, link, args.pattern)
-    check_objects(link, settings, args.pattern)
-    print(f"{link} OK: pattern {args.pattern}, seven story requests, seven controls and four pickups")
+    reports = check_objects(link, settings, args.pattern, args.values)
+    if sum(args.values) * 3 > 32767:
+        print("Warning: the tripled set exceeds the positive story variable range")
+    payout = Payout(link, pac.nitrofs_files((link / ROM).read_bytes()))
+    payout.rewards = sorted(set(story_rewards(link, reports)))
+    payout.story_requests("black01", False)
+    expect("script balance checks", payout.checked, len(payout.rewards) * 2)
+    print(f"{link} OK: pattern {args.pattern}, seven story requests, seven controls, "
+          f"five exports and {payout.checked} script balance checks")
 
 
 if __name__ == "__main__":

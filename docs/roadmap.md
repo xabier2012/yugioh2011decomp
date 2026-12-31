@@ -1172,6 +1172,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     [frame capacity](formats/race.md#raise-the-load-capacity-of-a-frame)
     changes acceleration and steering. The [frame brake step](formats/race.md#change-braking-for-one-frame)
     changes braking independently of coasting, launch and top speed.
+    The [drag divisor](formats/race.md#change-coasting-drag) sets
+    the speed lost when coasting and also affects braking.
     The [engine and controller tables](formats/race.md#change-launch-acceleration)
     now set speed limits and acceleration from C. [Manual boost](formats/race.md#change-manual-boost)
     uses slot 5 and a duration table. [Turbo Jet](formats/race.md#change-turbo-jet-duration)

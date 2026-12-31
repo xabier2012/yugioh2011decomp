@@ -816,6 +816,51 @@ input timing. Compare the loss after subtracting drag.
 Restore `0.05f`, run `ninja sha1 mod` and check both links with
 `python tools/check_race_steering.py build/eur build/eur/mod --controls stock`.
 
+## Change coasting drag
+
+To make Beta Frame I slow down faster when you release A, change
+`700.0f` to `350.0f` on the line marked `// drag divisor` in ID 4 of
+[frames.c](../../src/ov028/frames.c). Leave the brake step at `0.05f`.
+This applies to any rider using that frame. Use a positive divisor.
+
+```sh
+ninja mod
+python tools/check_race_steering.py build/eur/mod --controls drag
+```
+
+With the same equipment and road as in the [braking test](#change-braking-for-one-frame),
+the ARM check gives the following speeds after one update.
+
+| Start | Buttons | Original | Edited |
+| ---: | --- | ---: | ---: |
+| 8192 | None | 8168 | 8144 |
+| 8192 | B or A+B | 7963 | 7939 |
+| 16384 | None | 16288 | 16192 |
+
+B still removes an extra 205. The first A step remains 42 and
+the speed cap remains 40960. Drag alone can leave a moving rider
+at low speed. The two rounded Q12 multiplications give zero loss
+through 1182 originally and through 835 after the edit. The next
+speed in each case loses one unit.
+
+`DuelRunner_ApplyEquipment` rounds 4096 divided by
+[`dragDivisor`](../../include/ov028/duel_runner.h) before applying
+the side part's percentage. The coefficient changes from 6 to 12.
+With [side parts](../../src/ov028/side_parts.c) 7, 8 and 9 it changes
+from 7 in all three cases to 13, 14 and 14. Small divisor edits
+can give the same coefficient. The test also sets the divisor
+to 630 and 631 in emulated RAM without a side part, giving 7 and 6.
+
+In melonDS, follow the braking test but release A after eight
+minimap pixels and leave B up. Check that the held keys and
+braking bit are clear. In phase 3 of Toru's first race the
+original went from 14718 to 14641, a loss of 77. The edit went
+from 13728 to 13593, a loss of 135. Each loss matches the drag
+formula at that sample's starting speed.
+
+Restore `700.0f`, run `ninja sha1 mod`, then run
+`python tools/check_race_steering.py build/eur build/eur/mod --controls stock`.
+
 ## Change launch acceleration
 
 In [controllers.c](../../src/ov028/controllers.c), find ID 1 (KPC-200)

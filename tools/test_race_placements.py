@@ -300,7 +300,7 @@ def test_equipment_gauge(own, width):
     ("driver_cues", "fade-crash"), ("driver_cues", "fade-alt"), ("driver_cues", "fade-both"),
     ("chip", "stock"), ("chip", "loaner"), ("chip", "strong"),
     ("chip", "rapid"), ("chip", "early"), ("chip", "short"),
-    ("controls", "stock"), ("controls", "brake"),
+    ("controls", "stock"), ("controls", "brake"), ("controls", "drag"),
 ])
 def test_rider_link(monkeypatch, tmp_path, option, value):
     (tmp_path / "yugioh2011_eur.nds").write_bytes(b"base")

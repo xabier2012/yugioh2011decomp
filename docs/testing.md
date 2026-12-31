@@ -857,6 +857,12 @@ doubling the brake step. The ARM check also covers release events,
 the zero floor, frame 10, three side parts, launch and the speed limit.
 In melonDS compare the brake contribution after subtracting drag.
 
+For [coasting drag](formats/race.md#change-coasting-drag), run
+`python tools/check_race_steering.py build/eur/mod --controls drag`
+with the frame 4 divisor set to 350. The check covers the low-speed
+rounding threshold and varies the divisor in ARM memory. Release A
+without pressing B to measure drag alone in melonDS.
+
 For [launch acceleration](formats/race.md#change-launch-acceleration),
 use `--quick-start` with `tools/check_race_steering.py build/eur/mod`
 and `--acceleration-link build/eur/mod` with the melonDS race driver on

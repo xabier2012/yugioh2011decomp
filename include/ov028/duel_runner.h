@@ -20,7 +20,7 @@ typedef struct {
     /* 0x34 */ float steeringReturn;
     /* 0x38 */ s32 steeringLimit;
     /* 0x3C */ s32 loadCapacity;
-    /* 0x40 */ float unk_40;
+    /* 0x40 */ float dragDivisor;
     /* 0x44 */ float brakeStep;
     /* 0x48 */ s32 unk_48;
     /* 0x4C */ u8 flag;
@@ -31,7 +31,7 @@ typedef struct {
     /* 0x2C */ s32 life;
     /* 0x30 */ s32 unk_30;
     /* 0x34 */ s32 unk_34;
-    /* 0x38 */ s32 unk_38;
+    /* 0x38 */ s32 dragPercent;
     /* 0x3C */ s32 brakeHundredths; // Added for Feather I, II and III.
 } DuelRunnerSidePart;
 

@@ -30,7 +30,7 @@ DuelRunnerFrame gDuelRunnerFrames[17] = {
         0.5f, // return to center
         30,   // steering limit
         60,   // load capacity
-        700.0f,
+        700.0f, // drag divisor
         0.05f, // brake step
         3, 1,
     },

@@ -72,6 +72,15 @@ def check_calls(m):
                m.addr["DuelAI_ListAttackers"])
     site = m.addr["DuelAI_StepAttackPlan"] + 0x80
     expect("adjust list", destination("thumb_call", site, m.word(site)), m.addr["DuelAI_AdjustAttackers"])
+    compare = m.addr["DuelAI_PreferAttackResult"]
+    for caller, offset in ((STEP, 0x5E0), ("DuelAI_StepAttackPlan", 0x128), ("func_ov005_02371994", 0x100)):
+        site = m.addr[caller] + offset
+        expect(f"result comparison in {caller}", destination("thumb_call", site, m.word(site)), compare)
+    for helper, offsets in (("DuelAI_HasAttackTiePriority", (0x56, 0x62, 0x70)),
+                            ("DuelAI_DamagesMarkedTarget", (0x240, 0x24E, 0x25E))):
+        for offset in offsets:
+            site = compare + offset
+            expect(f"{helper} at {site:#x}", destination("thumb_call", site, m.word(site)), m.addr[helper])
     site = m.addr[PLAN] + 0xA
     expect("planner step", destination("thumb_call", site, m.word(site)), m.addr["DuelAI_StepAttackPlan"])
     for target, sites in ((PLAN, (0x02306A92, 0x02306ABC)), (ADVANCE, (0x022F3942, 0x022F3A94, 0x022F3B16)),
@@ -193,7 +202,7 @@ def priority_controls(m, snapshot, policy):
             expected = (2, *(z for z in zones if z != 2))
         expect(f"priority {zones}, effects {marked}, kind {kind}, value {value}, disabled {disabled}",
                m.cpu.mem_read(out, len(zones) + 2), bytes((0xBD, *expected, 0xBD)))
-        compare_all = len(zones) == 1 or (policy == "compare" and len(zones) > 1)
+        compare_all = len(zones) == 1 or (policy in ("compare", "protops") and len(zones) > 1)
         expect("planner flag", result, int(compare_all))
 
     # Change only the active side or phase on copies of the three-attacker position.
@@ -206,6 +215,61 @@ def priority_controls(m, snapshot, policy):
         expect("ordinary comparison outside the active battle", m.call("DuelAI_AdjustAttackers", 1, 3, out), 0)
 
 
+def tie_controls(m, snapshot, protops):
+    """Compare equal outcomes and isolate the two tie helpers on disposable field copies."""
+    tie = "DuelAI_HasAttackTiePriority"
+    marked = "DuelAI_DamagesMarkedTarget"
+    prefer = "DuelAI_PreferAttackResult"
+    out = RETURN - 0xA00
+    current = out + 0x30
+    m.cpu.mem_write(0x02000000, snapshot)
+    for zone in (1, 2, 3):
+        expect(f"priority for zone {zone}", m.call(tie, 1, zone), int(protops and zone == 3))
+
+    # Synthetic field copies exercise the stock flag independently of the physical CID override.
+    field = slot(m, 1, 3)
+    for cid in (0x19F8, 0x1F49, 0x23FE, 0x1FA0, GUAIBA):
+        for enabled in (False, True):
+            m.cpu.mem_write(0x02000000, snapshot)
+            m.store(field, (m.word(field) & ~0x3FFF) | cid)
+            m.store(field + 0x10, (m.word(field + 0x10) & ~(1 << 23)) | (enabled << 23))
+            expected = (protops and cid == 0x1FA0) or (enabled and cid in (0x19F8, 0x1F49, 0x23FE))
+            expect(f"tie priority {cid}, flag {enabled}", m.call(tie, 1, 3), int(expected))
+    m.cpu.mem_write(0x02000000, snapshot)
+
+    # Side 1 attacks Skull Servant in zone 3. Preserve the observed status and zone flags.
+    def result(address, zone, outcome, damage, extra):
+        m.cpu.mem_write(address, bytes(0x30))
+        m.store(address, 1 | (outcome << 1))
+        m.store(address + 8, 14)
+        m.store(address + 0xC, 3)
+        m.store(address + 0x10, damage)
+        m.store(address + 0x14, extra)
+        m.store(address + 0x20, 0x40000000 | zone)
+
+    result(current, 1, 3, 1400, 600)
+    result(out, 2, 3, 1400, 2300)
+    m.store(out + 0x1C, 0x20CD0)
+    expect("Guaiba over Dino", m.call(prefer, 1, out, current, 0), 1)
+    m.store(out + 0x14, 599)
+    expect("only Guaiba's extra term reduced", m.call(prefer, 1, out, current, 0), 0)
+    result(current, 2, 3, 1400, 2300)
+    m.store(current + 0x1C, 0x20CD0)
+    for outcome, expected in ((2, False), (3, protops), (4, True)):
+        result(out, 3, outcome, 1500, 600)
+        expect(f"Protops vs Guaiba, outcome {outcome}", m.call(prefer, 1, out, current, 0), int(expected))
+        expect(f"reverse comparison {outcome}", m.call(prefer, 1, current, out, 0), int(not expected))
+
+    for side in (0, 1):
+        field = slot(m, 1 - side, 3)
+        for marker, damage in ((0, 1), (1, 0), (1, 1), (0x100, -1)):
+            m.cpu.mem_write(field + 6, struct.pack("<H", marker))
+            m.cpu.mem_write(out, bytes(0x30))
+            m.store(out + 0x10 + (1 - side) * 0x14, damage & 0xFFFFFFFF)
+            expect(f"marked target {side}, {marker}, {damage}", m.call(marked, side, 3, out),
+                   int(bool(marker and damage)))
+
+
 def check_order(m, policy):
     """Continue the actual deal. Decline to play any cards on turn three."""
     expect("third turn draw", advance(m, 572)[-1], (572, (4, 1, 0, 0xFFFFFFFF)))
@@ -213,12 +277,22 @@ def check_order(m, policy):
     expect("third turn main", advance(m, 608)[-1], (608, (4, 2, 0, 0)))
     m.call("func_ov003_0224c4cc", 5)
     # Extra comparisons in the active side's simulated battles cost nine updates.
-    delay = 9 if policy == "compare" else 0
+    compare = policy in ("compare", "protops")
+    protops = policy == "protops"
+    delay = 9 if compare else 0
     expect("fourth turn battle", (828 + delay, (5, 1, 3, 0)) in advance(m, 837 + delay), True)
     snapshot = bytes(m.cpu.mem_read(0x02000000, 0x400000))
     monsters = [(8563, 69), (GUAIBA, 63), (8096, 35)]
     expect("three attackers", [card(m.word(slot(m, 1, z))) for z in range(1, 4)], monsters)
     searches = []
+    results = []
+
+    def result(cpu, pc, size, data):
+        candidate = cpu.reg_read(ARGS[1])
+        current = cpu.reg_read(ARGS[2])
+        results.append((m.word(candidate + 0x20) & 7, m.word(current + 0x20) & 7,
+                        m.word(candidate) >> 1 & 7, m.word(candidate + 0xC) & 7,
+                        m.word(candidate + 0x10), m.word(candidate + 0x14)))
 
     def observe(cpu, pc, size, data):
         # The seventh argument points to the search at queue + 8. Record the
@@ -229,30 +303,41 @@ def check_order(m, policy):
             searches.append((tuple(zones[:count]), cursor, cpu.reg_read(ARGS[1]), flags & 3))
 
     hook = m.cpu.hook_add(UC_HOOK_CODE, observe, begin=m.addr[ADVANCE], end=m.addr[ADVANCE])
+    site = m.addr["DuelAI_StepAttackPlan"] + 0x128
+    compare_hook = m.cpu.hook_add(UC_HOOK_CODE, result, begin=site, end=site)
     events = advance(m, 839 + delay)
+    m.cpu.hook_del(compare_hook)
     m.cpu.hook_del(hook)
-    extra = policy != "first"
+    extra = policy not in ("first", "protops")
     ranked = (2, 1, 3) if policy in ("last", "guaiba") else (1, 2, 3)
     expected = [(ranked, 1, ranked[0], 0)]
-    if policy == "compare":
+    if compare:
+        expect("attacker, incumbent, class, target, damage, extra", results[:3], [
+            (1, 5, 3, 3, 1400, 600), (2, 1, 3, 3, 1400, 2300), (3, 2, 3, 3, 1500, 600),
+        ])
         expected = [(ranked, 1, 1, 1), (ranked, 2, 2, 3), (ranked, 3, 3, 3)]
     expect("initial list, cursor, evaluated attacker and flags", searches, expected)
-    order = {"first": (1, 2, 3), "last": (2, 3, 1), "guaiba": (2, 1, 3), "compare": (2, 1, 3)}[policy]
+    order = {"first": (1, 2, 3), "last": (2, 3, 1), "guaiba": (2, 1, 3),
+             "compare": (2, 1, 3), "protops": (3, 1, 2)}[policy]
     expect("selected zone plus one", m.word(m.addr["data_ov003_022c346c"] + 0x30) & 7, order[0] + 1)
-    events += advance(m, (1126 if extra else 1078) + delay)
+    end = 1086 if protops else (1126 if extra else 1078) + delay
+    events += advance(m, end)
     expect("end of battle", events[-1], (m.updates, (5, 1, 4, 0)))
     attacks = [(e[1], e[3]) for _, e in events if e[0] == 12]
     expect("declarations and targets", attacks, [
         (1 + 256 * zone, target) for zone, victim in zip(order, (3, 5, 5)) for target in (0xFFFFFFFF, victim)
     ])
     expect("battle damage", [e[1:] for _, e in events if e[0] == 13],
-           [(1400, 0, 6), (1700, 0, 4), (1700, 0, 4)])
+           [(1500 if protops else 1400, 0, 6), (1700, 0, 4), (1700, 0, 4)])
     expect("Skull Servant destroyed", [e for _, e in events if e[0] == 32], [(32, 0, 3, 24)])
-    expect("both LP", (m.word(m.players), m.word(m.players + 0xB3C)), (2900, 8000))
+    remaining = 2800 if protops else 2900
+    expect("both LP", (m.word(m.players), m.word(m.players + 0xB3C)), (remaining, 8000))
     expect("attackers and extra Dino", [card(m.word(slot(m, 1, z))) for z in range(1, 5)],
            [*monsters, (8563, 67) if extra else (0, 0)])
     priority_controls(m, snapshot, policy)
-    print(f"Turn 4: first plan {ranked}, {len(searches)} evaluated, attacks {order}, 2900 LP, extra Dino: {extra}")
+    tie_controls(m, snapshot, protops)
+    print(f"Turn 4: first plan {ranked}, {len(searches)} evaluated, attacks {order}, "
+          f"{remaining} LP, extra Dino: {extra}")
 
 
 def check(root, prefer, fixed, passes, salida, attack_order=None):
@@ -338,7 +423,7 @@ def check(root, prefer, fixed, passes, salida, attack_order=None):
     if attack_order:
         check_order(m, attack_order)
     controls(m, before, prefer)
-    plan_controls(m, snapshot, passes, compare=attack_order == "compare")
+    plan_controls(m, snapshot, passes, compare=attack_order in ("compare", "protops"))
     print(f"{root} OK: Guaiba attacked zone {target}, {damage} damage, {8000 - damage} LP")
 
 
@@ -348,7 +433,7 @@ def main():
     choice = parser.add_mutually_exclusive_group()
     choice.add_argument("--prefer-skull", action="store_true")
     choice.add_argument("--pass-guaiba", action="store_true", help="expect Narumi to decline Guaiba's attack")
-    choice.add_argument("--attack-order", choices=("first", "last", "guaiba", "compare"),
+    choice.add_argument("--attack-order", choices=("first", "last", "guaiba", "compare", "protops"),
                         help="check turn four attack planning")
     choice.add_argument("--salida", action="store_true", help="check the other shop opponent with the same deck")
     parser.add_argument("--fixed-deal", action="store_true", help="require the first turn and seed from story code")

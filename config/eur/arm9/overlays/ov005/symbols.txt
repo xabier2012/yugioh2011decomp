@@ -622,8 +622,8 @@ func_ov005_022f0f60 kind:function(thumb,size=0x90) addr:0x022f0f60
 func_ov005_022f0ff0 kind:function(thumb,size=0x8a0) addr:0x022f0ff0
 .L_022f1860 kind:label(thumb) addr:0x022f1860
 func_ov005_022f1890 kind:function(thumb,size=0x328) addr:0x022f1890
-func_ov005_022f1bb8 kind:function(thumb,size=0x50) addr:0x022f1bb8
-func_ov005_022f1c08 kind:function(thumb,size=0x3c) addr:0x022f1c08
+DuelAI_HasAttackTiePriority kind:function(thumb,size=0x50) addr:0x022f1bb8
+DuelAI_DamagesMarkedTarget kind:function(thumb,size=0x3c) addr:0x022f1c08
 DuelAI_PreferAttackResult kind:function(thumb,size=0x604) addr:0x022f1c44
 DuelAI_StepAttackSearch kind:function(thumb,size=0x686) addr:0x022f2248
 DuelAI_AdvanceAttackSearch kind:function(thumb,size=0x2c) addr:0x022f28d0

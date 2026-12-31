@@ -23,6 +23,10 @@ src/ov005/duel_ai_battle_preview.c:
     complete
     .text       start:0x022f0524 end:0x022f05c0
 
+src/ov005/duel_ai_attack_ties.c:
+    complete
+    .text       start:0x022f1bb8 end:0x022f1c44
+
 src/ov005/duel_ai_attack_search.c:
     complete
     .text       start:0x022f28d0 end:0x022f2948

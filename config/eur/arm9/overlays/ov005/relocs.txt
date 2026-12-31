@@ -6443,7 +6443,7 @@ from:0x022f1b98 kind:thumb_call to:0x0202303c module:main
 from:0x022f1ba2 kind:thumb_call to:0x022cc838 module:overlay(5)
 from:0x022f1bd4 kind:thumb_call to:0x022c5aa4 module:overlay(5)
 from:0x022f1bf8 kind:load to:0x0229ac94 add:0x44 module:overlay(3)
-from:0x022f1c40 kind:load to:0x0229acce module:overlay(3)
+from:0x022f1c40 kind:load to:0x0229ac94 add:0x3a module:overlay(3)
 from:0x022f1c54 kind:thumb_call to:0x022dc804 module:overlay(5)
 from:0x022f1c5e kind:thumb_call to:0x022dc804 module:overlay(5)
 from:0x022f1c6c kind:thumb_call to:0x022dc804 module:overlay(5)

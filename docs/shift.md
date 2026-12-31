@@ -8728,6 +8728,59 @@ prepared positions. The test stops short of an actual attack or a live
 AI turn. Restore 0, run `ninja sha1 mod` and repeat the check without
 `--prefer-idol`. Each build must reject the other prediction.
 
+#### Prefer a monster on equal battle outcomes
+
+Enable [full comparison](#compare-all-attackers-before-choosing) and
+set `DUEL_AI_TIE_ATTACKER` in [duel_ai_attack_ties.c](../src/ov005/duel_ai_attack_ties.c)
+to `0x1FA0` for Jurrac Protops. Keep the priority CID in the ordering
+code at zero and the original strict tie break. This preference adds
+a physical CID to the existing tie check. It applies to both sides
+and simulations. A higher three-bit outcome always wins first.
+
+Use the same [shop deal](#choose-the-defender-for-an-ai-attack) with
+first turn 0 and seed 44967. The original turn 2 attack still deals
+300 damage. End turn 3 without playing a card.
+
+```sh
+ninja shift-ov005
+python tools/check_attack_target.py build/eur/shift-ov005 --attack-order first
+# Enable full comparison, the Protops preference and the two deal settings.
+ninja mod
+python tools/check_attack_target.py build/eur/mod --fixed-deal --attack-order protops --save ../protops.sav
+```
+
+All three attackers receive outcome 3 against Skull Servant on turn 4.
+The opponent's 17-bit value is zero in these predictions.
+
+| Zone | Attacker | Damage | Extra term | Sum |
+| --- | --- | ---: | ---: | ---: |
+| 1 | Jurrac Dino | 1400 | 600 | 2000 |
+| 2 | Jurrac Guaiba | 1400 | 2300 | 3700 |
+| 3 | Jurrac Protops | 1500 | 600 | 2100 |
+
+With full comparison alone, Guaiba wins and summons another Dino.
+With the preference, Protops wins before the sum is compared. The
+first plan still evaluates zones 1, 2 and 3. Expect attacks in zones
+3, 1 and 2, no extra Dino and 2800 LP after two direct attacks.
+
+Check the field before interpreting the result in melonDS. The seed
+fixes the opening deal. Guaiba's effect shuffles the deck again after
+the turn 2 attack. In one run Narumi activated Fossil Dig, summoned
+Jurrac Brachis and Synchro Summoned Jurrac Giganoto on turn 4.
+That battle started with two attackers and left 3300 LP. It does
+not test the three-way tie. In a second run from a fresh save copy,
+Narumi summoned Dino. Protops defeated Skull Servant for 1500 damage,
+then Dino and Guaiba dealt 1700 each. Main Phase 2 began at 2800 LP
+with no extra Dino. Use the ARM test for a repeatable comparison.
+
+The [ARM test](../tools/check_attack_target.py) also reduces Guaiba's
+extra term to 599 on a copy. Dino then wins their comparison.
+
+The preference adds 52 bytes to the first tie check. The second check
+still uses the opponent's slot marker and predicted damage. Restore
+the tie CID to zero, full comparison to `FALSE` and both story
+assignments. Run `ninja sha1 mod`.
+
 #### Compare all attackers before choosing
 
 Set `DUEL_AI_COMPARE_ALL_ATTACKERS` to `TRUE` in

@@ -3460,6 +3460,15 @@ destination of all 65 calls plus the controller call from 0x0226A938
 in overlay 3. Check both the shifted overlay and the grown selector.
 The plan update at 0x022F3B78 already had both of its calls recorded.
 
+## Overlay 5 battle target marker
+
+The literal at 0x022F1C40 in [the second tie check](../src/ov005/duel_ai_attack_ties.c)
+now refers to `gDuelState + 0x3A`. This is the same address as the previous
+label at 0x0229ACCE. The Thumb code indexes an opponent by 0xB3C and
+a zone by 0x14, then reads a halfword. The first field slot starts at
++0x34 and `unk_06` is six bytes into that slot. Only this relocation
+changes. Other references to the original label remain in place.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

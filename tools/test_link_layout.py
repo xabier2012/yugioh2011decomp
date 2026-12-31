@@ -39,6 +39,7 @@ LAYOUT = """        OV003_TEXT_START = .;
         OV005_TEXT_START = .;
         duel_ai_battle_result.o(.text)
         duel_ai_battle_preview.o(.text)
+        duel_ai_attack_ties.o(.text)
         duel_ai_attack_search.o(.text)
         duel_ai_attack_order.o(.text)
         duel_ai_attack_plan.o(.text)

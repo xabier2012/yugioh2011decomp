@@ -476,6 +476,12 @@ both player records after the simulation. Monster Reborn leaves
 0x148012EA in the unused slot at +0x560, after the one active
 graveyard entry. The test checks that word separately.
 
+For [result ties](shift.md#prefer-a-monster-on-equal-battle-outcomes),
+run `python tools/check_attack_target.py build/eur/mod --fixed-deal --attack-order protops`.
+The test checks all three comparison call sites, the first plan's inputs,
+the visible attacks and synthetic controls with different outcome ranks.
+Use `--attack-order first` on the unmodified shifted link.
+
 For [full attacker comparison](shift.md#compare-all-attackers-before-choosing),
 run `python tools/check_attack_target.py build/eur/shift-ov005 --attack-order first`
 and `python tools/check_attack_target.py build/eur/mod --fixed-deal --attack-order compare`.

@@ -728,6 +728,12 @@ Compare the ARM update counts against the plain CSV. Use `--paced-rom`
 in `check_melonds_race.py` for the English example. It checks the
 completed replies and the map after each tap.
 
+For [Richard's Duel option](formats/rpg_ws.md#change-the-opponent-after-richards-invitation),
+run `python tools/check_bik01_duels.py build/eur/mod build/eur/pac/yugioh2011_eur.nds`
+on the isolated event 780 edit. It checks the original and edited
+openings of all three bike shop invitations. In melonDS compare
+Richard's invitation and the next opponent panel with the same save.
+
 For [Richard's reply by DP balance](formats/rpg_ws.md#choose-a-reply-by-dp-balance),
 run `tools/check_story_bik01.py` with `--table` before packing and
 `--new-rom` on the isolated edit. Compare the seven preview images.

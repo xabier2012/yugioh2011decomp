@@ -943,6 +943,61 @@ def campaign_template():
     return ws.Script(b"src\\duel01.ws", 0, bytes(code), bytes(data))
 
 
+def bike_template():
+    base = campaign_template()
+    code = bytearray(base.code.ljust(0x3C38, b"\xc3"))
+    data = bytearray(base.data.ljust(0x2B30, b"\0"))
+    for i, row in enumerate((47, 27, 28)):
+        ip, address = 0x3C1A + 9 * i, 0x2A7C + 60 * i
+        struct.pack_into("<BHBHBh", code, ip, 0xB8, address, 0xBB, 0x42D8 + 14 * i, 0xE9, 0x203C - ip - 9)
+        struct.pack_into("<3H", data, address - 8, 37 + i, 0, row)
+    return ws.Script(base.source, 0, bytes(code), bytes(data))
+
+
+def test_bike_and_campaign_opponents_are_independent(tmp_path):
+    script = bike_template()
+    source, folder, output = tmp_path / "duel01.lzws", tmp_path / "edit", tmp_path / "out"
+    source.write_bytes(script.pack())
+    ws.export(source, folder)
+    table = folder / "bik01_duels.csv"
+    header = "event,opponent\n"
+    assert table.read_text() == header + "780,Richard\n790,Globe\n800,Lagoon Noula\n"
+    ws.build(source, folder, output)
+    assert source.read_bytes() == output.read_bytes()
+    with pytest.raises(ValueError, match="overwrite"):
+        ws.build(source, folder, table)
+    table.write_text(header + "800,Globe\n780,Lagoon Noula\n790,Richard\n")
+    (folder / "campaign_duels.csv").write_text(header + "10,Nico\n20,Nico\n")
+    ws.build(source, folder, output)
+    expected = bytearray(script.data)
+    expected[0x2280] = 86
+    expected[0x2A78], expected[0x2AB4], expected[0x2AF0] = 28, 47, 27
+    assert ws.parse(output.read_bytes()).data == expected
+    table.unlink()
+    ws.build(source, folder, output)
+    assert ws.parse(output.read_bytes()).data == script.data[:0x2280] + b"\x56" + script.data[0x2281:]
+
+
+@pytest.mark.parametrize("rows", ["780,Globe\n790,Globe\n", "780,Richard\n780,Globe\n",
+                                  "780,West\n", "10,Globe\n", "780,47\n"])
+def test_bike_rejects_bad_rows(rows):
+    script = bike_template()
+    with pytest.raises(ValueError, match="bik01_duels.csv"):
+        ws.build_campaign_duels(script, script.code, script.data, io.StringIO("event,opponent\n" + rows), ws.BIK01)
+
+
+def test_bike_rejects_conflicting_inputs():
+    script = bike_template()
+    table = io.StringIO("event,opponent\n780,Globe\n790,Globe\n800,Lagoon Noula\n")
+    code, data = bytearray(script.code), bytearray(script.data)
+    code[0x3C1E] ^= 1
+    data[0x2A78] = 27
+    with pytest.raises(ValueError, match="calls differ"):
+        ws.build_campaign_duels(script, code, script.data, table, ws.BIK01)
+    with pytest.raises(ValueError, match="conflicting campaign"):
+        ws.build_campaign_duels(script, script.code, data, table, ws.BIK01)
+
+
 def test_campaign_edits_only_the_chosen_opponent(tmp_path):
     script = campaign_template()
     source, folder, output = tmp_path / "duel01.lzws", tmp_path / "edit", tmp_path / "out"

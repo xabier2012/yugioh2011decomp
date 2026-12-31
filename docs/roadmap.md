@@ -291,9 +291,10 @@ and random placement link from C. [Moving one actor in bik01](formats/rpg_ws.md#
 or [extending the range](formats/rpg_ws.md#reach-one-actor-from-farther-away)
 opens the same menu on A. The range and marker setters link from C.
 [Richard's Talk reply](formats/rpg_ws.md#choose-a-reply-by-dp-balance)
-can now select a new line by DP balance. Recover the selector and
-marker display, follow Duel into the next map and check when movement
-replaces a scripted turn.
+can now select a new line by DP balance. The [bike shop duel table](formats/rpg_ws.md#change-the-opponent-after-richards-invitation)
+selects an opponent independently for each invitation. Trace the
+return dialogue and prizes after a win. Recover the actor selector and
+marker display and check when movement replaces a scripted turn.
 
 ## Phase 0 — Groundwork (done)
 

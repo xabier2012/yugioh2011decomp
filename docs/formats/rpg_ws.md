@@ -42,6 +42,8 @@ for recognized labels, backgrounds, pickups and race calls.
 * [`pickup_unlock.csv`](#change-the-story-requirement-for-higher-dp) selects the condition that sets the high-range flag in `black01`.
 * [`campaign_duels.csv`](#change-the-opponent-after-wests-invitation) selects
   West or Nico for the two `kch01` invitations.
+* [`bik01_duels.csv`](#change-the-opponent-after-richards-invitation) selects
+  Richard, Globe or Lagoon Noula for each of the three `bik01` invitations.
 * [`shop_duels.csv`](#choose-who-starts-a-shop-duel) sets the opening turn,
   shuffle seed and [route after a win](#return-to-the-shop-after-a-win)
   for each shop opponent.
@@ -378,7 +380,8 @@ and checks the result. The comparison makes no profile stores at
 only BX on success, and jump to 0x1AFD. The renderer draws the new
 caption in all seven languages and returns through 0x3F5B. The test
 also checks the later Talk branches, Cancel, the statistics request
-and the Duel path up to the map request.
+and the Duel path up to the map request. Follow [the invitation](#change-the-opponent-after-richards-invitation)
+into duel setup to change the opponent.
 
 ## Add a conditional second line
 
@@ -5227,6 +5230,75 @@ two participants. The return script is `data/car01.ws`.
 | --- | --- | --- | --- |
 | 0x4142 / 0x414B | 760 | 0x2A04 / 0x42BC | 22 / 31 |
 | 0x42E1 / 0x42EA | 770 | 0x2A40 / 0x42CA | 23 / 1031 |
+
+### Change the opponent after Richard's invitation
+
+To keep Richard's greeting but face Globe and his deck, edit event
+780 in `duel01`. Use a fresh directory. Save your configure options
+and preserve any unrelated options when configuring the example.
+
+```sh
+python tools/rpg_ws.py export extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/duel01.lzws ../bike-test/RPG_SCRIPT_J/duel01.lzws
+```
+
+In `../bike-test/RPG_SCRIPT_J/duel01.lzws/bik01_duels.csv`, replace
+`780,Richard` with `780,Globe`. Leave the other two rows as exported.
+
+```csv
+event,opponent
+780,Globe
+790,Globe
+800,Lagoon Noula
+```
+
+```sh
+python tools/configure.py eur --rpg-ws ../bike-test
+ninja mod pac
+python tools/check_bik01_duels.py build/eur/mod build/eur/pac/yugioh2011_eur.nds
+```
+
+Keep each event exactly once. Any row accepts `Richard`, `Globe` or
+`Lagoon Noula`. The table is independent of the [West and Nico
+table](#change-the-opponent-after-wests-invitation). Older exports
+without this file still build. To undo the example, restore
+`780,Richard`, run `ninja mod sha1 pac-sha1` with any temporary C
+changes reverted, then restore your configure options.
+
+| Event | Original invitation in bik01 | Record / return path in duel01 | Original opponent row and deck | Memory selector |
+| --- | --- | --- | --- | --- |
+| 780 | Actor 3, speaker 108, line 1 | 0x2A7C / 0x42D8 | 47 Richard, Richard's Gishki | 12 |
+| 790 | Actor 4, speaker 32, line 20 | 0x2AB8 / 0x42E6 | 27 Globe, Growing Up! | 13 |
+| 800 | Actor 5, speaker 156, line 30 | 0x2AF4 / 0x42F4 | 28 Lagoon Noula, Arcana Presence | 14 |
+
+**Why the event stays the same.** Richard's Duel action writes 780
+to variable 3 at 0x3FCB and requests `data/duel01.ws` at 0x3FD4.
+The event selects a scene and a return branch in addition to the duel
+record. Editing just the opponent halfword at `data.bin` offset 0x2A78
+preserves the event, return path to `data/bik01.ws`, turn option 2 and
+memory selector. A [deck filename edit](cards.md#deck-filename-index)
+would also affect other uses of that deck row.
+
+**Linked ARM check.** The [test](../../tools/check_bik01_duels.py)
+compares all NitroFS files, supplies menu answers and acknowledges
+presentation commands. It exercises cancellation, both intro shortcuts
+and the full intro. It checks the opponent, loaded deck and opening
+hand with the player first and seed 0x12345678. Richard's original
+first five CIDs are 9389, 9182, 9182, 9182 and 5908. After the edit
+they match Globe's 7399, 6509, 6508, 6508 and 5432. Events 790 and
+800 retain their original setups and hands. Their menus require
+flag 0x27E0 in this check. All nine invitation and opponent pairs
+also reached the opening in separate ARM tests.
+
+**Windows melonDS 1.1.** Choose **Duel** with Richard on both ROMs.
+To reproduce the entrance test, [extend actor 3's range](#reach-one-actor-from-farther-away)
+before building both. Use the same disposable English save with a
+valid player deck. The test used [the shop fixture](../../tools/check_melonds_shop.py)
+with the original player deck, 100 DP, `data/bik01.ws` in place of
+`data/car01.ws` and only `((0, 0x58),)` for the story variables.
+From Continue and Story, press A without walking, select Duel and
+confirm Richard's invitation. The opponent panel changed from Richard
+(840) to Globe (1310) with the deck names above. This comparison
+stopped at the panel. It did not play through the result or prizes.
 
 ### Change the opponent after West's invitation
 

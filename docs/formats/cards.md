@@ -250,13 +250,16 @@ python tools/check_starter_profile.py build/eur build/eur/pac 0 0x22BD --melonds
 
 The last two positional arguments are the zero-based main index and
 new CID. Omit `--melonds` for the file and ARM checks alone. The
-[checker](../../tools/check_starter_profile.py) expects a single
-replacement in the selected deck (default 1). It compares the rebuilt
+[checker](../../tools/check_starter_profile.py) accepts one or more
+replacements in the selected deck (default 1). It compares the rebuilt
 archive byte for byte and checks both decks before and after the edit
 with [Deck_CheckLimits](../code_progress.md#deck-limits) using the
 cached September 2010 list. A fourth copy of `0x2393` fails the list
-check. Check the card type separately. Both example cards are Normal
-Monsters.
+check. The checker also calls
+[Card_IsExtraDeckMonster](../../src/main/card_lists.c) for each main
+and extra replacement. Main rejects Extra Deck monsters and extra
+requires one. Side accepts either kind because
+[Save_UnpackDeck](../../src/main/save.c) reads the side bit first.
 
 The ARM check also runs `Save_InitStarterDecks`, `Deck_Load` and
 `Card_AddCopies`. It supplies the two YDC files, English name and
@@ -297,6 +300,37 @@ the same 76 copies, so collection counts alone cannot identify which
 deck changed. New Game saves the change in the second slot only.
 Continue with the original save preserves all 64 KiB here too.
 Restore `main[3]` to `0x1B31` and run `ninja pac-sha1`.
+
+### Change Extra and Side together
+
+Start with the unmodified [deck export](#edit-decks) and a matching
+`ninja sha1` build. In `rpg002_0_rd.ydc`, make just these two edits.
+
+| Slot | Original CID | New CID | Copies in the new collection |
+| --- | --- | --- | --- |
+| `extra[0]` | `0x1E9B` | `0x1E11` (Synchro) | 2 |
+| `side[0]` | `0x1E09` | `0x137C` (Trap) | 3 |
+
+```sh
+ninja pac
+python tools/check_starter_profile.py build/eur build/eur/pac --starter 2 --replace extra 0 0x1E11 --replace side 0 0x137C --melonds C:/tools/melonDS.exe
+```
+
+Repeat `--replace SECTION INDEX CID` once per changed slot in `main`,
+`extra` or `side`. Indices start at zero. Keep the section sizes fixed.
+Omit `--melonds` to check the archive and ARM code alone.
+
+The second deck already holds `0x137C` at `main[35]` and `side[12]`.
+The first deck keeps both removed cards. In English melonDS 1.1, New
+Game saves 77 copies of the same 62 cards and leaves the first deck
+intact. Continue preserves the original 64 KiB save.
+
+Swapping the two new CIDs gives identical counts but puts a Trap in
+Extra. The checker compares each slot because the YDC stores Extra
+before Side and the profile stores Side before Extra. Adding `0x2393`
+at `side[0]` instead fails the list check with three copies in Main.
+
+Restore both original CIDs and run `ninja pac-sha1`.
 
 ### Follow a starter into a duel
 

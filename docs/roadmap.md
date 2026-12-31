@@ -434,7 +434,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    from 600 updates to 300 and check simultaneous replies.
    [Shorten confirmation](arm9_main.md#shorten-the-choice-confirmation)
    from 40 updates to 24 while preserving B and single-button notices.
-   [Replace one card in either starter](formats/cards.md#change-a-starter-card)
+   [Edit either starter](formats/cards.md#change-a-starter-card), including
+   [Extra and Side](formats/cards.md#change-extra-and-side-together),
    and check both saved decks and the resulting collection.
    [Follow the saved deck into a duel](formats/cards.md#follow-a-starter-into-a-duel)
    with a fixed turn and shuffle seed in the shop script.

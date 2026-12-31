@@ -53,7 +53,10 @@ run `check_campaign_duels.py` with the base and PAC directories. Add
 For a [starter card edit](formats/cards.md#change-a-starter-card),
 pass the main slot and CID to `check_starter_profile.py` with the base
 and PAC build directories. Use `--starter 2` for the second deck.
-The ARM check runs the linked card grants and compares both decks,
+For [several slots](formats/cards.md#change-extra-and-side-together),
+use one `--replace SECTION INDEX CID` per slot in a single run.
+The ARM check verifies main and extra placement, runs the linked card
+grants and compares both decks,
 copy counts and flags. Add `--melonds` and the executable path to
 compare New Game and Continue. Run the filename index check separately
 if the index changes.

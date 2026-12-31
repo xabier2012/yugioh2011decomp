@@ -59,7 +59,8 @@ particular, objdiff infers sizes for newly identified Thumb entry points in over
 
 The [ARM9 code map](docs/arm9_main.md) covers cartridge and archive reads, decks, the
 script interpreter, [card data and archetypes](docs/formats/cards.md) and
-[cartridge saves](docs/formats/save.md). You can [change a card in either starter deck](docs/formats/cards.md#change-a-starter-card)
+[cartridge saves](docs/formats/save.md). You can [edit either starter deck](docs/formats/cards.md#change-a-starter-card),
+including [Extra and Side](docs/formats/cards.md#change-extra-and-side-together),
 or [set the starting Duel Points](docs/formats/save.md#change-starting-duel-points)
 and verify that Continue preserves an existing profile.
 [Choose who starts a shop duel](docs/formats/rpg_ws.md#choose-who-starts-a-shop-duel)

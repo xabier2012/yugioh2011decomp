@@ -1,7 +1,9 @@
-"""Verify a single main card edit in either BYYP starter deck.
+"""Verify card replacements in either BYYP starter deck.
 
 Run tools/check_starter_profile.py build/eur build/eur/pac 0 0x22BD
 for the first starter or use 3 0x22BD --starter 2 for the second.
+Use --replace extra 0 0x1E11 --replace side 0 0x137C --starter 2
+to check two different sections of the second deck together.
 Add --melonds C:/tools/melonDS.exe to check New Game and Continue on Windows.
 """
 
@@ -21,6 +23,7 @@ from check_melonds_new_game import check
 from check_rpg_paths import Replay
 from check_starter_decks import STARTERS
 from check_story_save import PROFILE_SIZE, PROFILES, StorySave
+from deck import CAPACITIES, HEADER_SIZE, WORD
 from rpg_ws import UNCOLLECTIBLE
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1
@@ -31,26 +34,44 @@ NAMED_SIZE = 0xDC
 ROM = "yugioh2011_eur.nds"
 
 
-def replace_card(source, slot, cid):
-    """Build the expected YDC, keeping its header and all other slots intact."""
-    count, = struct.unpack_from("<H", source, 8)
-    if not 0 <= slot < count:
-        raise SystemExit(f"main index must be between 0 and {count - 1}")
+def replace_cards(source, edits):
+    """Patch the requested words in YDC order, preserving the header and counts."""
+    if not edits:
+        raise SystemExit("specify at least one card replacement")
+    sections = {}
+    pos = HEADER_SIZE
+    for section in CAPACITIES:
+        count, = WORD.unpack_from(source, pos)
+        pos += WORD.size
+        sections[section] = (pos, count)
+        pos += count * WORD.size
+
     data = bytearray(source)
-    struct.pack_into("<H", data, 10 + slot * 2, cid)
-    if data == source:
-        raise SystemExit("replacement must change the card")
+    seen = set()
+    for section, slot, cid in edits:
+        if section not in sections:
+            raise SystemExit(f"unknown deck section: {section}")
+        start, count = sections[section]
+        if not 0 <= slot < count:
+            raise SystemExit(f"{section} index {slot} outside {count} cards")
+        if (section, slot) in seen:
+            raise SystemExit(f"duplicate edit to {section}[{slot}]")
+        seen.add((section, slot))
+        offset = start + slot * WORD.size
+        if WORD.unpack_from(source, offset)[0] == cid:
+            raise SystemExit(f"replacement must change {section}[{slot}]")
+        WORD.pack_into(data, offset, cid)
     return bytes(data)
 
 
-def check_replacement(before, archive, slot, cid, starter):
-    """Distinguish edits to different decks even when their grants are identical."""
+def check_replacement(before, archive, edits, starter):
+    """Distinguish edits to different slots even when their grants are identical."""
     if starter not in (1, 2):
         raise SystemExit("starter must be 1 or 2")
     name = NAMES[starter - 1]
     expected = before.copy()
-    expected[name] = replace_card(before[name], slot, cid)
-    expect("only the requested card changed", archive == pac.pack_pac(list(expected.items())), True)
+    expected[name] = replace_cards(before[name], edits)
+    expect("only the requested cards changed", archive == pac.pack_pac(list(expected.items())), True)
 
 
 def inventory(decks, indices):
@@ -130,8 +151,13 @@ def check_initial_cards(save, rows, decks, collection):
     check_profile(bytes(save.cpu.mem_read(save.profile, PROFILE_SIZE)), decks, collection)
 
 
-def check_deck_edit(reference, files, changed, slot, cid, *, starter=1):
-    """Check a single YDC replacement and return both expected profiles."""
+def check_deck_edit(reference, files, changed, slot=None, cid=None, *, starter=1, replacements=()):
+    """Keep the original main-slot shorthand for the shop duel check."""
+    edits = list(replacements)
+    if slot is not None or cid is not None:
+        if slot is None or cid is None:
+            raise SystemExit("supply both main index and CID")
+        edits.append(("main", slot, cid))
     files, changed = files.copy(), changed.copy()
     path = "Data_arc_pac/deck.pac"
     before = dict(pac.parse_pac(files.pop(path)))
@@ -140,9 +166,10 @@ def check_deck_edit(reference, files, changed, slot, cid, *, starter=1):
     del changed
     cards = dict(pac.parse_pac(files["Data_arc_pac/bin2.pac"]))
     indices = {card: i for i, card in enumerate(cids_by_index(cards["card_intid.bin"])) if i}
-    if cid not in indices or cid in UNCOLLECTIBLE:
-        raise SystemExit(f"unavailable starter CID {cid:#06x}")
-    check_replacement(before, archive, slot, cid, starter)
+    for _, _, card in edits:
+        if card not in indices or card in UNCOLLECTIBLE:
+            raise SystemExit(f"unavailable starter CID {card:#06x}")
+    check_replacement(before, archive, edits, starter)
     after = dict(pac.parse_pac(archive))
     original, modified = (
         tuple(bytes(expected_deck(rows[name])) for name in NAMES) for rows in (before, after)
@@ -152,13 +179,19 @@ def check_deck_edit(reference, files, changed, slot, cid, *, starter=1):
     with ExitStack() as hooks:
         save = StorySave(Replay(reference), hooks)
         bind_default_limits(save, files, cards)
+        # Save_UnpackDeck honors the side bit before classifying unmarked cards.
+        for section, index, card in edits:
+            if section != "side":
+                expect(f"{section}[{index}] CID {card:#06x} Card_IsExtraDeckMonster",
+                       save.call("Card_IsExtraDeckMonster", card), int(section == "extra"))
         check_limits(save, original)
         check_limits(save, modified)
         check_initial_cards(save, before, original, old_cards)
         check_initial_cards(save, after, modified, new_cards)
     del files
-    print(f"ARM OK: default limits, both decks and grants before and after "
-          f"{NAMES[starter - 1]} main[{slot}] = 0x{cid:04X}", flush=True)
+    summary = ", ".join(f"{section}[{index}] = 0x{card:04X}" for section, index, card in edits)
+    print(f"ARM OK: card placement, default limits, both decks and grants before and after "
+          f"{NAMES[starter - 1]} {summary}", flush=True)
     for label, collection in (("original", old_cards), ("edited", new_cards)):
         total = sum((pair >> 4) + (pair & 15) for pair in collection[:FLAGS])
         print(f"Expected {label} collection: {total} copies of {collection[FLAGS:].count(9)} cards", flush=True)
@@ -166,10 +199,10 @@ def check_deck_edit(reference, files, changed, slot, cid, *, starter=1):
     return (original, old_cards), (modified, new_cards)
 
 
-def compare(reference, edited, slot, cid, emulator=None, *, starter=1):
+def compare(reference, edited, slot, cid, emulator=None, *, starter=1, replacements=()):
     before, after = check_deck_edit(
         reference, pac.nitrofs_files((reference / ROM).read_bytes()),
-        pac.nitrofs_files((edited / ROM).read_bytes()), slot, cid, starter=starter,
+        pac.nitrofs_files((edited / ROM).read_bytes()), slot, cid, starter=starter, replacements=replacements,
     )
     if emulator:
         original, old_cards = before
@@ -181,13 +214,29 @@ def compare(reference, edited, slot, cid, emulator=None, *, starter=1):
         print("melonDS OK: both decks, all copy counts and card flags, original save intact")
 
 
-if __name__ == "__main__":
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path, help="matching build directory")
     parser.add_argument("edited", type=Path, help="PAC build directory")
-    parser.add_argument("slot", type=int, help="zero-based main index in the selected starter")
+    parser.add_argument("slot", nargs="?", type=int, help="zero-based main index in the selected starter")
     parser.add_argument("--starter", type=int, choices=(1, 2), default=1, help="deck to change (default: 1)")
-    parser.add_argument("cid", type=lambda value: int(value, 0), help="new card ID, e.g. 0x22BD")
+    parser.add_argument("cid", nargs="?", type=lambda value: int(value, 0), help="new card ID, e.g. 0x22BD")
+    parser.add_argument("--replace", action="append", nargs=3, default=[], metavar=("SECTION", "INDEX", "CID"),
+                        help="replace a main, extra or side card at a zero-based index (repeatable)")
     parser.add_argument("--melonds", type=Path, help="standalone Windows melonDS 1.1 executable")
-    args = parser.parse_args()
-    compare(args.reference, args.edited, args.slot, args.cid, args.melonds, starter=args.starter)
+    args = parser.parse_args(argv)
+    if args.slot is not None and args.cid is None:
+        parser.error("supply both main index and CID")
+    if args.slot is None and not args.replace:
+        parser.error("supply a main index and CID or use --replace")
+    try:
+        args.replace = [(section, int(slot), int(cid, 0)) for section, slot, cid in args.replace]
+    except ValueError as error:
+        parser.error(str(error))
+    return args
+
+
+if __name__ == "__main__":
+    args = parse_args()
+    compare(args.reference, args.edited, args.slot, args.cid, args.melonds,
+            starter=args.starter, replacements=args.replace)

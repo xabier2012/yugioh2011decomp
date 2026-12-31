@@ -51,6 +51,10 @@ src/ov005/duel_ai_attacker.c:
     complete
     .text       start:0x02307a60 end:0x02307a88
 
+src/ov005/duel_ai_candidate_cids.c:
+    complete
+    .text       start:0x0230ac70 end:0x0230ad10
+
 src/ov005/duel_ai_turtle.c:
     complete
     .text       start:0x0230f2fc end:0x0230f320

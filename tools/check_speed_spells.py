@@ -150,11 +150,11 @@ def check_ai_hand(m, side, wind, reserve):
         set_counters(m, side, n)
         m.call("func_ov005_02383a78", side)
         expected = [cid for cid, need in ((LIMITER, 6 + reserve), (ENERGY, 2)) if n >= need]
-        actual = [m.call("func_ov005_0230acc8", i) for i in range(3)]
+        actual = [m.call("DuelAI_GetCandidateCid", i) for i in range(3)]
         expect(f"candidates at {n}", actual, expected + [0] * (3 - len(expected)))
     m.store(flags, 0)
     m.call("func_ov005_02383a78", side)
-    expect("Speed Spells disabled", m.call("func_ov005_0230acc8", 0), 0)
+    expect("Speed Spells disabled", m.call("DuelAI_GetCandidateCid", 0), 0)
     m.store(player + 12, 0)
 
 
@@ -171,13 +171,18 @@ def check_ai_specials(m, side):
     expect("ordinary spell", m.call(AI_COUNTERS, side, 0x12EC, 12, 0), 0)
 
 
-def check_ai(root, cards, wind, minimum, reserve):
+def open_ai(root, cards):
     m = AI(root, cards)
     start, length, bss = overlays((root / "yugioh2011_eur.nds").read_bytes())["ov005"][1:4]
     code = (root / "build/arm9_ov005.bin").read_bytes()
     expect("AI length", len(code), length)
     expect("card buffers clear of AI", start + length + bss <= m.card_buffers[0], True)
     m.cpu.mem_write(start, code + bytes(bss))
+    return m
+
+
+def check_ai(root, cards, wind, minimum, reserve):
+    m = open_ai(root, cards)
     # Angel Baton and Speed Energy control for a cost alone and a mixed requirement.
     for cid, need, cost in ((WIND, 0, wind), (RETURN, minimum, 0), (0x0DAE, 0, 4), (ENERGY, 2, 1), (LIMITER, 0, 6)):
         expect("minimum", m.call("Card_GetSpeedSpellMinimumCounters", cid), need)

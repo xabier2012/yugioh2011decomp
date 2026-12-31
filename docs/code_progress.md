@@ -191,6 +191,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x023681DC–0x023683B0 | Game | [Effect target search](shift.md#require-more-candidates-for-reinforcement) in one linked Thumb function of 468 bytes. |
 | Overlay 5 | 0x023683E8–0x02368614 | Game | [Effect check step and loop](#ai-effect-modes) in two linked Thumb functions of 556 bytes. |
 | Overlay 5 | 0x02310888–0x02310918 | Game | [Target counts](#ai-target-counts) and [effect modes](#ai-effect-modes) in four linked Thumb functions. |
+| Overlay 5 | 0x0230AC70–0x0230AD10 | Game | Four [candidate list functions](shift.md#try-pyramid-energy-first-in-battle-simulations) link in 160 bytes. They clear, add, read and test IDs in a 16-entry array at offset 0x262C0 in [the AI workspace](../include/ov005/duel_ai_field_score.h). |
 | Overlay 5 | 0x02316978–0x023169B4, 0x0234719C–0x02347230 | Game | [Gain comparison](../src/ov005/duel_ai_speed_gain.c) and [AI Speed Spell requirements](shift.md#keep-one-speed-counter-in-reserve-for-the-ai), two functions linked in 208 bytes. The [six calls](dsd_fixes.md#ai-speed-counter-checks) include two projections of a counter gain. |
 | Overlay 5 | 0x023139D0–0x02313C98 | Game | [Fusion checks](#ai-fusion-checks) with three linked callbacks and helpers. The inner evaluator still uses the original object. |
 | Overlay 5 | 0x0235AAE4–0x0235AB04, 0x023909A4–0x02390A70 | Game | [AI attribute votes](#ai-attribute-votes), two linked functions in 236 bytes. |

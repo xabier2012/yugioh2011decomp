@@ -40,6 +40,9 @@ The [outer step and loop](code_progress.md#ai-effect-modes) link from C.
 The search now links too. [Changing the candidate minimum](shift.md#require-more-candidates-for-reinforcement)
 leaves the main rules intact. The linked multi-target loop can
 [cap optional selections](shift.md#cap-optional-ai-selections).
+The [AI candidate list](shift.md#try-pyramid-energy-first-in-battle-simulations)
+can put Pyramid Energy first. The retained plan changes in a controlled
+tie. Reproducing the tie with game-generated scores remains open.
 The [Speed Spell check](shift.md#edit-speed-spell-requirements-and-costs)
 distinguishes the minimum balance from the amount removed by the
 payment command. An [AI reserve](shift.md#keep-one-speed-counter-in-reserve-for-the-ai)

@@ -6153,6 +6153,35 @@ With two draws, it stops at the prompt unless you also supply the
 The resolver calculates the discard request separately. Other cards
 in hand can affect it.
 
+#### Try Pyramid Energy first in battle simulations
+
+Set `AI_PYRAMID_ENERGY_FIRST` to 1 in
+[duel_ai_candidate_cids.c](../src/ov005/duel_ai_candidate_cids.c).
+When the AI adds Pyramid Energy (0x153D) to its list, the previous
+first card moves to the free slot. For example, adding it after A
+and B yields Pyramid Energy, B, A. Repeated IDs keep their slots.
+A full list still rejects a new card. The hand stays in its original
+order. Every reader of this shared list sees the new order.
+
+```sh
+ninja sha1 shift-ov005
+python tools/check_ai_candidate_cids.py build/eur build/eur/shift-ov005
+# Set AI_PYRAMID_ENERGY_FIRST to 1.
+ninja mod
+python tools/check_ai_candidate_cids.py build/eur/mod --pyramid-first
+python tools/check_speed_spells.py build/eur/mod
+# Restore AI_PYRAMID_ENERGY_FIRST to 0.
+ninja sha1 mod
+```
+
+The [ARM test](testing.md#ai-candidate-order) prepares a hand with
+Karakuri Gold Dust first and Pyramid Energy second. The linked hand
+scan admits both cards. With equal supplied battle scores, the
+comparison retains Karakuri Gold Dust originally and Pyramid Energy
+after the edit. A higher score wins in either order. This tests the
+retained plan with controlled scores. It does not show that a live
+duel produces a tie or that the AI plays the card.
+
 #### Keep one Speed Counter in reserve for the AI
 
 Set `AI_KEEP_SPEED_COUNTER` to 1 in

@@ -1613,6 +1613,23 @@ under `tools/` or exercise edits in the separate PAC ROM. Also run the affected 
 link and behavior checks, including negative cases. A green run cannot prove that
 every game system tolerates growth.
 
+## AI candidate order
+
+Use `tools/check_ai_candidate_cids.py` with the [Pyramid Energy
+edit](shift.md#try-pyramid-energy-first-in-battle-simulations).
+Check the 16 halfwords and their neighbors. Zero cannot be added,
+but the membership check finds zero in a list with unused slots.
+The indexed reader returns zero for out-of-range indices.
+
+For both players and both hand orders, run the hand scan at 0x02383A78.
+In the attack routine at 0x02307A88, execute the next-ID block at
++0x17A up to +0x2A, then supply the simulated score at result offset
+0x14 and run the replacement block from +0x126 to +0x16E. The test
+tags the two copies to identify the retained result and plan. The
+scores are 5 against 5, 5 against 6 and 6 against 5. The card masks,
+comparison and copying run from linked code. The intervening combat
+simulation and the subsequent action are outside this check.
+
 ## Speed Spell counters
 
 Use [the AI reserve edit](shift.md#keep-one-speed-counter-in-reserve-for-the-ai)

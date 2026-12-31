@@ -10,6 +10,7 @@ enum {
 };
 
 #define FIELD_MASK_COUNT 16
+#define AI_CANDIDATE_CID_COUNT 16
 
 typedef struct {
     s16 score;
@@ -28,7 +29,9 @@ typedef struct {
     DuelAIBattleResult currentAttack;
     u8 unk_25634[0x25F24 - 0x25634];
     DuelAIFieldScores sides[2];
-    u8 unk_26264[0x262E4 - 0x26264];
+    u8 unk_26264[0x262C0 - 0x26264];
+    u16 candidateCids[AI_CANDIDATE_CID_COUNT];
+    u8 unk_262E0[4];
     u32 combinedMask;
     u32 masks[FIELD_MASK_COUNT];
     s16 pairs[FIELD_MASK_COUNT][2];
@@ -53,6 +56,11 @@ extern u8 data_ov003_0229deac[];
 #define ATTACKER_AT(side, zone) ((const DuelAIAttacker *)(ATTACKER_ROWS[side] + (zone)))
 
 #define FIELD_WORK ((DuelAIFieldWork *)data_ov003_0229deac)
+
+void DuelAI_ClearCandidateCids(void);
+BOOL DuelAI_AddCandidateCid(s32 cid);
+s32 DuelAI_GetCandidateCid(u32 index);
+BOOL DuelAI_HasCandidateCid(s32 cid);
 
 BOOL func_ov003_0226969c(s32 index);
 void DuelAI_RefreshFieldScores(BOOL force);

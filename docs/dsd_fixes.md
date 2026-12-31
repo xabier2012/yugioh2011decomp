@@ -3544,6 +3544,23 @@ The [shift check](../tools/check_shift.py) counts three incoming calls.
 The [ARM test](../tools/check_attack_target.py) checks their destinations
 and the calls to the two tie helpers after the comparator grows.
 
+## AI candidate list names
+
+Run `python tools/rename_symbol.py --map names.txt` with these pairs.
+The existing Thumb call records cover all 18 sites in overlay 5.
+
+```text
+func_ov005_0230ac70 DuelAI_ClearCandidateCids
+func_ov005_0230ac88 DuelAI_AddCandidateCid
+func_ov005_0230acc8 DuelAI_GetCandidateCid
+func_ov005_0230ace4 DuelAI_HasCandidateCid
+```
+
+The [Pyramid Energy variant](shift.md#try-pyramid-energy-first-in-battle-simulations)
+moves the indexed reader and the membership test within the same unit.
+The shift check requires all six calls to the reader and all nine calls
+to the membership test, plus one clear and two insertions.
+
 ## AI Speed Counter checks
 
 Run `python tools/rename_symbol.py func_ov005_0234719c DuelAI_HasSpeedSpellCounters`.

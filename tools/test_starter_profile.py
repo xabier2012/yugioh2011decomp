@@ -2,11 +2,14 @@
 
 import struct
 
+import pac
 import pytest
 from check_exchange_menu import COLLECTION, COLLECTION_SIZE, FLAGS
 from check_starter_profile import (
     FIRST_DECK,
     NAMED_SIZE,
+    NAMES,
+    check_replacement,
     check_saved_cards,
     inventory,
     replace_card,
@@ -25,6 +28,24 @@ def test_only_requested_main_slot_changes():
             replace_card(source, slot, SECOND)
     with pytest.raises(SystemExit, match="must change"):
         replace_card(source, 0, FIRST)
+
+
+@pytest.mark.parametrize("starter", (1, 2))
+def test_wrong_starter_with_same_grants(starter):
+    source = b"abcdefgh" + struct.pack("<4H", 1, FIRST, 0, 0)
+    before = dict.fromkeys(NAMES, source)
+    after = before.copy()
+    after[NAMES[starter - 1]] = replace_card(source, 0, SECOND)
+    archive = pac.pack_pac(list(after.items()))
+    check_replacement(before, archive, 0, SECOND, starter)
+    with pytest.raises(SystemExit, match="only the requested card"):
+        check_replacement(before, archive, 0, SECOND, 3 - starter)
+
+
+@pytest.mark.parametrize("starter", (0, 3))
+def test_invalid_starter(starter):
+    with pytest.raises(SystemExit, match="starter must be"):
+        check_replacement({}, b"", 0, SECOND, starter)
 
 
 def decks():
@@ -52,7 +73,8 @@ def test_unavailable_card(cid):
 
 @pytest.mark.parametrize(("offset", "label"), [
     (FIRST_DECK + 24, "name and slot"),
-    (FIRST_DECK + NAMED_SIZE + 40, "starter 1 cards"),
+    (FIRST_DECK + 40, "starter 1 cards"),
+    (FIRST_DECK + NAMED_SIZE + 46, "starter 2 cards"),
     (COLLECTION + 2, "collection"),
     (COLLECTION + FLAGS + 4, "collection"),
     (COLLECTION + COLLECTION_SIZE - 1, "collection"),

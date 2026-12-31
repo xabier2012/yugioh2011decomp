@@ -52,9 +52,11 @@ run `check_campaign_duels.py` with the base and PAC directories. Add
 `--melonds` and the executable path to compare the event 10 panels.
 For a [starter card edit](formats/cards.md#change-a-starter-card),
 pass the main slot and CID to `check_starter_profile.py` with the base
-and PAC build directories. Add `--melonds` and the executable path to
-compare New Game and Continue. The filename index check alone intercepts
-card grants before the collection is updated.
+and PAC build directories. Use `--starter 2` for the second deck.
+The ARM check runs the linked card grants and compares both decks,
+copy counts and flags. Add `--melonds` and the executable path to
+compare New Game and Continue. Run the filename index check separately
+if the index changes.
 For the [seed 48 shop comparison](formats/cards.md#follow-a-starter-into-a-duel),
 run `check_starter_duel.py` with melonDS and both build directories.
 It checks the two edited archives together and follows both profiles

@@ -245,18 +245,23 @@ effect on these slots.
 
 ```sh
 ninja pac
-python tools/check_deck_index.py build/eur --rom build/eur/pac/yugioh2011_eur.nds
 python tools/check_starter_profile.py build/eur build/eur/pac 0 0x22BD --melonds C:/tools/melonDS.exe
 ```
 
 The last two positional arguments are the zero-based main index and
 new CID. Omit `--melonds` for the file and ARM checks alone. The
 [checker](../../tools/check_starter_profile.py) expects a single
-replacement in the first deck. It checks both decks before and after the
-edit with [Deck_CheckLimits](../code_progress.md#deck-limits) using
-the cached September 2010 list. This covers list restrictions and
-counts. Check the card type separately. Both example cards are Normal
-Monsters. A fourth copy of `0x2393` fails the list check.
+replacement in the selected deck (default 1). It compares the rebuilt
+archive byte for byte and checks both decks before and after the edit
+with [Deck_CheckLimits](../code_progress.md#deck-limits) using the
+cached September 2010 list. A fourth copy of `0x2393` fails the list
+check. Check the card type separately. Both example cards are Normal
+Monsters.
+
+The ARM check also runs `Save_InitStarterDecks`, `Deck_Load` and
+`Card_AddCopies`. It supplies the two YDC files, English name and
+preloaded card database in memory. It checks both deck records and
+the entire collection before opening melonDS.
 
 **Verified in English on Windows melonDS 1.1.** Both New Game runs reach
 the main menu with 1,500 DP. The first saved profile holds two decks
@@ -276,6 +281,22 @@ decks, the 75 copies and the entire 64 KiB image intact. The test
 reads the first save after the pack and structure deck notices.
 An edit that changes the unlock sequence needs a separate menu check.
 Restore the first card to `0x1B31` and run `ninja pac-sha1`.
+
+**Change the second starter instead.** Keep the first deck intact.
+In `rpg002_0_rd.ydc`, replace `main[3]` (the fourth card) from
+`0x1B31` to `0x22BD`.
+
+```sh
+ninja pac
+python tools/check_starter_profile.py build/eur build/eur/pac 3 0x22BD --starter 2 --melonds C:/tools/melonDS.exe
+```
+
+The first deck keeps one Frostosaurus and two Garnets. The second now
+has no Frostosaurus and three Garnets. Both examples give the player
+the same 76 copies, so collection counts alone cannot identify which
+deck changed. New Game saves the change in the second slot only.
+Continue with the original save preserves all 64 KiB here too.
+Restore `main[3]` to `0x1B31` and run `ninja pac-sha1`.
 
 ### Follow a starter into a duel
 

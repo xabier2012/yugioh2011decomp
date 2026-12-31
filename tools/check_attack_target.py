@@ -26,6 +26,15 @@ ADVANCE = "DuelAI_AdvanceAttackSearch"
 STEP = "DuelAI_StepAttackSearch"
 
 
+class AttackDecision(Decision):
+    def observe_choice(self, cpu, pc, size, name):
+        # Turn four also visits row 13 of a separate table with a different alignment.
+        if name == "DuelAI_RunRule" and cpu.reg_read(ARGS[2]) == self.addr["data_ov005_02391aa0"] + 13 * 8:
+            self.trace.append(("secondary rule", 13))
+            return
+        super().observe_choice(cpu, pc, size, name)
+
+
 def deal(root, fixed, opponent):
     rom = (root / "yugioh2011_eur.nds").read_bytes()
     story = StoryDuel(root, pac.nitrofs_files(rom), extra_archives=("deck",))
@@ -39,7 +48,7 @@ def deal(root, fixed, opponent):
     recorder, ordered = record_setup(root, story.archives.members["bin2"], story.config, decks, 0, SEED,
                                      from_script=fixed)
     sizes = struct.unpack("<2H", recorder.cpu.mem_read(recorder.log + 0x238, 4))
-    m = Decision(root, rom, recorder, extra=0x243 + sum(sizes) - 0x2C8)
+    m = AttackDecision(root, rom, recorder, extra=0x243 + sum(sizes) - 0x2C8)
     expect("controllers", (m.word(m.modes), m.word(m.modes + 4)), (0, 1))
     m.play(ordered, 0, first=0, seed=SEED, expired=False)
     return m
@@ -57,6 +66,10 @@ def check_calls(m):
         pair = m.word(address)
         expect(f"attacker BL at {address:#x}", pair & 0xF800F800, 0xF800F000)
         expect(f"attacker at {address:#x}", destination("thumb_call", address, pair), m.addr[ATTACKER])
+    for caller, offset in (("DuelAI_StepAttackPlan", 0x42), ("func_ov005_02335cb8", 0x5C)):
+        site = m.addr[caller] + offset
+        expect(f"attacker list in {caller}", destination("thumb_call", site, m.word(site)),
+               m.addr["DuelAI_ListAttackers"])
     site = m.addr[PLAN] + 0xA
     expect("planner step", destination("thumb_call", site, m.word(site)), m.addr["DuelAI_StepAttackPlan"])
     for target, sites in ((PLAN, (0x02306A92, 0x02306ABC)), (ADVANCE, (0x022F3942, 0x022F3A94, 0x022F3B16)),
@@ -144,7 +157,44 @@ def check_pass(m, events, salida):
     expect("opposing card", card(m.word(slot(m, 1, 2))), (5503, 31) if salida else (GUAIBA, 63))
 
 
-def check(root, prefer, fixed, passes, salida):
+def check_order(m, last):
+    """Continue the actual deal. Decline to play any cards on turn three."""
+    expect("third turn draw", advance(m, 572)[-1], (572, (4, 1, 0, 0xFFFFFFFF)))
+    m.call(ANSWER, 0, 13, 0, 12)
+    expect("third turn main", advance(m, 608)[-1], (608, (4, 2, 0, 0)))
+    m.call("func_ov003_0224c4cc", 5)
+    expect("fourth turn battle", (828, (5, 1, 3, 0)) in advance(m, 837), True)
+    monsters = [(8563, 69), (GUAIBA, 63), (8096, 35)]
+    expect("three attackers", [card(m.word(slot(m, 1, z))) for z in range(1, 4)], monsters)
+    plans = []
+
+    def observe(cpu, pc, size, data):
+        plan = m.word(cpu.reg_read(UC_ARM_REG_SP) + 4)
+        if cpu.mem_read(plan + 0x61, 1)[0] == 3:
+            plans.append(tuple(cpu.mem_read(plan + 0x62, 3)))
+
+    hook = m.cpu.hook_add(UC_HOOK_CODE, observe, begin=m.addr[PLAN], end=m.addr[PLAN])
+    events = advance(m, 839)
+    m.cpu.hook_del(hook)
+    expect("first plan", plans[0], (2, 1, 3) if last else (1, 2, 3))
+    order = (2, 3, 1) if last else (1, 2, 3)
+    expect("selected zone plus one", m.word(m.addr["data_ov003_022c346c"] + 0x30) & 7, order[0] + 1)
+    events += advance(m, 1126 if last else 1078)
+    expect("end of battle", events[-1], (m.updates, (5, 1, 4, 0)))
+    attacks = [(e[1], e[3]) for _, e in events if e[0] == 12]
+    expect("declarations and targets", attacks, [
+        (1 + 256 * zone, target) for zone, victim in zip(order, (3, 5, 5)) for target in (0xFFFFFFFF, victim)
+    ])
+    expect("battle damage", [e[1:] for _, e in events if e[0] == 13],
+           [(1400, 0, 6), (1700, 0, 4), (1700, 0, 4)])
+    expect("Skull Servant destroyed", [e for _, e in events if e[0] == 32], [(32, 0, 3, 24)])
+    expect("both LP", (m.word(m.players), m.word(m.players + 0xB3C)), (2900, 8000))
+    expect("attackers and extra Dino", [card(m.word(slot(m, 1, z))) for z in range(1, 5)],
+           [*monsters, (8563, 67) if last else (0, 0)])
+    print(f"Turn 4: attacks {order}, 2900 LP, extra Dino: {last}")
+
+
+def check(root, prefer, fixed, passes, salida, attack_order=None):
     m = deal(root, fixed, SALIDA if salida else NARUMI)
     check_calls(m)
     expect("draw", m.advance(31), [(31, (4, 1, 0, 0xFFFFFFFF))])
@@ -224,6 +274,8 @@ def check(root, prefer, fixed, passes, salida):
     expect("vacated", m.word(slot(m, 0, target)), 0)
     expect("survivor", card(m.word(slot(m, 0, 5 - target))), defenders[5 - target])
     expect("attacker after", card(m.word(slot(m, 1, 2))), (GUAIBA, 63))
+    if attack_order:
+        check_order(m, attack_order == "last")
     controls(m, before, prefer)
     plan_controls(m, snapshot, passes)
     print(f"{root} OK: Guaiba attacked zone {target}, {damage} damage, {8000 - damage} LP")
@@ -235,11 +287,12 @@ def main():
     choice = parser.add_mutually_exclusive_group()
     choice.add_argument("--prefer-skull", action="store_true")
     choice.add_argument("--pass-guaiba", action="store_true", help="expect Narumi to decline Guaiba's attack")
+    choice.add_argument("--attack-order", choices=("first", "last"), help="check the turn four tie break")
     choice.add_argument("--salida", action="store_true", help="check the other shop opponent with the same deck")
     parser.add_argument("--fixed-deal", action="store_true", help="require the first turn and seed from story code")
     parser.add_argument("--save", type=Path, help="also create a new private shop save for a manual emulator check")
     args = parser.parse_args()
-    check(args.link, args.prefer_skull, args.fixed_deal, args.pass_guaiba, args.salida)
+    check(args.link, args.prefer_skull, args.fixed_deal, args.pass_guaiba, args.salida, args.attack_order)
     if args.save:
         from check_melonds_shop import start
 

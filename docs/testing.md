@@ -476,6 +476,14 @@ both player records after the simulation. Monster Reborn leaves
 0x148012EA in the unused slot at +0x560, after the one active
 graveyard entry. The test checks that word separately.
 
+For the [attacker tie break](shift.md#break-a-tie-between-attackers),
+run `python tools/check_attack_target.py build/eur/shift-ov005 --attack-order first`
+on the moved overlay. Use `build/eur/mod --fixed-deal --attack-order last`
+for the edited story deal and comparison. Both runs follow the opening
+through turn four. Check the first plan, selected zone, declarations,
+targets, damage, surviving instances and extra summon. Omit the order
+option for the shorter turn two check.
+
 To [decline an attack](shift.md#pass-instead-of-attacking-with-one-monster),
 run `python tools/check_attack_target.py build/eur/mod --pass-guaiba`
 with the attacker edit. Run again with `--salida` in place of

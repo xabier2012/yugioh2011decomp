@@ -631,7 +631,7 @@ DuelAI_ChooseAttackTarget kind:function(thumb,size=0x4c) addr:0x022f28fc
 func_ov005_022f2948 kind:function(thumb,size=0xae8) addr:0x022f2948
 .L_022f31f0 kind:label(thumb) addr:0x022f31f0 local
 .L_022f33f0 kind:label(thumb) addr:0x022f33f0 local
-func_ov005_022f3430 kind:function(thumb,size=0x190) addr:0x022f3430
+DuelAI_ListAttackers kind:function(thumb,size=0x190) addr:0x022f3430
 func_ov005_022f35c0 kind:function(thumb,size=0x280) addr:0x022f35c0
 DuelAI_StepAttackPlan kind:function(thumb,size=0x336) addr:0x022f3840
 DuelAI_UpdateAttackPlan kind:function(thumb,size=0x1c) addr:0x022f3b78

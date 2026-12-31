@@ -8728,6 +8728,50 @@ prepared positions. The test stops short of an actual attack or a live
 AI turn. Restore 0, run `ninja sha1 mod` and repeat the check without
 `--prefer-idol`. Each build must reject the other prediction.
 
+#### Break a tie between attackers
+
+In [duel_ai_attack_order.c](../src/ov005/duel_ai_attack_order.c),
+change `if (keys[j] < key)` to `if (keys[j] <= key)` to select the
+last equal minimum on each pass. This applies to every caller of
+`DuelAI_ListAttackers`, including simulations. It changes neither
+the eligibility checks nor the scores. Later effects and the planner
+can still change the choice.
+
+For a control, leave the original comparison in place. Use the
+[shop setup and two summons](#choose-the-defender-for-an-ai-attack)
+below with first turn 0, seed 44967 and both attack options at zero.
+
+```sh
+ninja mod
+python tools/check_attack_target.py build/eur/mod --fixed-deal --attack-order first --save ../order.sav
+```
+
+Now change the comparison, keeping the same deal.
+
+```sh
+ninja mod
+python tools/check_attack_target.py build/eur/mod --fixed-deal --attack-order last
+```
+
+Guaiba attacks Gilasaurus for 300 damage on turn 2 in both cases.
+Draw on turn 3 and end the turn without playing a card. On turn 4
+the first two candidates tie at 0x001206A4. The third has 0x00140708.
+Zone numbers below are zero-based, from Narumi's side.
+
+| Comparison | Initial plan | Attack order | Monster that destroys Skull Servant | Monsters left on Narumi's field |
+| --- | --- | --- | --- | --- |
+| `<` | 1, 2, 3 | 1, 2, 3 | Jurrac Dino | 3 |
+| `<=` | 2, 1, 3 | 2, 3, 1 | Jurrac Guaiba | 4 |
+
+Guaiba summons another Jurrac Dino in zone 4 after destroying Skull
+Servant. That copy does not attack this turn. Two direct attacks follow
+the first battle in either case. Damage is 1400, 1700 and 1700, leaving
+2900 LP. Check the field as well as LP. The ARM check follows the
+linked game with file and presentation hooks. In melonDS, use a fresh
+copy of the shop save with each ROM. The edited run showed Guaiba
+attacking first and four monsters at 2900 LP. Restore the original
+comparison and both story assignments after testing.
+
 #### Pass instead of attacking with one monster
 
 Set `DUEL_AI_PASS_ATTACKER` in

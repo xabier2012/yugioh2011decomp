@@ -192,7 +192,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x023139D0–0x02313C98 | Game | [Fusion checks](#ai-fusion-checks) with three linked callbacks and helpers. The inner evaluator still uses the original object. |
 | Overlay 5 | 0x0235AAE4–0x0235AB04, 0x023909A4–0x02390A70 | Game | [AI attribute votes](#ai-attribute-votes), two linked functions in 236 bytes. |
 | Overlay 5 | 0x023512D4–0x02351450, 0x02352638–0x023526C4 | Game | [AI attack targets](#ai-battle-predictions). The target mask and both cache readers link from C, 520 bytes. |
-| Overlay 5 | 0x022DC804–0x022DC870, 0x022F0524–0x022F05C0, 0x022F28D0–0x022F2948, 0x022F3B78–0x022F3B94, 0x02307A60–0x02307A88 | Game | [AI battle predictions](#ai-battle-predictions). Five result helpers, battle preview, two attack search functions, plan update and attacker selection link from C, 446 bytes plus six alignment bytes. |
+| Overlay 5 | 0x022DC804–0x022DC870, 0x022F0524–0x022F05C0, 0x022F28D0–0x022F2948, 0x022F3430–0x022F35C0, 0x022F3B78–0x022F3B94, 0x02307A60–0x02307A88 | Game | [AI battle predictions](#ai-battle-predictions). Five result helpers, battle preview, two attack search functions, attacker ordering, plan update and attacker selection link from C, 846 bytes plus six alignment bytes. |
 | Overlay 5 | 0x02351484–0x02351508 | Game | [AI revival preview](#ai-revival-preview). Two functions in 132 bytes including alignment. |
 | Overlay 5 | 0x023830F4–0x023832B4 | Game | [Field score refresh](../src/ov005/duel_ai_field_refresh.c). One function in 448 bytes. |
 | Overlay 5 | 0x0232AF40–0x0232AFD0, 0x02358008–0x02358040 | Game | [Prime Material rule and candidate masks](#ai-field-scores). Two functions in 200 bytes. |
@@ -2270,6 +2270,17 @@ at +0x12. The [poller](../src/ov003/duel_summon_request.c) waits
 for the summon to finish.
 
 ## AI battle predictions
+
+[The attacker list](../src/ov005/duel_ai_attack_order.c) at 0x022F3430
+has callers at 0x022F3882 and 0x02335D14. Each of five zones needs at
+least one possible attack. Option zero checks rejected monster pairs
+before testing targets. The direct attack check is separate. The score
+from 0x022F2948 supplies the upper 16 bits of an unsigned key. The
+lower half comes from a working value that the scorer can change.
+The initial value is at +0x10 in each 0x34-byte entry of the two
+five-zone rows at 0x0229DEAC + 0x5138. Selection sort takes the first
+minimum in each remaining range. Swaps can reorder later ties. The
+planner can still adjust the list at 0x022F35C0.
 
 [The plan update](../src/ov005/duel_ai_attack_plan.c) preserves the
 cursor at offset 0x60 while the step returns a negative value. It

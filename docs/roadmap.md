@@ -142,7 +142,10 @@ now links from C. The [defender search](shift.md#choose-the-defender-for-an-ai-a
 also links from C. Narumi can attack a preferred monster in a shop duel.
 [Passing with Guaiba](shift.md#pass-instead-of-attacking-with-one-monster)
 now preserves the summon and both defenders through the next draw.
-The AI still ranks candidates before the pass. Recover the individual search step at 0x022F2248 to explain how the
+[Attacker ordering](shift.md#break-a-tie-between-attackers) now links
+from C. A tie break can change a summon while preserving total damage.
+Recover the effect adjustments at 0x022F35C0 and the individual search
+step at 0x022F2248 to explain how the
 planner ranks attacks before the target prompt. The [zero-damage case](code_progress.md#ai-battle-predictions)
 explains why Thousand-Eyes Idol gives −2 and +1 on side 0 in the local
 deal. The [target mask and both cache readers](shift.md#accept-direct-attacks-with-zero-predicted-damage)

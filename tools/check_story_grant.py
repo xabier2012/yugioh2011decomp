@@ -87,7 +87,15 @@ def prepare(link):
         return bytes(cart.backup)
 
 
-def play(root, dp=None):
+def at_pickup(screen):
+    """The pink radar marker must reach the former pickup before pressing A."""
+    return any(
+        all(screen.getpixel((x, y + dy)) == (251, 65, 227) for x in (193, 194) for dy in (0, 1))
+        for y in range(29, 32)
+    )
+
+
+def play(root, dp=None, *, restart=False):
     # The lower radar crop excludes the player dot. Mask the scenery behind the dialogue.
     radar = (154, 62, 245, 94)
     message = (6, 136, 208, 166)
@@ -101,7 +109,10 @@ def play(root, dp=None):
         STEPS[8],
         ("Data saved", message, 0x6544DE0B, None),
     ]
-    if dp is not None:
+    if restart:
+        # Continue no longer posts unlock notices. Revisit the same spot before saving again.
+        steps = [STEPS[0], STEPS[4], steps[5], ("try pickup", radar, 0xE6761EFD, "A"), *steps[-3:]]
+    elif dp is not None:
         # Only the two controlled English receipts have reference images.
         receipts = {30: 0xBC66267D, 60: 0x3BEABD86}
         steps[7:9] = [
@@ -122,6 +133,8 @@ def play(root, dp=None):
                 pixels = bytes(channel > 200 for channel in pixels)
             return zlib.crc32(pixels)
 
+        if restart and name == "return to field" and crc(message) == 0x386627D1:
+            raise SystemExit("pickup dialogue returned after restart")
         if crc(box) != expected:
             # The menu can absorb A during the save animation. Retry only on the same selection.
             if (name == "bar" and entered is not None and time.monotonic() - entered > 3
@@ -135,14 +148,25 @@ def play(root, dp=None):
             return
         if name == "Handcuffs Dragon":
             expect("card picture", crc((88, 38, 166, 123)), 0xCA0C2AD5)
+        if restart and name in ("try pickup", "return to field") and not at_pickup(screen):
+            return
         if key is None:
             return True
         time.sleep(1.5 if step == 0 or box == STORY else 0.9)
-        if box == radar:
-            press(user, hwnd, key, 0.15 if key == "Up" else 0.26)
+        if box == radar and key != "A":
+            if restart:
+                press(user, hwnd, key, 0.28)
+            else:
+                press(user, hwnd, key, 0.15 if key == "Up" else 0.26)
             time.sleep(0.5)
+            if restart and name == "bar":
+                step += 1
+                return
             key = "A"
         press(user, hwnd, key, 0.13)
+        if name == "try pickup":
+            # A dialogue removes the radar. Do not walk away on the last pre-dialogue frame.
+            time.sleep(1.5)
         if box == STORY:
             entered = time.monotonic()
         step += 1
@@ -173,9 +197,25 @@ def check_save(cart, output, copies, *, dp=0):
         ("read", DIRECTORIES[0], DIR_SIZE), ("read", DIRECTORIES[1], DIR_SIZE),
         ("read", PROFILES[1], PROFILE_SIZE), ("read", STORIES[0], STORY_SIZE),
     ])
-    expect("loaded map", bytes(cart.cpu.mem_read(cart.story + 4, 14)), b"data/bar01.ws\0")
     if dp:
         expect("starting DP", struct.unpack_from("<I", output, PROFILES[0] + DUEL_POINTS)[0], 100)
+    check_loaded(cart, copies, dp)
+
+
+def check_restart(cart, output, copies):
+    """Require a new field commit and keep the previous save as a fallback."""
+    expect("save length", len(output), len(cart.backup))
+    word, = struct.unpack_from("<I", output, DIRECTORIES[0] + 4)
+    expect("restart generation and slots", (word >> 20 & 15, word >> 24 & 1, word >> 27 & 1), (4, 0, 1))
+    for start, size in ((DIRECTORIES[1], DIR_SIZE), (PROFILES[1], PROFILE_SIZE), (STORIES[0], STORY_SIZE)):
+        expect("previous copy intact", output[start:start + size] == cart.backup[start:start + size], True)
+    cart.backup[:] = output
+    cart.load_copy(0, 100, False, language=1, story_index=1)
+    check_loaded(cart, copies, 0)
+
+
+def check_loaded(cart, copies, dp):
+    expect("loaded map", bytes(cart.cpu.mem_read(cart.story + 4, 14)), b"data/bar01.ws\0")
     expect("loaded DP", cart.word(cart.profile + DUEL_POINTS), 100 + dp)
     for key, value in ((0x4F18, 1), (15, 0), (0x27E0, 1)):
         expect(f"loaded variable {key:#x}", cart.call("Save_GetVariable", key), value)
@@ -186,12 +226,16 @@ def check_save(cart, output, copies, *, dp=0):
     expect("loaded collection", cart.cpu.mem_read(cart.profile + COLLECTION, COLLECTION_SIZE) == expected, True)
 
 
-def pickup(emulator, link, double):
+def pickup(emulator, link, double, *, restart=False):
     with field_session(emulator, link, prepare(link), trade=True, resume=True) as (cart, root, path):
         play(root)
         copies = 2 if double else 1
         check_save(cart, path.read_bytes(), copies)
-        print(f"{link} melonDS OK: Handcuffs Dragon x{copies}, 100 DP, pickup cleared, field save reloaded")
+        if restart:
+            play(root, restart=True)
+            check_restart(cart, path.read_bytes(), copies)
+        result = "restart and second save" if restart else "field save"
+        print(f"{link} melonDS OK: Handcuffs Dragon x{copies}, 100 DP, pickup cleared, {result} reloaded")
 
 
 def main():
@@ -199,10 +243,13 @@ def main():
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--double", action="store_true", help="expect the single Handcuffs Dragon bonus")
     parser.add_argument("--melonds", type=Path, help="run the seed 2 pickup in a controlled Windows build")
+    parser.add_argument("--restart", action="store_true", help="revisit the pickup and save again in melonDS")
     args = parser.parse_args()
+    if args.restart and not args.melonds:
+        parser.error("--restart requires --melonds")
     if args.melonds:
         for root in args.links:
-            pickup(args.melonds, root, args.double)
+            pickup(args.melonds, root, args.double, restart=args.restart)
         return
     files = pac.nitrofs_files((args.links[0] / "yugioh2011_eur.nds").read_bytes())
     cards = dict(pac.parse_pac(files["Data_arc_pac/bin2.pac"]))

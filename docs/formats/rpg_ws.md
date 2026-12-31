@@ -3310,6 +3310,32 @@ The balance stays at 100 DP, 0x27E0 stays set, 0x4F18 becomes 1 and
 variable 15 changes from 7 to 0. The script sets 0x4F18 before
 selecting the reward, so that bit alone cannot prove delivery.
 
+**Check for a second pickup.** For changes to persistence or actor
+placement, add `--restart` to either melonDS command above. Keep the
+same controls and ROM for both boots. With the bonus on, run the
+following command before restoring the original settings.
+
+```sh
+python tools/check_story_grant.py build/eur/mod --double --melonds C:/tools/melonDS.exe --restart
+```
+
+The second process opens the first field save unchanged. The check
+uses the pink radar marker to confirm the player reaches the old spot,
+presses A and checks that the pickup dialogue stays closed. Returning
+to the save point must publish generation 4, profile 0 and story 1,
+without changing the previous directory, profile or story. The ARM
+loader must read the new pair and return the same collection, flags,
+map and 100 DP as before.
+
+To isolate the placement condition, make two disposable copies of the
+**single-card** generation 3 save before restarting. In both copies set
+variable 15 at story 0 +0x42 to 7 (little-endian halfword). Keep 0x27E0
+set. Clear bit 0 at profile 1 +0x28AB (0x4F18) in just one copy.
+Recompute the trailing CRC32 of each changed section over all bytes
+except the checksum. Walk up from the save point to the same marker
+and press A. Only the copy with 0x4F18 clear shows “There's something
+on the ground.” This checks placement before another draw.
+
 ##### Change the DP range of a sparkling item
 
 Use `pickup_dp.csv` in the script's export directory. Each row sets

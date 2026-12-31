@@ -1004,7 +1004,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     now links from C. Check display limits and the effect of saved
     counters on a later purchase with a partially owned card pool.
     The [bar pickup](formats/rpg_ws.md#double-a-handcuffs-dragon-pickup)
-    now reaches a field save in melonDS and a reload in ARM. The
+    keeps one or two copies through a second boot and field save in
+    melonDS. The linked ARM loader checks both saves. The
     [DP ranges](formats/rpg_ws.md#change-the-dp-range-of-a-sparkling-item)
     are editable in 30 scripts. The bar test covers both flag states in
     ARM and a second boot after a 60 DP pickup in melonDS. Check which

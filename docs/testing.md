@@ -966,7 +966,9 @@ run `python tools/check_story_grant.py build/eur`. Add affected links
 to the same command. Use `build/eur/mod --double` for the bonus.
 The separate `--melonds C:/tools/melonDS.exe` route requires the two
 temporary random controls in the guide. It reads a real field save
-with the linked ARM loader.
+with the linked ARM loader. Add `--restart` to check persistence or
+repeat collection. This boots the same save again, tries the old spot
+and checks a second field save. Omit it for a count-only check.
 
 For [pack availability](formats/rpg_ws.md#unlock-pack-6-earlier-in-story-pickups), run
 `python tools/check_story_pack.py build/eur --pack6 50`. Use

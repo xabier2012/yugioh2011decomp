@@ -1366,3 +1366,69 @@ def test_prize_conflicts(prize_ids):
     code[0x3C12] ^= 1
     with pytest.raises(ValueError, match="calls"):
         ws.build_memory_prizes(script, code, script.data, io.StringIO(header + row), prize_ids)
+
+
+def pickup_template():
+    """Only the operands and branch sites needed by the pickup editor."""
+    code = bytearray(b"\x90" * 0x3500)
+
+    def call(pos, target):
+        struct.pack_into("<Bh", code, pos, 0xE8, target - pos - 3)
+
+    call(0x3500 - 4, 0x33E6)
+    struct.pack_into("<BH", code, 0x3486, 0xB8, 0x29E8)
+    call(0x3489, 0x1D65)
+    code[0x348E:0x3490] = b"\x75\x1f"
+    code[0x34AD:0x34AF] = b"\xeb\x1d"
+    for pos, low, span in ((0x3490, 30, 21), (0x34AF, 50, 51)):
+        struct.pack_into("<BH", code, pos, 0xB8, span)
+        call(pos + 3, 0x33DA)
+        struct.pack_into("<BH", code, pos + 12, 0x05, low)
+        call(pos + 18, 0x18CF)
+        struct.pack_into("<BBB", code, pos + 21, 0x83, 0xC1, low)
+        call(pos + 26, 0x1B15)
+    return bytes(code)
+
+
+def test_pickup_dp_roundtrip_and_two_ranges(tmp_path):
+    source, folder, output = tmp_path / "test.lzws", tmp_path / "edit", tmp_path / "out"
+    code = pickup_template()
+    source.write_bytes(ws.Script(SCRIPT.source, 0, code, b"").pack())
+    ws.export(source, folder)
+    table = folder / "pickup_dp.csv"
+    header = "flag_29e8,minimum_dp,maximum_dp\n"
+    assert table.read_text() == header + "0,30,50\n1,50,100\n"
+    ws.build(source, folder, output)
+    assert source.read_bytes() == output.read_bytes()
+    table.write_text(header + "1,127,9999\n0,1,1\n")
+    ws.build(source, folder, output)
+    expected = bytearray(code)
+    for pos, low, span in ((0x3490, 1, 1), (0x34AF, 127, 9873)):
+        struct.pack_into("<H", expected, pos + 1, span)
+        struct.pack_into("<H", expected, pos + 13, low)
+        expected[pos + 23] = low
+    assert ws.parse(output.read_bytes()).code == expected
+    table.unlink()
+    ws.build(source, folder, output)
+    assert source.read_bytes() == output.read_bytes()
+
+
+@pytest.mark.parametrize("rows", [
+    "0,128,200\n1,50,100", "0,30,29\n1,50,100", "0,0,20\n1,50,100", "0,30,50\n1,50,10000",
+    "0,30,50\n0,50,100", "2,30,50\n1,50,100", "0,30,50", "0,30,50\n1,abc,100",
+])
+def test_bad_pickup_dp(rows):
+    code = pickup_template()
+    with pytest.raises(ValueError, match="pickup_dp.csv"):
+        ws.build_pickup_dp(code, io.StringIO("flag_29e8,minimum_dp,maximum_dp\n" + rows))
+
+
+def test_pickup_dp_guard_and_conflict(tmp_path):
+    code = pickup_template()
+    changed = bytearray(code)
+    changed[0x34A7] = 60
+    assert not ws.has_pickup_dp(ws.instructions(changed))
+    rows = [ins.row() for ins in ws.instructions(changed).values()]
+    with pytest.raises(ValueError, match="conflicting"):
+        ws.build_code(code, listing(rows), pickup=tmp_path / "pickup_dp.csv")
+    assert not ws.has_pickup_dp(ws.instructions(code[:-4]))

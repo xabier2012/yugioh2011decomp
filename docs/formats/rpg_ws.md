@@ -17,7 +17,7 @@ ninja pac-sha1
 
 Open a directory such as `extract/eur_pac/rpg_ws/RPG_SCRIPT_J/bad01.lzws/`.
 Each new export includes six files per script. Additional tables appear
-for recognized labels, backgrounds and race calls.
+for recognized labels, backgrounds, pickups and race calls.
 
 * `code.csv` lists instructions at byte offsets from the start of the
   code. Edit the **value** column. Keep every offset exactly once with its
@@ -37,6 +37,7 @@ for recognized labels, backgrounds and race calls.
   but cannot check the meaning of individual data references.
 * [`paths.csv`](#edit-resource-paths) lets you redirect individual resource
   paths while keeping the binary data file intact.
+* [`pickup_dp.csv`](#change-the-dp-range-of-a-sparkling-item) sets both DP ranges for sparkling items.
 * [`campaign_duels.csv`](#change-the-opponent-after-wests-invitation) selects
   West or Nico for the two `kch01` invitations.
 * [`shop_duels.csv`](#choose-who-starts-a-shop-duel) sets the opening turn,
@@ -3308,6 +3309,85 @@ two copies with flags 0x0B. The rest of the collection stays empty.
 The balance stays at 100 DP, 0x27E0 stays set, 0x4F18 becomes 1 and
 variable 15 changes from 7 to 0. The script sets 0x4F18 before
 selecting the reward, so that bit alone cannot prove delivery.
+
+##### Change the DP range of a sparkling item
+
+Use `pickup_dp.csv` in the script's export directory. Each row sets
+the inclusive range for one state of flag 0x29E8. The builder writes
+the random bound, payment and caption together. To change only the
+bar, export one script into a fresh directory.
+
+```sh
+python tools/rpg_ws.py export extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/bar01.lzws ../bar/RPG_SCRIPT_J/bar01.lzws
+python tools/configure.py eur --rpg-ws ../bar
+ninja pac-sha1
+python tools/check_story_pickup.py build/eur
+```
+
+In `../bar/RPG_SCRIPT_J/bar01.lzws/pickup_dp.csv`, replace the original
+`0,30,50` row with `0,60,80`. Leave the second row alone.
+
+```csv
+flag_29e8,minimum_dp,maximum_dp
+0,60,80
+1,50,100
+```
+
+```sh
+ninja pac
+python tools/check_story_pickup.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --clear 60 80
+```
+
+The [linked ARM check](../../tools/check_story_pickup.py) starts at
+0x608C with actor 7. It selects seeds for both endpoints of each
+range and runs the script's two random calls. It checks every profile
+write during payment, command 0x889, the English receipt and the return
+to actor removal. The upper endpoint starts one DP below the cap.
+The game credits only one point there and shows the full award.
+Use `--set MIN MAX` to test an edited second row.
+
+| 0x29E8 | Original range | Random bound | Payment minimum | Caption minimum |
+| --- | ---: | --- | --- | --- |
+| 0 | 30–50 | 0x3490 | 0x349C | 0x34A5 |
+| 1 | 50–100 | 0x34AF | 0x34BB | 0x34C4 |
+
+The random bound is maximum minus minimum plus one. Equal limits
+give a fixed award. Set the minimum to 1–127 and the maximum between
+that minimum and 9,999. The caption adds a signed byte and the
+four-digit formatter skips leading zeros, including zero itself.
+Keep the block from 0x3486 through 0x34CB unchanged in `code.csv` while
+the table is present. Older exports without the table still build.
+
+**Scope.** The European scripts contain 34 direct calls to the helper
+at 0x33E6 across 30 scripts with this layout. New exports include a
+table for each of those scripts. An edit affects all calls in that
+script. A matching block alone does not establish a reachable pickup.
+In the bar example the only changed archive member is `bar01.lzws`.
+Its only changed code bytes are at 0x349D and 0x34A7.
+
+**Check the field save in Windows melonDS 1.1.** In a disposable
+export, set 0x3404 to 1 and 0x340A to 0 in `code.csv`. The first
+roll now always selects DP. Use `0,30,30` for the first row in
+`pickup_dp.csv` and keep `1,50,100` for the second.
+
+```sh
+ninja pac
+python tools/check_story_pickup.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --melonds C:/tools/melonDS.exe --fixed 30
+# Change the first row to 0,60,60.
+ninja pac
+python tools/check_story_pickup.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --melonds C:/tools/melonDS.exe --fixed 60
+```
+
+The test uses the [same bar and save point](#double-a-handcuffs-dragon-pickup)
+with 100 DP. The two English receipts show 30 and 60 DP. The ARM
+loader reads 130 and 160 DP, an empty collection, flag 0x4F18 set
+and variable 15 cleared. A separate second boot with the 160 DP save
+showed no sparkle. Walking up and pressing A left the save unchanged.
+
+Restore 0x3404 to 2, 0x340A to 1 and the original first row `0,30,50`.
+Run `ninja pac-sha1`, then restore your previous configure options.
+For the default build run `python tools/configure.py eur` and
+`ninja sha1 pac-sha1`.
 
 ##### Opening the trade menu
 

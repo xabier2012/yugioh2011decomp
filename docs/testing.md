@@ -901,6 +901,11 @@ for the earlier unlock. For the actual notices and profile write, run
 or use `build/eur/mod --pack6 49`. To check the independent story rule
 on the shop mod, use `python tools/check_story_pack.py build/eur/mod --pack6 50`.
 
+For the [bar DP pickup](formats/rpg_ws.md#change-the-dp-range-of-a-sparkling-item),
+run `python tools/check_story_pickup.py build/eur`. After editing the
+first range, run `python tools/check_story_pickup.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --clear 60 80`.
+Use the two fixed receipts in the guide for the separate melonDS check.
+
 For [field card grants](formats/rpg_ws.md#double-a-handcuffs-dragon-pickup),
 run `python tools/check_story_grant.py build/eur`. Add affected links
 to the same command. Use `build/eur/mod --double` for the bonus.

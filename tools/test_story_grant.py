@@ -56,6 +56,63 @@ def test_cleared_sparkle_alone_does_not_prove_delivery(copies):
         grant.check_save(cart, output, 1)
 
 
+@pytest.mark.parametrize("dp", [30, 60])
+def test_dp_pickup_requires_the_new_balance_and_no_card(dp):
+    def setup(copies, balance):
+        cart, output = cartridge(copies)
+        first = grant.PROFILES[0]
+        struct.pack_into("<I", output, first + grant.DUEL_POINTS, 100)
+        offset = grant.PROFILES[1] + grant.COLLECTION
+        if not copies:
+            output[offset + grant.FLAGS + grant.INDEX] = 0
+        for start in grant.PROFILES:
+            end = start + grant.PROFILE_SIZE - 4
+            struct.pack_into("<I", output, end, zlib.crc32(output[start:end]))
+        cart.word.side_effect = [1, balance]
+        return cart, output
+
+    grant.check_save(*setup(0, 100 + dp), 0, dp=dp)
+    with pytest.raises(SystemExit, match="loaded DP"):
+        grant.check_save(*setup(0, 100), 0, dp=dp)
+    with pytest.raises(SystemExit, match="loaded collection"):
+        grant.check_save(*setup(1, 100 + dp), 0, dp=dp)
+
+
+def test_retry_story_once_and_only_while_selected(monkeypatch):
+    clock = Mock()
+    clock.monotonic.return_value = 10
+    press = Mock()
+    monkeypatch.setattr(grant, "press", press)
+    monkeypatch.setattr(grant, "time", clock)
+    monkeypatch.setattr(grant, "zlib", Mock(crc32=lambda pixels: pixels))
+    image = Mock(height=384)
+    screen = image.crop.return_value.convert.return_value
+
+    def window(root, seconds, inspect):
+        def show(fields):
+            screen.crop.side_effect = lambda rect: Mock(tobytes=lambda: fields.get(rect))
+            press.reset_mock()
+            inspect(None, 1, image)
+            return [call.args[2] for call in press.call_args_list]
+
+        for _, box, crc, _ in grant.STEPS[:4]:
+            assert show({box: crc}) == ["A"]
+        icon = {grant.STORY: grant.STEPS[4][2]}
+        title = {(55, 197, 196, 211): 0x515D3645}
+        assert show({**icon, **title}) == ["A"]
+        assert not show({**icon, **title})
+        clock.monotonic.return_value = 14
+        assert not show(icon)
+        assert not show(title)
+        assert show({**icon, **title}) == ["A"]
+        clock.monotonic.return_value = 18
+        assert not show({**icon, **title})
+        return True
+
+    monkeypatch.setattr(grant, "run_window", window)
+    grant.play(None, dp=60)
+
+
 def test_wrong_story_slot():
     cart, output = cartridge(1)
     cart.transfers[-1] = ("read", grant.STORIES[1], grant.STORY_SIZE)

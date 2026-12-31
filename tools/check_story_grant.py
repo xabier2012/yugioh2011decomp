@@ -87,7 +87,7 @@ def prepare(link):
         return bytes(cart.backup)
 
 
-def play(root):
+def play(root, dp=None):
     # The lower radar crop excludes the player dot. Mask the scenery behind the dialogue.
     radar = (154, 62, 245, 94)
     message = (6, 136, 208, 166)
@@ -101,10 +101,18 @@ def play(root):
         STEPS[8],
         ("Data saved", message, 0x6544DE0B, None),
     ]
+    if dp is not None:
+        # Only the two controlled English receipts have reference images.
+        receipts = {30: 0xBC66267D, 60: 0x3BEABD86}
+        steps[7:9] = [
+            ("DP Code", message, 0xE96DDD67, "A"),
+            (f"{dp} DP", message, receipts[dp], "A"),
+        ]
     step = 0
+    entered = None
 
     def inspect(user, hwnd, image):
-        nonlocal step
+        nonlocal step, entered
         screen = image.crop((0, image.height - HEIGHT * 2, WIDTH, image.height)).convert("RGB")
         name, box, expected, key = steps[step]
 
@@ -115,6 +123,11 @@ def play(root):
             return zlib.crc32(pixels)
 
         if crc(box) != expected:
+            # The menu can absorb A during the save animation. Retry only on the same selection.
+            if (name == "bar" and entered is not None and time.monotonic() - entered > 3
+                    and crc(STORY) == STEPS[4][2] and crc((55, 197, 196, 211)) == 0x515D3645):
+                press(user, hwnd, "A", 0.17)
+                entered = None
             return
         if box == STORY and crc((55, 197, 196, 211)) != 0x515D3645:
             return
@@ -130,13 +143,15 @@ def play(root):
             time.sleep(0.5)
             key = "A"
         press(user, hwnd, key, 0.13)
+        if box == STORY:
+            entered = time.monotonic()
         step += 1
 
     if not run_window(root, 125, inspect):
         raise SystemExit(f"timeout waiting for {steps[step][0]}")
 
 
-def check_save(cart, output, copies):
+def check_save(cart, output, copies, *, dp=0):
     # Continue publishes profile 0. The field save publishes profile 1 and story 0.
     menu = bytearray(output)
     for offset, size in ((DIRECTORIES[1], DIR_SIZE), (PROFILES[1], PROFILE_SIZE), (STORIES[0], STORY_SIZE)):
@@ -159,12 +174,15 @@ def check_save(cart, output, copies):
         ("read", PROFILES[1], PROFILE_SIZE), ("read", STORIES[0], STORY_SIZE),
     ])
     expect("loaded map", bytes(cart.cpu.mem_read(cart.story + 4, 14)), b"data/bar01.ws\0")
-    expect("unchanged DP", cart.word(cart.profile + DUEL_POINTS), 100)
+    if dp:
+        expect("starting DP", struct.unpack_from("<I", output, PROFILES[0] + DUEL_POINTS)[0], 100)
+    expect("loaded DP", cart.word(cart.profile + DUEL_POINTS), 100 + dp)
     for key, value in ((0x4F18, 1), (15, 0), (0x27E0, 1)):
         expect(f"loaded variable {key:#x}", cart.call("Save_GetVariable", key), value)
     expected = bytearray(COLLECTION_SIZE)
-    expected[INDEX // 2] = copies
-    expected[FLAGS + INDEX] = 0x0B  # acquired, pictured and new
+    if copies:
+        expected[INDEX // 2] = copies
+        expected[FLAGS + INDEX] = 0x0B  # acquired, pictured and new
     expect("loaded collection", cart.cpu.mem_read(cart.profile + COLLECTION, COLLECTION_SIZE) == expected, True)
 
 

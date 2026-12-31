@@ -20,11 +20,97 @@ MOVED = (-0xC000, 0, 0x28000)
 class Placement(StoryReplay):
     """Run the actual script up to and through one placement, without a model."""
 
+    def interaction(self, actors, rows):
+        """Check the selector, then follow a queued interaction to the menu."""
+        b, cpu = self.branches, self.cpu
+        target = actors + 3 * STRIDE
+        marker = MODELS + 0x300
+        unit = 4096
+
+        def store(site, value):
+            cpu.mem_write(site, struct.pack("<I", value & 0xFFFFFFFF))
+
+        def select(activate):
+            self.call("func_ov031_0216ef40", 0, activate)
+            return cpu.mem_read(marker + 0x5B, 1)[0]
+
+        def queued(slot):
+            expect("interaction request", (self.word(actors + 0x134), self.word(actors + 0x138)),
+                   (200 + slot, 1) if slot else (0, 0))
+
+        def place(slot, point, radius):
+            actor = actors + slot * STRIDE
+            model = MODELS + slot * 0x80
+            store(actor + 0x98, model)
+            cpu.mem_write(actor + 0x36, b"\x01\0")
+            self.call("StoryActor_SetInteractionRange", slot, radius)
+            vector = struct.pack("<3i", *point)
+            cpu.mem_write(actor, vector)
+            cpu.mem_write(model + 0x24, vector)
+
+        store(self.state + 0x18, marker)
+        store(self.state + 0x76C, -1)
+        cpu.mem_write(MODELS, bytes(0x400))
+        place(0, (0, 0, 41 * unit), 15 * unit)
+        cpu.mem_write(actors + 12, b"\0\x80")
+        point = MOVED if self.moved else ENTRANCE
+        radius = (21 if self.extended else 15) * unit
+        expect("entrance range", self.word(target + 0x68), radius)
+        place(3, point, radius)
+        reachable = self.moved or self.extended
+        expect("entrance marker", select(0), int(reachable))
+        queued(0)
+        expect("entrance activation", select(1), int(reachable))
+        queued(3 if reachable else 0)
+
+        # The range comparison is strict and includes height. The separate
+        # horizontal check at 0x0216F228 ignores it.
+        for distance in (radius - 1, radius, radius + 1):
+            place(3, (0, distance, 41 * unit), radius)
+            expect("vertical cutoff", select(0), int(distance < radius))
+            expect("horizontal cutoff", self.call("func_ov031_0216f228", 0, 3), 1)
+        place(3, ENTRANCE, 20 * unit)
+        expect("twenty units", select(0), 0)
+        self.call("StoryActor_SetInteractionRange", 3, 21 * unit)
+        expect("twenty-one units", select(0), 1)
+        store(target + 0x378, 1)
+        expect("waiting actor", select(0), 0)
+        store(target + 0x378, 0)
+        cpu.mem_write(target + 0x36, bytes(2))
+        expect("disabled actor", select(0), 0)
+        cpu.mem_write(target + 0x36, b"\x01\0")
+        store(target + 0x98, 0)
+        expect("missing model", select(0), 0)
+
+        # A second actor straight ahead wins over a closer actor to the side.
+        place(3, MOVED, 15 * unit)
+        place(4, (0, 0, 27 * unit), 15 * unit)
+        cpu.mem_write(actors + 12, b"\0\x80")
+        select(1)
+        queued(4)
+        store(actors + 4 * STRIDE + 0x98, 0)
+        place(3, point, radius)
+        store(actors + 0x134, 0)
+        store(actors + 0x138, 0)
+        select(1)
+        queued(3 if reachable else 0)
+        if not reachable:
+            expect("no script request", self.call("func_ov031_02169744"), 0)
+            return
+
+        expect("interaction entry", [row.target for row in rows if row.slot == 12], [0x49F7])
+        b.ips, b.results = [], []
+        self.until(self.addr["func_ov031_02169744"], b.dispatch)
+        b.pending(0x3F15, 0x886, 0, 301, 358, 359, 391, 0xFFFFFFFF, 0xFFFFFFFF, 32)
+        expect("consumed interaction", self.word(actors + 0x138), 0)
+        print("bik01 slot 3 reached the choice menu")
+
     def check_entries(self, stem, script, rows):
         b = self.branches
         b.bind(script)
         actors = self.addr["data_ov031_021bd348"]
-        self.cpu.mem_write(actors, bytes(20 * STRIDE))
+        self.cpu.mem_write(actors, bytes(38 * STRIDE))
+        self.call("StoryActor_SetInteractionRange", 3, 15 * 4096)
         self.call("srand", 42, thumb=True)
         with self.maps.isolated(), b.case(stem, {}):
             if stem == "bik01":
@@ -39,10 +125,21 @@ class Placement(StoryReplay):
             for field in (0, 0x100):
                 actual = self.cpu.mem_read(actors + slot * STRIDE + field, 12)
                 expect(f"{stem} position and destination", struct.unpack("<3i", actual), expected)
+            if stem == "bik01":
+                # Let the VM clear command 0x308 before starting another script entry.
+                self.until(b.returned, b.returned + 12)
+                expect("cleared command", self.word(b.data), 0)
+                self.interaction(actors, rows)
+        if stem == "bik01":
+            for other, site in ((4, 0x46A8), (5, 0x476E)):
+                with self.maps.isolated(), b.case(f"bik01 range {other}", {}):
+                    b.expect(site, 0x326, other, 20 * 4096, start=site - 9)
+                    b.finish()
+                    expect("other actor range", self.word(actors + other * STRIDE + 0x68), 20 * 4096)
         print(f"{stem} slot {slot}: {expected}")
 
 
-def check(link, turned, moved):
+def check(link, turned, moved, extended):
     with ExitStack() as hooks:
         game = StorySave(Replay(link), hooks)
         cpu = game.cpu
@@ -76,8 +173,10 @@ def check(link, turned, moved):
             before = bytes(cpu.mem_read(saved, 20 * 12))
             expect("placement result", command(0x308, slot, *position), 0xDEADBEEF)
             expect("positions before save", cpu.mem_read(saved, len(before)), before)
-            target = moved and slot == 3 and path == BIK01 and position == ENTRANCE
-            pos = MOVED if target else position
+            target = slot == 3 and path == BIK01 and position == ENTRANCE
+            if target and extended:
+                struct.pack_into("<I", actors, offset + 0x68, 21 * 4096)
+            pos = MOVED if target and moved else position
             vector = struct.pack("<3i", *pos)
             for field in (0, 0x100):
                 actors[offset + field:offset + field + 12] = vector
@@ -129,6 +228,27 @@ def check(link, turned, moved):
         call("StoryActor_SetPosition", 3, *ENTRANCE)
         expect("direct position", cpu.mem_read(base + 3 * STRIDE, 12), struct.pack("<3i", *ENTRANCE))
 
+        # Commands 0x326..0x328 take the slot from the low byte.
+        marker = MODELS + 0x300
+        game.store(game.addr["data_ov031_021bcb24"] + 0x18, marker)
+        cpu.mem_write(base, bytes(20 * STRIDE))
+        target = base + 3 * STRIDE
+        game.store(target + 0x98, MODELS)
+        cpu.mem_write(MODELS + 0x24, struct.pack("<3i", *ENTRANCE))
+        cpu.mem_write(marker, bytes(0x80))
+        expect("range command", command(0x326, 0x103, 0x14000), 0xDEADBEEF)
+        expect("changed range", game.word(target + 0x68), 0x14000)
+        expect("XYZ command", command(0x328, 0x103, -4096, 8192, 12288), 0xDEADBEEF)
+        call("StoryActor_ShowMarker", 3, 1)
+        expect("marker XYZ", struct.unpack("<3i", cpu.mem_read(marker + 0x24, 12)), (-86016, 8192, 176128))
+        expect("visible", cpu.mem_read(marker + 0x5B, 1), b"\x01")
+        expect("height command", command(0x327, 0x103, -2048), 0xDEADBEEF)
+        call("StoryActor_ShowMarker", 3, 1)
+        expect("only marker Y", struct.unpack("<3i", cpu.mem_read(marker + 0x24, 12)), (-86016, -2048, 176128))
+        call("StoryActor_ShowMarker", 3, 0)
+        expect("hidden", cpu.mem_read(marker + 0x5B, 1), b"\0")
+        expect("model unchanged", cpu.mem_read(MODELS + 0x24, 12), struct.pack("<3i", *ENTRANCE))
+
         # Direct 0x340 calls from crs04, tur01 and und02 have at least one
         # fixed axis. The fractional case separates truncating a difference
         # from subtracting truncated endpoints, including with reversed bounds.
@@ -168,12 +288,14 @@ def main():
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--turn-actor-3", action="store_true", help="expect the bik01 half turn")
     parser.add_argument("--move-actor-3", action="store_true", help="expect the bik01 entrance edit")
+    parser.add_argument("--extend-actor-3", action="store_true", help="expect a range of 21 at the entrance")
     args = parser.parse_args()
     for link in args.links:
-        check(link, args.turn_actor_3, args.move_actor_3)
+        check(link, args.turn_actor_3, args.move_actor_3, args.extend_actor_3)
         files = pac.nitrofs_files((link / "yugioh2011_eur.nds").read_bytes())
         for stem in ("bik01", "crs04"):
             scene = Placement(link, files)
+            scene.extended = args.extend_actor_3
             scene.moved = args.move_actor_3
             scene.story_requests(stem, False)
 

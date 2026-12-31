@@ -1870,6 +1870,78 @@ region is synthetic and distinguishes the word from the stored halfword.
 | 2 | −1 | 1, 0 | 0x400 at call 0x9A2B, `bg00` |
 | 0x12340003 | 32767 | 1, 1 | 0x400 at call 0x9A50, `bg73` |
 
+#### Reach one actor from farther away
+
+To open the red-capped character's menu from the entrance of `bik01`,
+set `BIK01_EXTEND_ACTOR_3` to 1 in
+[story_actor_commands.c](../../src/ov031/story_actor_commands.c).
+Leave the move and turn options at 0. Start with the unmodified ROM.
+
+```sh
+ninja sha1
+python tools/check_story_actor.py build/eur
+# Set BIK01_EXTEND_ACTOR_3 to 1.
+ninja mod
+python tools/check_story_actor.py build/eur/mod --extend-actor-3
+```
+
+The position command at 0x45B5 sets a range of 21 units instead of
+the default 15 for slot 3. It still places the actor at (−20, 0, 40).
+The edit uses the same path, slot and coordinates as the
+[placement example](#move-one-actor-in-bik01), including any future
+calls that match those inputs. The player starts at (0, 0, 41), so
+the distance is √401, just over 20 units. A range of 20 still fails.
+
+**Check in melonDS.** Use the [entrance save](#turn-one-actor-in-bik01).
+After the room appears, wait for the player to stand still, then
+press A once without walking. These are the results with the English
+save in melonDS 1.1.
+
+| Edit | Actor X | Range | Green marker | Result of pressing A |
+| --- | ---: | ---: | --- | --- |
+| Original | −20 | 15 | Hidden | No menu |
+| Extend only | −20 | 21 | Visible | Talk, Duel, Duel Statistics |
+| Move only | −12 | 15 | Visible | Talk, Duel, Duel Statistics |
+
+The range edit added 96 bytes to the handler and 128 to the aligned
+overlay 31 image. Restore the option to 0 and run `ninja sha1 mod`.
+The comparison ends at the menu, before choosing an action.
+
+**How the game picks an actor.** The selector at 0x0216EF40 scans
+38 slots, skipping the player, disabled interactions at actor +0x36
+and actors without a primary model. It compares XYZ distance strictly
+below the target's range at +0x68. Among eligible actors it favors
+the smallest angle from the player's facing direction. A closer
+actor to the side can lose to one straight ahead. The local arrays
+hold six candidates with no visible capacity check. Avoid increasing
+many overlapping ranges. A separate check at 0x0216F228 ignores Y.
+
+The selector hides the marker when the target's wait field at +0x378
+is set. An activation queues 200 plus the slot at player +0x134 and
+sets +0x138. The consumer at 0x02169744 clears the pending flag.
+With slot 3 and the normal field state, entry 12 starts at 0x49F7
+in `bik01`. The branch at 0x4A1D leads to the choice command at
+0x3F15. The [linked check](../../tools/check_story_actor.py) runs
+these steps with synthetic model buffers and emulated math registers.
+It calls the selector directly and stops at command 0x886. The
+emulator runs cover the button press and the rendered options.
+
+**Script controls.** The [three commands](../../src/ov031/story_marker_commands.c)
+take the signed low byte of the slot followed by fixed-point arguments.
+One unit is 4096. Use a valid field slot. Changing the marker offset
+leaves the actor's position and interaction range intact.
+
+| Command | Arguments after slot | Effect |
+| --- | --- | --- |
+| 0x326 | Range | Replaces the range. Slots 4 and 5 still receive 20 at 0x46A8 and 0x476E. |
+| 0x327 | Y | Replaces only the marker height. |
+| 0x328 | X, Y, Z | Replaces all three marker offsets. |
+
+The [setters](../../src/ov031/story_marker.c) store Y, X and Z in that
+order at +0x3E8, +0x3EC and +0x3F0. The original code at 0x0216EE64
+adds the offsets to the primary model's position and sets the shared
+marker model's visibility byte at +0x5B.
+
 #### Move one actor in bik01
 
 To move the character in the red cap closer to the player, set

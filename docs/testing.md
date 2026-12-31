@@ -1134,6 +1134,13 @@ and `--interval 1` on the faster link. The ARM check counts updates
 to the end of Klaus's line. Use `--confirm-caption tap` in the melonDS
 driver for the final pixels and return to the map.
 
+For [interaction range](formats/rpg_ws.md#reach-one-actor-from-farther-away),
+set only `BIK01_EXTEND_ACTOR_3` to 1, run `ninja mod` and use
+`python tools/check_story_actor.py build/eur/mod --extend-actor-3`.
+The selector test covers both sides of the distance limit, equality,
+a competing actor, marker offsets and the menu request. Keep the
+entrance save unchanged between the three melonDS comparisons.
+
 For [actor placement](formats/rpg_ws.md#move-one-actor-in-bik01),
 set `BIK01_MOVE_ACTOR_3` to 1, run `ninja mod` and use
 `python tools/check_story_actor.py build/eur/mod --move-actor-3`.

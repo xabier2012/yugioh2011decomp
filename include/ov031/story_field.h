@@ -1,6 +1,7 @@
 #ifndef OV031_STORY_FIELD_H
 #define OV031_STORY_FIELD_H
 
+#include "ov028/story_model.h"
 #include "types.h"
 
 enum {
@@ -12,7 +13,9 @@ enum {
 };
 
 typedef struct {
-    /* 0x000 */ u8 unk_000[0xC8];
+    /* 0x000 */ u8 unk_000[0x18];
+    /* 0x018 */ StoryActorModel *interactionMarker;
+    /* 0x01C */ u8 unk_01C[0xC8 - 0x1C];
     /* 0x0C8 */ s32 mode;
     /* 0x0CC */ u8 unk_0CC[0xE4 - 0xCC];
     /* 0x0E4 */ s32 waitTicks;

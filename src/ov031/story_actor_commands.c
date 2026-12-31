@@ -12,6 +12,9 @@
 // Move the actor by the shop entrance eight units toward the player.
 #define BIK01_MOVE_ACTOR_3 0
 
+// Reach the same actor from the entrance without moving either character.
+#define BIK01_EXTEND_ACTOR_3 0
+
 // Turn actor 3 in bik01 from a quarter turn to a half turn.
 #define BIK01_TURN_ACTOR_3 0
 
@@ -19,10 +22,15 @@ void StoryCmd_SetActorPosition(const s32 *args)
 {
     fx32 x = args[1];
 
-#if BIK01_MOVE_ACTOR_3
+#if BIK01_MOVE_ACTOR_3 || BIK01_EXTEND_ACTOR_3
     if (args[0] == 3 && x == -20 * FIELD_UNIT && args[2] == 0 && args[3] == 40 * FIELD_UNIT &&
         strcmp(SAVE_STORY->path, "data/bik01.ws") == 0) {
+#if BIK01_MOVE_ACTOR_3
         x = -12 * FIELD_UNIT;
+#endif
+#if BIK01_EXTEND_ACTOR_3
+        StoryActor_SetInteractionRange(args[0], 21 * FIELD_UNIT);
+#endif
     }
 #endif
     StoryActor_SetPosition(args[0], x, args[2], args[3]);

@@ -32,6 +32,10 @@ src/ov031/story_actor_commands.c:
     complete
     .text       start:0x021638a4 end:0x02163a3c
 
+src/ov031/story_marker_commands.c:
+    complete
+    .text       start:0x02163e54 end:0x02163eb0
+
 src/ov031/story_wait_command.c:
     complete
     .text       start:0x021642b4 end:0x021642dc
@@ -60,6 +64,10 @@ src/ov031/story_wait.c:
 src/ov031/story_actor.c:
     complete
     .text       start:0x0216d3a0 end:0x0216d4f8
+
+src/ov031/story_marker.c:
+    complete
+    .text       start:0x0216eeec end:0x0216ef40
 
 src/ov031/story_cards.c:
     complete

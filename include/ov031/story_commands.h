@@ -14,6 +14,10 @@ void StoryCmd_GetActorZ(const s32 *args);
 void StoryCmd_SetActorAngle(const s32 *args);
 void StoryCmd_GetActorDegrees(const s32 *args);
 
+void StoryCmd_SetInteractionRange(const s32 *args);
+void StoryCmd_SetMarkerHeight(const s32 *args);
+void StoryCmd_SetMarkerOffset(const s32 *args);
+
 void StoryCmd_SetSubBg1Visible(const s32 *args);
 void StoryCmd_GrantCard(const s32 *args);
 void StoryCmd_GetCardCount(const s32 *args);

@@ -3712,6 +3712,40 @@ query setup, field callbacks, dispatch, scan order and cursor
 initialization per link. The static checker caught changes at 19
 literal sites in each of `shift`, `shift-ov003` and `shift-handoff`.
 
+#### Keep an open hand revealed after Fengsheng Mirror
+
+Set `FENGSHENG_MIRROR_KEEP_REVEALED` to 1 in
+[duel_hand_request.c](../src/ov003/duel_hand_request.c) to leave an
+already revealed opposing hand open after the discard. A hidden hand
+still opens and closes. Mystical Refpanel still redirects the choice
+to the acting player. This is a staged ARM test. It does not establish
+how to reach the initial reveal in a normal duel.
+
+```sh
+ninja sha1 shift-ov003
+python tools/check_card_preview.py build/eur build/eur/shift-ov003 --hand-requests stock
+# Set FENGSHENG_MIRROR_KEEP_REVEALED to 1.
+ninja mod
+python tools/check_card_preview.py build/eur/mod --hand-requests keep-revealed
+# Restore 0.
+ninja sha1 mod
+```
+
+The test opens the hand with command 83 before entering the effect.
+Bit 1 at player +0x120 is the reveal flag read at 0x021B2538. In
+the original job 6, 0x021D25E4 skips the redundant opening command
+but still queues the close, leaving flags 4. The edit clears bit 0
+of the request argument only for Mirror (0x1509) on an open hand.
+Job 6 then uses query value 29, skips both visibility calls and leaves
+flags 6. The Spirit filter still reads the original source CID.
+Notification 26 gains bit 14 in its source location. The other
+argument bits and D.D. Designator's filter are unchanged.
+
+The four request functions grow together from 88 to 128 bytes,
+including alignment. The mod link moves them to 0x0226C210,
+0x0226C224, 0x0226C264 and 0x0226C278 and reserves the old span.
+The neighboring jobs stay in place.
+
 #### Choosing a Spirit Monster
 
 The [hand selection test](../tools/check_hand_selection.py) runs as
@@ -3748,6 +3782,20 @@ at 0x0229DE14. The answer at 0x0229DD94 + 0x64 contains CID
 at 0x0229DE94 + 6, then enqueues command 40 with the instance.
 Job 6 also queues command 83 with value 0. Resuming the effect at
 stage 127 passes the saved index to 0x021C6D58 and queues command 62.
+
+In a second fixture, indices 2 and 4 both hold Inaba White Rabbit.
+Swapping their packed entries makes the instance at index 4 equal
+to `4 | side`. The same tap discards that copy and leaves the other
+one in hand. Job 7 writes the index at result +6 and the instance
+at +8 (0x0225A842 and 0x0225A854). Job 6 writes only the index,
+leaves a sentinel at +8 untouched and reads the instance from the
+hand when it queues command 40.
+
+With no eligible Spirits, job 7 returns index 0xFFFF and instance
+zero. At the answer step an absent answer or a zone other than 11
+restarts Mirror and Helping Robo at step zero. CIDs 0x0DFA and
+0x198D finish with 0xFFFF and zero under the same conditions.
+These tests inject the answer state directly.
 
 The harness supplies the continuation stage and acknowledges display,
 sound and icon requests. The game builds the selection mask and runs
@@ -6147,8 +6195,9 @@ python tools/check_draw_counts.py build/eur/mod --robo-top
 ninja sha1 mod
 ```
 
-The ARM check starts at stage 0x7E after the opening deal. It cancels
-the choice, then selects the third card. It compares all four remaining
+The ARM check starts at stage 0x7E after the opening deal. It injects
+zero and one into the instance field to test the resolver's gate
+with the third card selected. It compares all four remaining
 hand entries and all 36 deck entries. After one draw it checks the five
 cards in hand and the remaining 35 in order. It runs both effects on
 both sides. The choice is injected directly, without a battle.

@@ -451,6 +451,16 @@ def check_hand_markers(root, bin2, files, pictures, column, repeat=2, marker_min
         CursorChecks(Preview(root, bin2, files, pictures), column, marker_min).run(hand_cards[:10], viewer, repeat)
 
 
+def check_hand_requests(root, bin2, files, pictures, keep_revealed=False):
+    for viewer in (0, 1):
+        HandSelection(Preview(root, bin2, files, pictures)).hand_requests(viewer, keep_revealed)
+        for own, duplicate in product((False, True), repeat=2):
+            hand = HandSelection(Preview(root, bin2, files, pictures))
+            hand.mirror(viewer, own, duplicate=duplicate)
+        hand = HandSelection(Preview(root, bin2, files, pictures))
+        hand.mirror(viewer, False, duplicate=True, already_open=True, keep_revealed=keep_revealed)
+
+
 def check_card_preview(root, bin2, files, pictures):
     check_summon_clock(root, bin2, files, pictures)
     check_hand_markers(root, bin2, files, pictures, 3)
@@ -475,8 +485,7 @@ def check_card_preview(root, bin2, files, pictures):
                 expect("keys and touch produce the same record", key_record, record)
             replay = HandSelection(PaymentPreview(root, bin2, files, pictures))
             replay.cannon(viewer, available, paid, language, position, slot, playback=record, probe=probe)
-        for own in (False, True):
-            HandSelection(Preview(root, bin2, files, pictures)).mirror(viewer, own)
+    check_hand_requests(root, bin2, files, pictures)
     machine = Preview(root, bin2, files, pictures)
     machine.backs()
     machine.visible_side()
@@ -492,6 +501,8 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--marker-column", type=int, choices=(2, 3),
                       help="only check hand edits and cursor input with arrows inset by this many tiles")
+    mode.add_argument("--hand-requests", choices=("stock", "keep-revealed"),
+                      help="only check hand selection requests and Fengsheng Mirror")
     mode.add_argument("--all-cards", action="store_true", help="also load every mapped CID in a single-card hand")
     parser.add_argument("--hand-repeat", type=int, help="expected updates between held moves with --marker-column")
     parser.add_argument("--marker-min", type=int, choices=(6, 8), help="expected hand arrow threshold")
@@ -511,6 +522,10 @@ if __name__ == "__main__":
     files.update(duel_fonts(archives))
     pictures = dict(pac.parse_pac(archives["Data_arc_pac/card.pac"]))
     for root in args.links:
+        if args.hand_requests:
+            check_hand_requests(root, bin2, files, pictures, args.hand_requests == "keep-revealed")
+            print(f"{root} hand requests OK: {args.hand_requests}, both viewers, duplicate Spirits and retries")
+            continue
         if args.marker_column is not None:
             repeat = args.hand_repeat or 2
             minimum = args.marker_min or 8

@@ -1162,6 +1162,15 @@ instructions and destinations before inserting missing rows in
 | 0x02259A38 | 2 | 2 | `DuelSelection_StartOwnHandWithArg` |
 | 0x0225BF24 | 35 | 35 | Tail call to 0x0225BE7C |
 
+The [hand request unit](../src/ov003/duel_hand_request.c) now links
+0x022599F8–0x02259A50. The 11 calls to the penalty wrapper at
+0x022599F8 were recovered separately for D.D. Designator. Together
+with the 14, 21 and 2 calls above, all 48 target the moved functions
+in the [Mirror edit](shift.md#keep-an-open-hand-revealed-after-fengsheng-mirror).
+The four calls to 0x0225985C are at 0x02259A04, 0x02259A1C,
+0x02259A30 and 0x02259A48 in the base link. Each function has two
+bytes of trailing alignment. No new relocation records are needed.
+
 The nine targets account for 178 sites. The eleven bodies contain
 35 calls, four already counted above. Of the 209 distinct sites,
 39 already had relocations. Keep the 15 calls to main in those

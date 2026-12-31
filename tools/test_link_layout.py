@@ -23,6 +23,7 @@ LAYOUT = """        OV003_TEXT_START = .;
         duel_draw_count.o(.text)
         duel_draw_check.o(.text)
         duel_draw_discard.o(.text)
+        duel_hand_request.o(.text)
         duel_effect_choice.o(.text)
         duel_field_target.o(.text)
         duel_effect_target.o(.text)

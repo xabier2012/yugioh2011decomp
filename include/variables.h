@@ -297,7 +297,7 @@ typedef struct {
     /* 0x014 */ u32 graveyardCount;
     /* 0x018 */ u32 extraCount;
     /* 0x01C */ u8 unk_01C[0x34 - 0x01C];
-    // Slots 0 to 10 hold cards. Only the effect list is known for slot 11.
+    // Slots 0 to 10 hold cards. Slot 11 has the hand effect list and reveal flag (bit 1).
     /* 0x034 */ DuelFieldSlot field[12];
     /* 0x124 */ DuelHandEntry hand[120]; // Storage before the deck, not the hand limit.
     /* 0x304 */ DuelHandEntry deck[120];
@@ -372,7 +372,7 @@ typedef struct {
     /* 0x08 */ union {
         u16 coinMatchCount;
         u16 attribute;
-        u16 hasHandChoice;
+        u16 handInstance; // Job 7 stores the packed instance. Job 6 only writes handIndex.
     };
 } DuelSelectionResult;
 

@@ -663,7 +663,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    direct type 7 calls use four field predicates. [Fengsheng Mirror](shift.md#choosing-a-spirit-monster)
    opens type 8 and accepts a Spirit from either hand depending on
    Mystical Refpanel. Commands 40, 62 and 83 run through hand and
-   graveyard updates. The tests check eight hand costs and follow
+   graveyard updates. Four [hand requests](../src/ov003/duel_hand_request.c)
+   link from C. The [Mirror edit](shift.md#keep-an-open-hand-revealed-after-fengsheng-mirror)
+   preserves an existing reveal in a staged ARM test. Finding that
+   starting state in a normal duel remains open.
+   The tests check eight hand costs and follow
    [Machina Cannon](shift.md#paying-for-machina-cannon) through
    one to three payments, position selection with the D-pad and A,
    automatic placement and manual selection in all five monster zones.

@@ -1235,9 +1235,17 @@ The ARM test enters stage 0x7F directly with a synthetic
 hand for 192 requests across six effects. It varies the hand size gain,
 marks, side and Mystical Refpanel. It also checks both selection modes
 with zero, one and a count that truncates to two. At stage 0x7E it tests
-a cancelled and a confirmed selection with the opening hand and follows
-the exact third card to the bottom of the deck. That last branch belongs
+injected zero and nonzero instance values with the opening hand and
+follows the exact third card to the bottom of the deck. That last branch belongs
 to Helping Robo For Combat and Good Goblin Housekeeping.
+
+For [hand selection requests](shift.md#keep-an-open-hand-revealed-after-fengsheng-mirror),
+run `python tools/check_card_preview.py build/eur build/eur/shift-ov003 --hand-requests stock`.
+Use `build/eur/mod --hand-requests keep-revealed` for the edit. This
+runs only the four request wrappers, the no-answer cases and Fengsheng
+Mirror from both sides. Check the packed instance, the discard of one
+of two identical Spirits and the final hand flags. The harness stages
+the hands and acknowledges display requests. It does not render them.
 
 For [Helping Robo For Combat](shift.md#return-a-card-on-top-with-helping-robo),
 run `tools/check_draw_counts.py` with `--robo-top` only on the edited

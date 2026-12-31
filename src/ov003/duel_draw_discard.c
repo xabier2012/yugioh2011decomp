@@ -3,6 +3,7 @@
 
 #include "ov003/duel_draw.h"
 
+#include "ov003/duel_effect_choice.h"
 #include "ov003/duel_effect_dispatch.h"
 #include "ov003/duel_field_resolver.h"
 #include "ov003/duel_field_transfer.h"
@@ -17,8 +18,6 @@
 #if GRACEFUL_CHARITY_KEEP < 1 || GRACEFUL_CHARITY_KEEP > 2
 #error "Choose one or two cards to keep for Graceful Charity"
 #endif
-
-extern void DuelSelection_StartOwnHand(s32 side, s32 cid);
 
 s32 Duel_ResolveDrawDiscard(DuelEffectSource *source, const void *context)
 {
@@ -72,7 +71,7 @@ s32 Duel_ResolveDrawDiscard(DuelEffectSource *source, const void *context)
         }
         break;
     case 0x7E:
-        if (gDuelSelectionResult.hasHandChoice) {
+        if (gDuelSelectionResult.handInstance) {
             BOOL onTop = HELPING_ROBO_RETURN_TO_TOP && source->cid == 0x15DC;
 
             Duel_QueueHandToDeck(source->side, gDuelSelectionResult.handIndex, onTop);

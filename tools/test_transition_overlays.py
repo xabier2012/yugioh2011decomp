@@ -32,6 +32,7 @@ MODULES = {
     (0x021CFCA2, 0xFDFDF089, 0x022598A0),  # External discard request.
     (0x0220CA4C, 0xFC5AF7F9, 0x02206304),  # Draw count inside the resolver.
     (0x0220CB3E, 0xFF29F04C, 0x02259994),  # Angel Baton.
+    (0x02219F72, 0xFD41F03F, 0x022599F8),  # D.D. Designator penalty.
     (0x0221486A, 0xFA69F7BE, 0x021D2D40),  # Inside the effect callback.
     (0x0225A59E, 0xFA5DF743, 0x0219DA5C),  # External call to the counter.
     (0x0225C22A, 0xFBF3F7EF, 0x0224BA14),  # Fourth field predicate.

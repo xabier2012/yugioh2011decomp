@@ -198,14 +198,14 @@ class HandSelection(HandChecks):
         self.dispatch((83 | side << 15, show, 0, 0), (20, side, show, 0))
         check("final hand flags", self.m.read32(flags), 6 if show else 4)
 
-    def discard(self, side, index, instance, reason):
+    def discard(self, side, index, instance, reason, *, revealed=False):
         # The command identifies the original instance. Its notification
         # reports the current hand index and the new graveyard index.
         source = 0x16 | side
         dest = 0x401C | side | len(self.graves[side]) << 6
         self.dispatch(
             (62, source | instance << 6, 0x5C | side, reason),
-            (26, instance, source | index << 6, dest),
+            (26, instance, source | index << 6 | int(revealed) << 14, dest),
             discard=(side, index, 0x80000 if reason else 0),
         )
 
@@ -215,7 +215,45 @@ class HandSelection(HandChecks):
         check("selection step", m.read32(self.response + 0x78), step)
         check("selection active", m.read32(self.response + 0x6C), active)
 
-    def prompt(self, viewer, target):
+    def hand_requests(self, side, keep_revealed):
+        """Check the halfwords passed by all four wrappers and the no-answer branches."""
+        m = self.m
+        for suffix, args, expected in (
+            ("HandPenalty", (0x1FFFF,), (5, 0, 0xFFFF0000)),
+            ("OtherHand", (0x116D3, 0x12345), (6, 0, 0x234516D3)),
+            ("OwnHand", (0x115DC,), (7, 0, 0x15DC)),
+            ("OwnHandWithArg", (0x1216A, 0x10001), (7, 0, 0x1216A)),
+        ):
+            m.call("DuelSelection_Start" + suffix, side, *args)
+            job = struct.unpack("<5I", self.cpu.mem_read(self.response + 0x6C, 20))
+            expect(suffix, job, (1, side, *expected))
+
+        # A revealed hand must not change another spell's filter or the upper bits.
+        flags = self.players + (side ^ 1) * 0xB3C + 0x120
+        m.store(flags, 6)
+        for cid, expected in ((0x16D3, 0x2345), (MIRROR, 0x2344 if keep_revealed else 0x2345)):
+            m.call("DuelSelection_StartOtherHand", side, cid, 0x2345)
+            check("reveal bit", m.read32(self.response + 0x7C), cid | expected << 16)
+        m.store(flags, 0)
+
+        # With no Spirits, the count ends job 7 without a prompt.
+        self.deal(side, ([0xD48], [0xD48]))
+        m.call("DuelSelection_StartOwnHand", side, MIRROR)
+        self.update(0, active=0)
+        check("no candidate", m.read32(self.result + 6), 0xFFFF)
+        for cid in (MIRROR, 0x15DC, 0xDFA, 0x198D):
+            for ready, zone in ((0, 11), (1, 1)):
+                # Enter the answer step directly with no answer or the wrong zone.
+                m.call("DuelSelection_StartOwnHand", side, cid)
+                m.store(self.response + 0x78, 1)
+                m.store(self.query + 0x58, ready)
+                m.store(self.query + 0x6C, zone)
+                m.store(self.result + 6, 0xDEADBEEF)
+                retry = cid in (MIRROR, 0x15DC)
+                self.update(0 if retry else 1, active=int(retry))
+                check("retry or cancel", m.read32(self.result + 6), 0xDEADBEEF if retry else 0xFFFF)
+
+    def prompt(self, viewer, target, reveal, already_open):
         m, q = self.m, self.query
         own = target == viewer
         callback = m.addr["DuelSelection_FilterOwnHand" if own else "DuelSelection_FilterOtherHand"] | 1
@@ -226,16 +264,20 @@ class HandSelection(HandChecks):
         expect("selection message", self.messages, [(54, 0, 41 if own else 244, 0)])
         if not own:
             self.update(2)
-            self.reveal(target, 1)
+            if already_open:
+                check("no redundant reveal", m.read32(self.queue), 0)
+            else:
+                self.reveal(target, 1)
             self.update(3)
         check("type 8 callback", m.read32(self.response + 12), callback)
         expect("query", struct.unpack("<4I", self.cpu.mem_read(q + 0x4C, 16)), (8, 0, 0, 0))
-        check("query CID", m.read32(q + 0x60), MIRROR)
+        query_cid = MIRROR if own or reveal else 29
+        check("query CID", m.read32(q + 0x60), query_cid)
         check("choosing side", m.read32(q + 0x74), viewer)
         self.messages.clear()
         for _ in range(2):
             check("pending answer", m.call(POLL), 1)
-        expect("single prompt", self.messages, [(4, 8, MIRROR, 0)])
+        expect("single prompt", self.messages, [(4, 8, query_cid, 0)])
         for side in (0, 1):
             mask = 0x120000 if side == target else 0
             check("visible Spirits", m.read32(m.field + 0x8B0 + side * 4), mask)
@@ -244,7 +286,7 @@ class HandSelection(HandChecks):
                 check("Spirit filter", m.call("func_ov003_0224bc40", side, 11, index), 0x800 if allowed else 0)
             check("field excluded", m.call("func_ov003_0224bc40", side, 1, 0), 0)
 
-    def touch(self, viewer, target, cards):
+    def touch(self, viewer, target, cards, instance):
         m, q = self.m, self.query
         output, cursor = TEMP + 0x200, m.addr["data_020b9904"]
         m.store(m.addr["data_020b9900"], output)
@@ -269,15 +311,29 @@ class HandSelection(HandChecks):
         action = struct.pack("<BBH", 1 | viewer << 7, 11, 4 << 6 | 22 | target)
         expect("type 8 action", self.cpu.mem_read(output - 1, 6), b"\xCC" + action + b"\xCC")
         check("absolute index", m.read32(self.response), 4)
-        expect("answer card", struct.unpack("<3I", self.cpu.mem_read(q + 0x64, 12)), (cards[4], 8 | target, 11))
+        expect("answer card", struct.unpack("<3I", self.cpu.mem_read(q + 0x64, 12)), (cards[4], instance, 11))
         check("answer consumed", m.call(POLL), 0)
         check("poll reset", m.read32(q + 0x54), 0)
 
-    def mirror(self, viewer, own):
+    def mirror(self, viewer, own, *, duplicate=False, already_open=False, keep_revealed=False):
         m = self.m
         target = viewer if own else viewer ^ 1
         cards = [0x1DA5, 0xD48, 0x14FD, 0xED9, 0x14FE, 0x110E, 0x1CCB, 0x1504, 0xDC0, 0xF08]
+        if duplicate:
+            cards[2] = cards[4]
         self.deal(viewer, (cards, cards), first=3)
+        if duplicate:
+            # Swap instances without changing any CID, screen position or eligibility.
+            hand = self.hands[target]
+            hand[2], hand[4] = hand[4], hand[2]
+            self.cpu.mem_write(self.players + target * 0xB3C + 0x124, struct.pack("<10I", *hand))
+            self.zones()
+        instance = (4 if duplicate else 8) | target
+        flags = self.players + target * 0xB3C + 0x120
+        if already_open:
+            m.call("Duel_QueueHandVisibility", target, 1)
+            self.reveal(target, 1)
+            self.messages.clear()
         ctx, stage = TEMP + 0x800, m.addr["gDuelEffectDispatch"] + 0x70
         m.store(ctx, MIRROR | viewer << 16)
         m.store(stage, 128)
@@ -290,23 +346,32 @@ class HandSelection(HandChecks):
             check("Fengsheng Mirror", m.call(EFFECT, ctx), expected)
             check("job started", m.read32(self.response + 0x6C), int(size == 10))
         job = struct.unpack("<4I", self.cpu.mem_read(self.response + 0x70, 16))
-        argument = MIRROR if own else MIRROR | (1 << 16)
+        reveal = not own and not (already_open and keep_revealed)
+        argument = MIRROR | (int(reveal) << 16)
         expect("selection job", job, (viewer, 7 if own else 6, 0, argument))
-        self.prompt(viewer, target)
-        self.touch(viewer, target, cards)
+        self.prompt(viewer, target, reveal, already_open)
+        self.touch(viewer, target, cards, instance)
+        # Job 6 leaves the second halfword untouched and looks up the instance later.
+        self.cpu.mem_write(self.result + 8, b"\xEF\xBE")
         step = 2 if own else 4
         self.update(step)
         saved = struct.unpack("<2H", self.cpu.mem_read(self.result + 6, 4))
-        expect("saved choice", saved, (4, (8 | target) if own else 0))
+        expect("saved choice", saved, (4, instance if own else 0xBEEF))
         self.update(step + 1)
-        self.dispatch((40 | target << 15, 11, 8 | target, 0), (25, target, 0x40B, 1))
+        self.dispatch((40 | target << 15, 11, instance, 0), (25, target, 0x40B, 1))
         if not own:
             self.update(6)
-            self.reveal(target, 0)
+            if reveal:
+                self.reveal(target, 0)
+            else:
+                check("no hide", m.read32(self.queue), 0)
+                check("still revealed", m.read32(flags), 6)
         self.update(3 if own else 6, active=0)
         m.store(stage, 127)
         check("effect continuation", m.call(EFFECT, ctx), 0)
-        self.discard(target, 4, 8 | target, 1)
+        self.discard(target, 4, instance, 1, revealed=already_open and keep_revealed)
+        if not own:
+            check("visibility after discard", m.read32(flags), 4 if reveal else 6)
 
     def cannon(self, viewer, available, payments, language, position=0, slot=None, *,
                buttons=False, playback=None, probe=DEFAULT_PROBE):

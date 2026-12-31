@@ -1074,8 +1074,32 @@ order tables reproduced the ROM exactly. The Spanish edit changed only
 word 245 in the two Spanish search tables in `bin2.pac`. The
 [ARM check](#check-card-table-lookups) returned groups 26 and 1
 instead of 4 and 18 on the base, `shift` and `shift-ov003` links.
-Restoring the JSON restored the original groups and ROM. The screen
-and the availability of each language in the UI remain untested.
+Restoring the JSON restored the original groups and ROM.
+
+### Find a card in Duel Puzzle
+
+To put Blue-Eyes White Dragon under **Za** in two languages, export
+both English and Spanish using the [search key editor](#edit-card-name-search-keys).
+Use the same directory for both exports. Configure the build after both
+files are present. In row 245, set `first` to `Z` and `second` to `a`
+in both files. The original pair is `Bl` in `card_kana_e.jsonl` and
+`Dr` in `card_kana_s.jsonl`. Leave the name and sort order unchanged.
+
+```sh
+ninja pac
+python tools/check_card_tables.py build/eur --selection original --melonds C:/tools/melonDS.exe
+python tools/check_card_tables.py build/eur --selection edited --rom build/eur/pac/yugioh2011_eur.nds --melonds C:/tools/melonDS.exe
+```
+
+On the English test save, open **Duelist Menu → Duel Puzzle → My Edit →
+NEW**. Press A on the empty hand, choose **Select Card**, then select
+**Z** and **A**, confirming each letter. The original ROM shows only
+Zanki. The edit adds Blue-Eyes before Zanki. Confirm the first result
+to put it in the hand. The [test](../testing.md#check-duel-puzzle-search)
+stops before saving the puzzle.
+
+Restore both original pairs and run `ninja pac-sha1`. Reconfigure
+without `--card-kana` to use the extracted members again.
 
 ## Edit card name order
 

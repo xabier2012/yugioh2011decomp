@@ -1644,6 +1644,25 @@ under `tools/` or exercise edits in the separate PAC ROM. Also run the affected 
 link and behavior checks, including negative cases. A green run cannot prove that
 every game system tolerates growth.
 
+## Check Duel Puzzle search
+
+Follow the [two-language example](formats/cards.md#find-a-card-in-duel-puzzle).
+Omit `--melonds` to run only the ROM and ARM checks. The edited check
+requires exactly four changed 16-bit words in the ROM. Both cases mark
+Blue-Eyes, Mystical Elf, Zombie Warrior, Zanki and Zoa as acquired.
+
+In overlay 3, mode 0x51 counts second letters at 0x021751CC and builds
+the list at 0x021749B4. In Spanish, Dr loses Blue-Eyes and Za gains
+it alongside Zanki. Du still returns Duende Místico (Mystical Elf).
+Zr is empty. Zo returns only Zoa because Zombie Warrior is a Fusion. The English test
+also checks the first-letter counts at 0x02175634 and the B and Z lists
+in mode 0x4D. That mode filters by card type after the first letter.
+The ARM harness supplies file reads and allocations, keeps the property
+tables resident and skips clock reads and file releases.
+
+Windows melonDS 1.1 uses an isolated English save. It checks the Za
+result labels, the selected title and the card artwork in the hand.
+
 ## Check the All Cards order
 
 For the [English row swap](formats/cards.md#change-the-order-in-all-cards),

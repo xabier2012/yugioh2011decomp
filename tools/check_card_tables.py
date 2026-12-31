@@ -4,6 +4,8 @@
 import argparse
 import re
 import struct
+import time
+import zlib
 from bisect import bisect_right
 from pathlib import Path
 
@@ -30,6 +32,8 @@ ARCHIVE = "Data_arc_pac/bin2.pac"
 BASE = 0x1000000
 FILES, IDS, PROPS, RANKS = 0x02300000, 0x02310000, 0x02320000, 0x02330000
 KEY_BUFFERS = (0x02350000, 0x02360000)
+RESULTS = 0x02380000
+COLLECTION = (245, 246, 272, 334, 457)
 RETURN = 0x023F8000
 
 
@@ -114,7 +118,90 @@ def check_search_keys(root, cpu, addresses, members, cids, allocations, exhausti
     print(f"{root} OK: {len(samples) * 16} search keys, Spanish ID 245 groups {spanish}")
 
 
-def run(root: Path, archive: bytes, exhaustive: bool = False) -> None:
+def check_selection_rom(link, rom):
+    """Allow only the four words changed by the English and Spanish Za example."""
+    original = (link / "yugioh2011_eur.nds").read_bytes()
+    archive = pac.nitrofs_files(original)[ARCHIVE]
+    members = dict(pac.parse_pac(archive))
+    for language, old in (("e", "Bl"), ("s", "Dr")):
+        for name, before, after in zip(card_kana.filenames(language), old, "Za"):
+            words = bytearray(members[name])
+            check(name, struct.unpack_from("<H", words, 2 * 245)[0], ord(before))
+            struct.pack_into("<H", words, 2 * 245, ord(after))
+            members[name] = bytes(words)
+    expected = pac.pack_pac(list(members.items()))
+    if original.count(archive) != 1 or rom != original.replace(archive, expected, 1):
+        raise SystemExit("expected only the English and Spanish search keys for ID 245 to change")
+
+
+def check_selection(cpu, addresses, cids, allocations, edited):
+    """Run the actual group counters and candidate builder on a five-card collection."""
+    def expect(label, actual, expected):
+        if actual != expected:
+            raise SystemExit(f"{label}: got {actual}, expected {expected}")
+
+    view, output = 0x02370000, RESULTS
+    profile = addresses["gSaveProfile"]
+    flags = profile + 0x116F
+    cpu.mem_write(flags, bytes(len(cids)))
+    # Blue-Eyes, Mystical Elf, Zombie Warrior (Fusion), Zanki and Zoa.
+    for index in COLLECTION:
+        cpu.mem_write(flags + index, b"\x01")
+    expect("fixture CIDs", [cids[i] for i in COLLECTION], [4007, 4008, 4036, 4099, 4397])
+
+    # Keep the linked property and ID tables resident across requests.
+    def skip(uc, pc, size, data):
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    for name in ("Card_ReloadProps", "Card_FreeProps", "File_Free", "OS_GetTick"):
+        pc = addresses[name]
+        cpu.hook_add(UC_HOOK_CODE, skip, begin=pc, end=pc)
+
+    def query(name, mode, first=0, second=0):
+        cpu.mem_write(view, bytes(0x150))
+        cpu.mem_write(view + 4, struct.pack("<i", -mode))
+        cpu.mem_write(view + 0x148, bytes([first, second]))
+        listing = name == "func_ov003_021749b4"
+        if listing:
+            allocations.append(output)
+            cpu.mem_write(output, bytes(len(cids) * 4))
+        allocations.extend(KEY_BUFFERS[:1] if name == "func_ov003_02175634" else KEY_BUFFERS)
+        cpu.reg_write(UC_ARM_REG_R0, view)
+        cpu.reg_write(UC_ARM_REG_R1, mode)
+        cpu.reg_write(UC_ARM_REG_SP, 0x023F0000)
+        cpu.reg_write(UC_ARM_REG_LR, RETURN | 1)
+        cpu.emu_start(addresses[name], RETURN, count=10000000)
+        expect(name, cpu.reg_read(UC_ARM_REG_PC), RETURN)
+        expect("no pending allocations", len(allocations), 0)
+        if listing:
+            expect("result buffer", cpu.mem_read(view + 0x80, 4), struct.pack("<I", output))
+            count, = struct.unpack("<H", cpu.mem_read(addresses["gDuelTargetList"] + 6, 2))
+            return struct.unpack(f"<{count}I", cpu.mem_read(output, count * 4)) if count else ()
+        counts = struct.unpack("<50H", cpu.mem_read(view + 0xD4, 100))
+        return {i: n for i, n in enumerate(counts) if n}
+
+    cpu.mem_write(profile + 0x2438, struct.pack("<I", card_kana.LANGUAGES.index("s") << 8))
+    expect("D second letters", query("func_ov003_021751cc", 0x51, 4), {21: 1} if edited else {18: 1, 21: 1})
+    expect("Z second letters", query("func_ov003_021751cc", 0x51, 26), {1: 2 if edited else 1, 15: 1})
+    za = (4007, 4099) if edited else (4099,)
+    pairs = {"Dr": () if edited else (4007,), "Za": za, "Du": (4008,), "Zr": (), "Zo": (4397,)}
+    for letters, expected in pairs.items():
+        first, second = (ord(c) - ord("A") + 1 for c in letters.upper())
+        expect(f"Spanish {letters}", query("func_ov003_021749b4", 0x51, first, second), expected)
+
+    cpu.mem_write(profile + 0x2438, struct.pack("<I", 1 << 8))
+    expect("English Za", query("func_ov003_021749b4", 0x51, 26, 1), za)
+    initials = {13: 1, 26: 3} if edited else {2: 1, 13: 1, 26: 2}
+    expect("English initials", query("func_ov003_02175634", 0x4D), initials)
+    for initial in (2, 26):
+        expected = (4007,) if initial == (26 if edited else 2) else ()
+        if initial == 26:
+            expected += (4099, 4397)
+        expect(f"English {initial}", query("func_ov003_021749b4", 0x4D, initial), expected)
+    print("ARM selection OK: Spanish Dr, Du, Za, Zo, Zr and English Za, B, M, Z")
+
+
+def run(root: Path, archive: bytes, exhaustive: bool = False, *, selection=None) -> None:
     members = dict(pac.parse_pac(archive))
     cids = cids_by_index(members["card_intid.bin"])
     symbols = (root / "arm9.o.xMAP").read_text(encoding="utf-8", errors="replace")
@@ -154,7 +241,8 @@ def run(root: Path, archive: bytes, exhaustive: bool = False) -> None:
             cursor += length
             result = length
         elif name == "Heap_Alloc":
-            check("table allocation", file, card_sort.TABLE.size)
+            expected = len(cids) * 4 if allocations and allocations[0] == RESULTS else card_sort.TABLE.size
+            check("table allocation", file, expected)
             result = allocations.pop(0) if allocations else cost_buffer
         elif name == "Heap_Free":
             check("cost release", file, cost_buffer)
@@ -227,6 +315,72 @@ def run(root: Path, archive: bytes, exhaustive: bool = False) -> None:
     check("password cost releases", frees, len(samples))
     print(f"{root} OK: {reads} sort reads, first CIDs {first}, {cost_reads} costs, ID 245: {costs[245]}")
     check_search_keys(root, cpu, addresses, members, cids, allocations, exhaustive)
+    if selection is not None:
+        check_selection(cpu, addresses, cids, allocations, selection == "edited")
+
+
+def play(root, edited):
+    from check_melonds_exchange import STEPS, STORY, press
+    from check_melonds_purchase import HELP, TITLE
+    from check_melonds_shop import tap_screen
+    from check_melonds_title import HEIGHT, WIDTH, run_window
+
+    title = 0x31025862 if edited else 0x9D4CDB1B
+    labels = 0x21BF7478 if edited else 0xDD2F180B
+    artwork = 0x4A4FC3CC if edited else 0x81C59B8D
+    prompt = (22, 242, 189, 259)
+    selection = (96, 312, 166, 324)
+    steps = [
+        STEPS[0], STEPS[2],
+        ("Story", STORY, STEPS[4][2], "Down"),
+        ("Duelist Menu", (55, 197, 196, 211), 0x738047C9, "A"),
+        ("Deck Construction", HELP, 0x3B6241BA, "Up"),
+        ("Forbidden/Limited", HELP, 0xD57CE0B9, "Up"),
+        ("Duel Puzzle", HELP, 0x786304A8, "A"),
+        ("New", HELP, 0x4338999C, "A"),
+        ("empty hand", (1, 192, 24, 214), 0x0A933582, "A"),
+        ("Select Card", selection, 0x5DB20923, "A"),
+        ("first letter", prompt, 0x481662B0, (192, 116)),
+        # Wait for the orange edge on the chosen letter before confirming.
+        ("Z", (185, 304, 186, 312), 0x8B714500, "A"),
+        ("second letter", prompt, 0x9746A84A, (80, 84)),
+        ("A", (73, 272, 74, 280), 0x8B714500, "A"),
+        ("results", TITLE, title, "A"),
+        ("added", selection, 0x6127F998, None),
+    ]
+    moved = 0
+
+    def inspect(user, hwnd, image):
+        nonlocal moved
+        if time.monotonic() - moved < 0.7:
+            return
+        screen = image.crop((0, image.height - HEIGHT * 2, WIDTH, image.height)).convert("RGB")
+
+        def crc(rect):
+            return zlib.crc32(screen.crop(rect).tobytes())
+
+        name, box, expected, action = steps[0]
+        if crc(box) != expected:
+            return
+        if name in ("Continue", "Story", "Duelist Menu", "New", "empty hand"):
+            time.sleep(1.3)
+        if name == "results" and crc(selection) != labels:
+            return
+        if action is None:
+            if crc(TITLE) == title and crc((102, 355, 124, 373)) == artwork:
+                return True
+            return
+        if isinstance(action, tuple):
+            # The letter prompt appears before the keyboard starts accepting taps.
+            time.sleep(0.8)
+            tap_screen(user, hwnd, *action)
+        else:
+            press(user, hwnd, action, 0.12)
+        steps.pop(0)
+        moved = time.monotonic()
+
+    if not run_window(root, 125, inspect):
+        raise SystemExit(f"timeout waiting for {steps[0][0]}")
 
 
 def main():
@@ -234,10 +388,29 @@ def main():
     parser.add_argument("roots", type=Path, nargs="+")
     parser.add_argument("--rom", type=Path, help="use this ROM's bin2.pac for every link")
     parser.add_argument("--all", action="store_true", help="check every CID and every position in all eight languages")
+    parser.add_argument("--selection", choices=("original", "edited"), help="test ID 245 in English and Spanish menus")
+    parser.add_argument("--melonds", type=Path, help="also check the English Duel Puzzle menu in melonDS 1.1")
     args = parser.parse_args()
+    if args.melonds and not args.selection:
+        parser.error("--melonds requires --selection")
+    if args.selection == "edited" and not args.rom:
+        parser.error("--selection edited requires --rom with the edited PAC build")
+    if args.selection == "original" and args.rom:
+        parser.error("--selection original uses the linked ROM directly")
     for root in args.roots:
         rom = args.rom or root / "yugioh2011_eur.nds"
-        run(root, pac.nitrofs_files(rom.read_bytes())[ARCHIVE], args.all)
+        data = rom.read_bytes()
+        if args.selection == "edited":
+            check_selection_rom(root, data)
+        run(root, pac.nitrofs_files(data)[ARCHIVE], args.all, selection=args.selection)
+        if args.melonds:
+            from check_card_list import cartridge
+            from check_melonds_exchange import field_session
+
+            save = cartridge(root, COLLECTION)
+            with field_session(args.melonds, root, save, trade=True, resume=True, rom=rom) as (_, directory, _):
+                play(directory, args.selection == "edited")
+            print(f"{root} melonDS OK: {args.selection} Za results and card added to the puzzle hand")
 
 
 if __name__ == "__main__":

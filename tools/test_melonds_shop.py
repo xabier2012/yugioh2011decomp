@@ -85,6 +85,38 @@ def test_charity_menu(minimum, label, icons):
             shop.check_charity_menu((fields | {rect: 0}).get, minimum)
 
 
+@pytest.mark.parametrize("minimum", [34, 35])
+def test_sanctity_second_menu(tmp_path, monkeypatch, minimum):
+    start, check = Mock(return_value=b"save"), Mock()
+    monkeypatch.setattr(shop, "start", start)
+    monkeypatch.setattr(shop, "check", check)
+    args = ["check", "emu", str(tmp_path), "--sanctity-min", str(minimum)]
+    monkeypatch.setattr("sys.argv", args)
+    shop.main()
+    start.assert_called_once_with(tmp_path, struct.pack("<3I40H100x", 40, 0, 0, *([0x1567] * 40)))
+    check.assert_called_once()
+    assert check.call_args.kwargs == {"sanctity_min": minimum}
+    for extra in (["--sanctity-hand", "1"], ["--sanctity-empty"], ["--charity-min", "34"], ["--salida"]):
+        monkeypatch.setattr("sys.argv", args + extra)
+        with pytest.raises(SystemExit):
+            shop.main()
+    start.assert_called_once()
+
+    fields = {
+        (0, 0, 180, 18): 0xA4A81A7E,
+        (46, 364, 210, 382): 0xBBAAF8A4,
+        (225, 348, 234, 355): 0x714493FA,
+        (132, 302, 198, 316): 0x3044A616 if minimum == 34 else 0xF3F2666B,
+        (166, 322, 186, 339): 0x77104A6C if minimum == 34 else 0xEBEA77DD,
+    }
+    shop.check_sanctity_menu(fields.get, minimum)
+    with pytest.raises(SystemExit, match="second action label"):
+        shop.check_sanctity_menu(fields.get, 69 - minimum)
+    for rect in fields:
+        with pytest.raises(SystemExit):
+            shop.check_sanctity_menu((fields | {rect: 0}).get, minimum)
+
+
 @pytest.mark.parametrize("target", [1, 2])
 def test_sanctity(tmp_path, monkeypatch, target):
     start, check = Mock(return_value=b"save"), Mock()

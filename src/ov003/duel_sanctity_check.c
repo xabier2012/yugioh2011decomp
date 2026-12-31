@@ -15,7 +15,7 @@ BOOL Duel_CheckSanctityActivation(const DuelEffectSource *source, const void *co
 {
     s32 hand, fields, i;
 
-    if (!Duel_CanDraw(source->side, 2)) {
+    if (!Duel_CanDraw(source->side, SANCTITY_MIN_DECK)) {
         return FALSE;
     }
     if (!Duel_SkipsActivationCost(source)) {

@@ -6201,10 +6201,72 @@ With the edit, the activation check shrinks from 180 to 172 bytes
 and moves to 0x0226C210 on the mod link. The payment function stays
 at 0x021E8C40.
 
+#### Set the deck minimum for Card of Sanctity
+
+Edit [duel_sanctity.h](../include/ov003/duel_sanctity.h). The two
+settings control different stages of the spell.
+
+| Setting | Default | When the game reads it |
+| --- | ---: | --- |
+| `SANCTITY_MIN_DECK` | 2 | The activation check asks whether the player can draw this many cards before paying. |
+| `SANCTITY_HAND_SIZE` | 2 | The draw resolver refills the recipient's hand to this size after payment. |
+
+The refill can be 1 or 2. Choose a minimum from the refill size
+through 60. The compiler rejects a smaller reserve than the maximum
+refill. Keep `SANCTITY_REQUIRE_FIELD` at 1 for the examples below.
+The change is local to [this spell's activation check](../src/ov003/duel_sanctity_check.c).
+The shared draw permission, cost and printed text stay unchanged.
+
+**Use the last card.** Change the refill to 1 first. With the original
+minimum the spell still needs two cards left in the deck. Lowering
+the minimum to 1 allows a player with one card left to pay and draw
+that card. An empty deck still blocks activation.
+
+```sh
+ninja sha1
+# Set SANCTITY_HAND_SIZE to 1.
+ninja mod
+python tools/check_draw_counts.py build/eur/mod --sanctity-field required --sanctity-hand 1
+# Also set SANCTITY_MIN_DECK to 1.
+ninja mod
+python tools/check_draw_counts.py build/eur/mod --sanctity-field required --sanctity-hand 1 --sanctity-min 1
+# Restore both settings to 2.
+ninja sha1 mod
+```
+
+The ARM check sets the deck counters after the opening deal. It
+tests both players with an empty opposing deck, then restores the
+opposing count. At the selected minimum it checks the cost, the
+number of draw commands and the exact instances in the new hand.
+Above 35 it checks activation only because the deal has 35 entries
+left. An empty hand or a protected field card still blocks the cost.
+
+**See the boundary in melonDS.** With the player going first, the
+temporary 40-copy deck has 34 cards left after the first draw. The
+first copy offers only Set because the field is empty. Set it, then
+select a second copy. With a minimum of 34 the menu offers Activate
+and Set. At 35 it offers only Set. The Windows check compares the
+name, five-card hand, deck counter, action label and icons together.
+It stops at this menu before committing a cost.
+
+```sh
+# Temporarily set gDuelSetup.firstTurn = 0; in src/main/story_duel.c.
+# Set SANCTITY_MIN_DECK to 34 and keep SANCTITY_HAND_SIZE at 2.
+ninja mod
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --sanctity-min 34
+# Change only SANCTITY_MIN_DECK to 35.
+ninja mod
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --sanctity-min 35
+# Restore 2 and gDuelSetup.firstTurn = Bytes_ReadLE16(record + 0x12);
+ninja sha1 mod
+```
+
 #### Refill to one card with Card of Sanctity
 
 Set `SANCTITY_HAND_SIZE` to 1 in
-[duel_draw_count.c](../src/ov003/duel_draw_count.c). Card of Sanctity
+[duel_sanctity.h](../include/ov003/duel_sanctity.h) and leave
+`SANCTITY_MIN_DECK` at 2. In the [draw count](../src/ov003/duel_draw_count.c),
+Card of Sanctity
 (0x1567) now draws one card if the hand is empty after paying the cost.
 It draws nothing if a card remains. Fabled Ragin (0x20DF) shares the
 same branch and still refills to two. The edit leaves the card text

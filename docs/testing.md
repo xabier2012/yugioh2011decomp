@@ -1353,6 +1353,15 @@ only this card on both sides. With the optional field build, add
 `--sanctity-empty` to the shop check to activate the first copy
 without setting a card first.
 
+To check the [deck minimum](shift.md#set-the-deck-minimum-for-card-of-sanctity)
+with a one-card refill and a one-card minimum, use
+`python tools/check_draw_counts.py build/eur/mod --sanctity-field required --sanctity-hand 1 --sanctity-min 1`.
+The ARM check follows the last card into the hand on both sides.
+For the Windows menu check, keep the refill at two, set the player
+first and test minima 34 and 35 with `check_melonds_shop.py` and
+`--sanctity-min 34` or `--sanctity-min 35`. The check stops at the
+second copy's action menu with 34 cards left.
+
 For [Graceful Charity](shift.md#change-how-many-cards-graceful-charity-draws), run
 `python tools/check_draw_counts.py build/eur build/eur/shift-ov003`.
 The ARM check compares every row with BYYP, exercises both players and

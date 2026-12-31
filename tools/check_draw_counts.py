@@ -117,7 +117,7 @@ def check_dynamic_counts(m, sanctity):
     expect("Bubbleman with a card in hand", m.call(COUNT, WINDOW), 0)
 
 
-def check_sanctity(m, decks, side, target, *, empty_field=False):
+def check_sanctity(m, decks, side, target, *, minimum=2, empty_field=False):
     """Check the field requirement, then pay the cost and resolve the draw."""
     m.start_deal(decks, side, side, 74, False, MODE)
     for _ in range(25):
@@ -130,15 +130,21 @@ def check_sanctity(m, decks, side, target, *, empty_field=False):
     expect("activation callback", m.word(row + 12), m.addr["Duel_CheckSanctityActivation"] | 1)
     expect("cost callback", m.word(row + 16), m.addr[pay] | 1)
     activate = "Duel_CheckEffectActivation"
-    expect("empty field", m.call(activate, WINDOW, 0), int(empty_field))
-    m.store(base + 16, 1)
-    expect("empty field with one left", m.call(activate, WINDOW, 0), 0)
-    m.store(base + 16, 35)
+    # Only the activating player's deck should matter. Probe the count before paying.
+    other = m.players + STRIDE * (1 - side) + 16
+    saved = m.word(other)
+    m.store(other, 0)
+    counts = sorted({0, 1, 2, 34, 35, minimum - 1, minimum, min(60, minimum + 1)})
+    for n in counts:
+        m.store(base + 16, n)
+        expect(f"empty field with {n} left", m.call(activate, WINDOW, 0), int(empty_field and n >= minimum))
     slot = base + 0x34 + 5 * 20
     m.cpu.mem_write(slot, struct.pack("<5I", GREED | (side << 14) | (60 << 23), 1, 2, 0, 0))
-    for n in (1, 2, 35):
+    for n in counts:
         m.store(base + 16, n)
-        expect(f"Sanctity activation with {n} left", m.call(activate, WINDOW, 0), int(n >= 2))
+        expect(f"Sanctity activation with {n} left", m.call(activate, WINDOW, 0), int(n >= minimum))
+    m.store(other, saved)
+    m.store(base + 16, minimum)
     m.store(base + 12, 0)
     expect("empty hand", m.call(activate, WINDOW, 0), 0)
     m.store(base + 12, 5)
@@ -150,6 +156,9 @@ def check_sanctity(m, decks, side, target, *, empty_field=False):
     if empty_field:
         m.cpu.mem_write(slot, bytes(20))
     expect("payable", m.call(activate, WINDOW, 0), 1)
+    # The opening deal only provides 35 real deck entries.
+    if minimum > 35:
+        return
     check_sanctity_payment(m, side, empty_field)
     cards = bytes(m.cpu.mem_read(base + 0x304, target * 4))
     m.store(m.addr["data_ov003_0229a9fc"] + 0x50, WINDOW)
@@ -157,7 +166,7 @@ def check_sanctity(m, decks, side, target, *, empty_field=False):
     expect("refill commands", m.word(m.queue + 8), target)
     for _ in range(3 * target + 1):
         m.run_arm(m.frame + 0xE8, m.frame + 0x114, limit=2000000)
-    expect("refilled hand", (m.word(base + 12), m.word(base + 16)), (target, 35 - target))
+    expect("refilled hand", (m.word(base + 12), m.word(base + 16)), (target, minimum - target))
     expect("refilled instances", m.cpu.mem_read(base + 0x124, len(cards)), cards)
 
 
@@ -425,6 +434,8 @@ def main():
                         help="run only the Card of Sanctity activation, cost and refill checks")
     parser.add_argument("--sanctity-hand", type=int, choices=(1, 2), default=2,
                         help="hand size after resolving Card of Sanctity")
+    parser.add_argument("--sanctity-min", type=int, default=2, metavar="N",
+                        help="minimum deck size for Card of Sanctity (above 35 checks activation only)")
     parser.add_argument("--charity-draw", type=int, choices=(2, 3), default=3)
     parser.add_argument("--charity-keep", type=int, choices=(1, 2), default=1)
     parser.add_argument("--charity-min", type=int, default=0, metavar="N",
@@ -433,15 +444,18 @@ def main():
     args = parser.parse_args()
     if args.sanctity_field and (args.charity_min or args.robo_top or args.charity_draw != 3 or args.charity_keep != 1):
         parser.error("--sanctity-field cannot check unrelated card edits")
+    if not args.sanctity_hand <= args.sanctity_min <= 60:
+        parser.error("--sanctity-min must be between --sanctity-hand and 60")
     if not 0 <= args.charity_min <= 60:
         parser.error("--charity-min must be between 0 and 60")
+    result = f"refill to {args.sanctity_hand}" if args.sanctity_min <= 35 else "activation only"
     _, cards, decks = read_opening(args.links[0] / "yugioh2011_eur.nds")
     for root in args.links:
         if args.sanctity_field:
             for side in (0, 1):
-                check_sanctity(Opening(root, cards), decks, side, args.sanctity_hand,
+                check_sanctity(Opening(root, cards), decks, side, args.sanctity_hand, minimum=args.sanctity_min,
                                empty_field=args.sanctity_field == "optional")
-            print(f"{root} Sanctity OK: field {args.sanctity_field}, both sides, refill to {args.sanctity_hand}")
+            print(f"{root} Sanctity OK: field {args.sanctity_field}, both sides, minimum {args.sanctity_min}, {result}")
             continue
         m = Opening(root, cards)
         check_counts(m, args.charity_draw)
@@ -454,7 +468,7 @@ def main():
         check_discard_requests(selection, args.charity_keep)
         check_transfer_commands(Opening(root, cards))
         for side in (0, 1):
-            check_sanctity(Opening(root, cards), decks, side, args.sanctity_hand)
+            check_sanctity(Opening(root, cards), decks, side, args.sanctity_hand, minimum=args.sanctity_min)
             for cid in (0x15DC, 0x1888):
                 check_deck_return(Opening(root, cards), decks, side, cid, args.robo_top)
         for cid, draw in ((CHARITY, args.charity_draw), (GREED, 2)):
@@ -462,7 +476,7 @@ def main():
             for side in (0, 1):
                 check_resolution(Opening(root, cards), decks, cid, draw, side, args.charity_keep)
         print(f"{root} draw counts OK: 189 rows, 20 dynamic IDs, both sides, "
-              f"Sanctity to {args.sanctity_hand}, Ragin to 2, three draw restrictions, six discard effects, "
+              f"Sanctity minimum {args.sanctity_min} ({result}), Ragin to 2, three draw restrictions, six discard effects, "
               f"Charity needs {max(args.charity_draw, args.charity_min)}, draws {args.charity_draw} and keeps {args.charity_keep}, Greed draws 2, "
               f"Robo {'top' if args.robo_top else 'bottom'}, Housekeeping bottom")
 

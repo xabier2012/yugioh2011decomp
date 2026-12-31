@@ -6,14 +6,8 @@
 #include "card_archetype.h"
 #include "card_lists.h"
 #include "ov003/duel_field_resolver.h"
+#include "ov003/duel_sanctity.h"
 #include "variables.h"
-
-// Card of Sanctity and Fabled Ragin normally refill to the same size.
-#define SANCTITY_HAND_SIZE 2
-
-#if SANCTITY_HAND_SIZE < 1 || SANCTITY_HAND_SIZE > 2
-#error "Card of Sanctity checks for two cards before the cost is paid"
-#endif
 
 extern s32 Duel_CountGraveyardName(s32 side, s32 cid);
 extern s32 Duel_CountOccupiedFieldSlots(s32 side);

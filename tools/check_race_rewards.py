@@ -2,13 +2,21 @@
 
 import argparse
 import struct
+import time
+import zlib
 from pathlib import Path
 
+import bgtiles
+import card_picture64
 import pac
 from card_prop import CID_FIRST, INDEX_MASK
 from check_display_cells import SCRATCH, expect
 from check_exchange_menu import COLLECTION, COLLECTION_SIZE, FLAGS
+from check_melonds_exchange import STEPS, STORY, field_session, press
+from check_melonds_menu_save import check_save as check_menu_save
+from check_melonds_title import HEIGHT, WIDTH, run_window
 from check_race_pattern import ROM, StoryReplay, race_machine
+from check_story_grant import prepare
 from check_story_rewards import card_tables, presentation
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0
@@ -117,10 +125,89 @@ class Grants(StoryReplay):
             self.remaining = [self.call("Save_GetVariable", key, thumb=True) for key in range(16, 21)]
 
 
+# English system lines 503 and 520. The mask excludes the cursor and the dark background.
+CARD_MESSAGES = {3527: 0x823B1C2D, 3542: 0x8AFCD4D8}
+TEN_DP = 0x0161598B
+TEXT_MASK = bytes(channel > 200 for channel in range(256))
+
+
+def prize_picture(members, cid):
+    index = struct.unpack_from("<H", members["bin2"]["card_intid.bin"], (cid - CID_FIRST) * 2)[0] & INDEX_MASK
+    start = index * card_picture64.SIZE
+    data = members["card"][card_picture64.DATA]
+    image = bgtiles.to_image(data[start:start + card_picture64.SIZE])
+    if image is None or image.size != (64, 64) or any(not (pixel & 15) for pixel in image.tobytes()):
+        raise SystemExit(f"expected a fully opaque 64x64 reward picture for {cid}")
+    return image.convert("RGB").tobytes()
+
+
+def check_picture(screen, picture):
+    # Compare all 4,096 pixels at DS precision. The preview and melonDS expand RGB555 differently.
+    actual = screen.crop((96, 58, 160, 122)).tobytes()
+    if any(a >> 3 != b >> 3 for a, b in zip(actual, picture, strict=True)):
+        raise SystemExit("wrong race reward picture")
+
+
+def play_reward(root, cid, picture):
+    steps = STEPS[:5]
+    step = 0
+    last = 0.0
+
+    def inspect(user, hwnd, image):
+        nonlocal step, last
+        screen = image.crop((0, image.height - HEIGHT * 2, WIDTH, image.height)).convert("RGB")
+        if step >= len(steps):
+            mask = screen.crop((6, 136, 208, 166)).tobytes().translate(TEXT_MASK)
+            message = zlib.crc32(mask)
+            if step == len(steps):
+                if message == TEN_DP:
+                    raise SystemExit("reached DP before the race reward")
+                if message not in CARD_MESSAGES.values():
+                    return
+                expect("race card name", message, CARD_MESSAGES[cid])
+                check_picture(screen, picture)
+                time.sleep(0.9)
+                press(user, hwnd, "A", 0.13)
+                step += 1
+            elif message == TEN_DP:
+                return True
+            return
+
+        def matches(box, expected):
+            if box == STORY and zlib.crc32(screen.crop((55, 197, 196, 211)).tobytes()) != 0x515D3645:
+                return False
+            return zlib.crc32(screen.crop(box).tobytes()) == expected
+
+        _, box, expected, key = steps[step]
+        if matches(box, expected):
+            time.sleep(1.5 if step == 0 or box == STORY else 0.9)
+            press(user, hwnd, key, 0.13)
+            last = time.monotonic()
+            step += 1
+        elif step and time.monotonic() - last > 3 and matches(*steps[step - 1][1:3]):
+            press(user, hwnd, steps[step - 1][3], 0.13)
+            last = time.monotonic()
+
+    if not run_window(root, 110, inspect):
+        pending = [s[0] for s in steps] + [f"card {cid}", "10 DP"]
+        raise SystemExit(f"timeout waiting for {pending[step]}")
+
+
+def check_presentation(emulator, link, cid, members):
+    """Stage just the first ARM draw, leaving the other four slots empty."""
+    picture = prize_picture(members, cid)
+    save = prepare(link, race_card=cid)
+    with field_session(emulator, link, save, trade=True, resume=True) as (cart, root, path):
+        play_reward(root, cid, picture)
+        check_menu_save(cart.backup, path.read_bytes())
+    print(f"{link} melonDS OK: black01 displayed card {cid} and then the 10 DP receipt")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("link", type=Path)
     parser.add_argument("--edited", action="store_true", help="expect the course 5 and pattern 0 example")
+    parser.add_argument("--melonds", type=Path, help="check the first prize and the DP receipt on Windows")
     args = parser.parse_args()
     boundaries(args.link, args.edited)
     variables = direct_return(args.link, args.edited)
@@ -129,6 +216,8 @@ def main():
     story.story_requests("black01", False)
     expect("consumed slots", story.remaining, [0] * 5)
     print(f"{args.link} OK: black01 granted {[variables[i] for i in range(16, 21)]}, 10 DP pending")
+    if args.melonds:
+        check_presentation(args.melonds, args.link, variables[16], story.archives.members)
 
 
 if __name__ == "__main__":

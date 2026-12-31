@@ -797,7 +797,10 @@ and `ninja mod`, run `python tools/check_race_rewards.py build/eur/mod --edited`
 The boundary cases supply random rolls. The direct return uses the
 game's random generator. The script replay checks the whole collection
 after each grant, including repeated cards, and skips picture and text
-handlers. Use the separate pickup check below for DP.
+handlers. On Windows, add `--melonds path/to/melonDS.exe` to each
+command to [check the first prize](formats/race.md#check-the-first-race-card-in-melonds)
+and the 10 DP receipt in a temporary English save. The check stops
+before payment. Use the separate pickup check below for DP.
 
 For [course 5 pickup values](formats/race.md#change-course-5-pickup-values),
 edit the first value to 25, run `ninja mod` and use

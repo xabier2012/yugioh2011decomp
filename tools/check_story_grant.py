@@ -65,8 +65,8 @@ def check_grants(story, double):
                        True)
 
 
-def prepare(link, *, black=False):
-    """Stage the bar pickup or the first black01 route in an isolated story save."""
+def prepare(link, *, black=False, race_card=None):
+    """Stage the bar pickup, first black01 route or course 5 return in an isolated story save."""
     with ExitStack() as hooks:
         cart = StorySave(Replay(link), hooks)
         cart.store(cart.addr["gSaveLockId"], LOCK)
@@ -75,9 +75,14 @@ def prepare(link, *, black=False):
         cart.store(cart.profile + DUEL_POINTS, 100)
         cart.cpu.mem_write(cart.profile + 0x2E, b"\x01")
         cart.cpu.mem_write(cart.profile + 0x2A4, struct.pack("<H", 49))
-        if black:
+        if black or race_card is not None:
             cart.cpu.mem_write(cart.story + 4, b"data/black01.ws\0")
-            cart.call("Save_SetVariable", 0x27D8, 1)
+            if race_card is None:
+                cart.call("Save_SetVariable", 0x27D8, 1)
+            else:
+                # lan03 sets the first three values before the race. Keep only the first prize.
+                for key, value in ((0x2917, 1), (3, 6030), (0x2729, 1), (8, 1), (16, race_card), (21, 10)):
+                    cart.call("Save_SetVariable", key, value)
         else:
             cart.cpu.mem_write(cart.story + 4, b"data/bar01.ws\0")
             for actor, z in ((0, -0x1D000), (7, -0x2D000), (4, -0xD000)):

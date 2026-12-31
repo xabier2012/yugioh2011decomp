@@ -1375,6 +1375,43 @@ can also be 3561. This stops before the story presentation. Restore
 both C edits, the temporary script and the original build options,
 then run `ninja sha1 mod`.
 
+### Check the first race card in melonDS
+
+Use the default build options without any script overrides. On Windows,
+add `--melonds` to the [draw check above](#change-race-pickup-cards)
+to compare the first card before and after the two edits.
+
+```sh
+python tools/check_race_rewards.py build/eur --melonds path/to/melonDS.exe
+# Apply both edits and run ninja mod.
+python tools/check_race_rewards.py build/eur/mod --edited --melonds path/to/melonDS.exe
+```
+
+The check takes the first card from the linked ARM draw and writes it
+to variable 16 of an isolated English save. It leaves 17–20 empty and
+sets 21 to 10. The scene starts in `black01` with flag 0x2917, variable
+3 set to 6030 and flag 0x2729 as in the `lan03` request, plus a win in
+variable 8. This skips the race and isolates the handoff to the story.
+
+| Build | System message 503 | Card ID | Collection index |
+| --- | --- | ---: | ---: |
+| Original | Speed Spell - Wheelie Breaker | 3527 | 87 |
+| Edited | Speed Spell - Delinquent Duo | 3542 | 102 |
+
+The check requires the English name and all 4,096 pixels of the
+matching [card picture](../../tools/card_picture64.py) in the same frame.
+It then confirms the 10 DP receipt in message 520 and stops before
+payment. The original save stays intact apart from the menu update.
+
+**Separate memory check.** Pause at the receipt. In both runs the
+five slots were clear and variable 21 still held 10. At
+`gSaveProfile + 0x906`, only the winning card had a copy. The count
+was in the high nibble of byte 43 for index 87 and the low nibble
+of byte 51 for index 102. The flag at byte 2153 plus the index was
+0x0B (acquired, pictured and new). The ARM replay skips the picture
+handler and expects 0x09 instead. This observation covers the live
+collection. Saving and reloading after the return remain untested.
+
 ## Change the results screen award
 
 The mode 5 screen adds a fixed award for the object pattern to the

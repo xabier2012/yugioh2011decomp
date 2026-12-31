@@ -39,6 +39,10 @@ listed script directly, for example
 [edit-specific flags](shift.md#change-the-fossil-dig-level-limit) when
 testing a modified build. The ordinary shop job uses the original turn
 selection. Use the fixed-deal shop test to compare the first spell.
+For the [event 266 edit](formats/rpg_ws.md#unlock-nico-without-dating-wests-event),
+use `--without-west-stamp` with `check_story_milestones.py` on the mod
+build and `check_campaign_return.py` on the base and mod builds.
+The first checks both script sites and the second checks Nico's menu.
 For the [West draw reward](formats/rpg_ws.md#award-spore-on-a-draw-with-west),
 run `check_campaign_return.py` on the base and PAC builds. It checks all
 three results for both invitations. Add `--melonds` and the executable

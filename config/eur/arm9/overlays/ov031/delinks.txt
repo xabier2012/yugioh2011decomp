@@ -16,6 +16,11 @@ src/ov031/story_choice.c:
     complete
     .text       start:0x02164aec end:0x02164b38
 
+src/ov031/story_commands.c:
+    complete
+    .text       start:0x02164b38 end:0x02164c88
+    .rodata     start:0x02180af8 end:0x02180b78
+
 src/ov031/story_clear.c:
     complete
     .text       start:0x02174280 end:0x02174294

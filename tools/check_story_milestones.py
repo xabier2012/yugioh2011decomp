@@ -34,6 +34,7 @@ STAGES = (
     ("pit01", 0x92AF, 0x94E6, 0x94F7, 0x5516, 0x561A, None),
 )
 
+WEST_FLAG = 0x27E9
 GATE = 0x27E0
 COUNT = 46
 FLAGS = (
@@ -52,17 +53,23 @@ def fixed_date(cpu, pc, size, user):
 
 
 class Milestones(StoryReplay):
-    def prepare_events(self):
+    def prepare_events(self, *, stamp_west=True):
+        self.stamp_west = stamp_west
         self.profile = self.addr["gSaveProfile"]
         self.stamps = self.profile + 0x2ACC
         date = self.addr["RTC_GetDate"]
         self.cpu.hook_add(UC_HOOK_CODE, fixed_date, begin=date, end=date)
-        table = self.cpu.mem_read(self.addr["data_ov031_02180af8"], 128)
+        # The local initializer has an anonymous @number in the map.
+        # Follow the ARM literal load that supplies the stack copy.
+        load = self.addr["StoryCmd_SetMilestone"] + 8
+        insn = self.word(load)
+        expect("milestone table LDR", insn & 0xFFFF0000, 0xE59F0000)
+        table = self.cpu.mem_read(self.word(load + 8 + (insn & 0xFFF)), 128)
         expect("command 0x902 keys", struct.unpack("<32I", table), (*FLAGS, COUNT))
         expect("unset stamp", self.call("SaveEvent_OnDay", 1023, 0xFFFFFFFF, thumb=True) & 0xFFFFFF, 0xFFC000)
 
-    def verify(self, sites):
-        self.prepare_events()
+    def verify(self, sites, *, stamp_west=True):
+        self.prepare_events(stamp_west=stamp_west)
         self.sites = sites
         for stem in sorted(set(sites) | {stage[0] for stage in STAGES}):
             self.story_requests(stem, False)
@@ -238,18 +245,40 @@ class Milestones(StoryReplay):
             else:
                 value = 5 if key == COUNT else 1
                 b.expect(site.call, 0x902, key, value, start=site.key_offset)
-                events = () if key == COUNT else (266 + FLAGS.index(key),)
+                skip = key == COUNT or (key == WEST_FLAG and not self.stamp_west)
+                events = () if skip else (266 + FLAGS.index(key),)
                 if key == GATE:
                     events += (318,)
             b.finish()
             self.variables({**flags, key: value})
             self.events(events)
 
+    def west_boundaries(self, code):
+        # The threshold must still fire after the first flag. With an existing
+        # date, a normal update moves 266 behind 267. Skipping it keeps both.
+        b = self.branches
+        for prior in (False, True):
+            count = 21 if prior else 22
+            flags = {WEST_FLAG: 0, COUNT: count}
+            with self.event_case(f"West, existing date={prior}", flags):
+                if prior:
+                    self.cpu.mem_write(self.stamps + 266 * 3, b"\x01\x00\x00\x01\x40\x00")
+                self.cpu.mem_write(code + 0x561E, struct.pack("<H", WEST_FLAG))
+                self.cpu.mem_write(code + 0x5621, struct.pack("<H", 1))
+                b.expect(0x5623, 0x902, WEST_FLAG, 1, start=0x561D)
+                b.finish()
+                self.variables({WEST_FLAG: 1, COUNT: count})
+                if prior:
+                    self.events((267, 266) if self.stamp_west else (266, 267))
+                else:
+                    self.events((266, 297, 336) if self.stamp_west else (297, 336))
+
     def boundaries(self):
         # Change only the two literal operands in the loaded pit01 code buffer.
         # An unknown key still tests the counter. A set flag ignores even a clear.
         b = self.branches
         code = self.word(b.vm + 0x30)
+        self.west_boundaries(code)
         for key, value, gate, count, unlocked, events in (
             (GATE, 0, 1, 21, False, ()),
             (GATE, 1, 1, 22, False, (297, 336)),
@@ -292,12 +321,13 @@ def find_sites(files):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
+    parser.add_argument("--without-west-stamp", action="store_true", help="expect STAMP_WEST set to FALSE")
     args = parser.parse_args()
     files = pac.nitrofs_files((args.links[0] / "yugioh2011_eur.nds").read_bytes())
     sites = find_sites(files)
     for root in args.links:
-        Milestones(root, files).verify(sites)
-        print(f"{root} OK: 28 slot 3 branches, 7 scene endings, mode 11, 87 milestones in 31 scripts, 7 boundary cases")
+        Milestones(root, files).verify(sites, stamp_west=not args.without_west_stamp)
+        print(f"{root} OK: 28 slot 3 branches, 7 scene endings, mode 11, 87 milestones in 31 scripts, 9 boundary cases")
 
 
 if __name__ == "__main__":

@@ -170,7 +170,7 @@ func_ov031_02162b04 kind:function(arm,size=0x44) addr:0x02162b04
 func_ov031_02162b48 kind:function(arm,size=0x4) addr:0x02162b48
 func_ov031_02162b4c kind:function(arm,size=0x80) addr:0x02162b4c
 func_ov031_02162bcc kind:function(arm,size=0x28) addr:0x02162bcc
-func_ov031_02162bf4 kind:function(arm,size=0x14) addr:0x02162bf4
+Story_SetCommandResult kind:function(arm,size=0x14) addr:0x02162bf4
 func_ov031_02162c08 kind:function(arm,size=0x10) addr:0x02162c08
 func_ov031_02162c18 kind:function(arm,size=0x24) addr:0x02162c18
 func_ov031_02162c3c kind:function(arm,size=0x14) addr:0x02162c3c
@@ -311,10 +311,10 @@ func_ov031_02164900 kind:function(arm,size=0x10c) addr:0x02164900
 func_ov031_02164a0c kind:function(arm,size=0x4c) addr:0x02164a0c
 StoryChoice_Open kind:function(arm,size=0x94) addr:0x02164a58
 StoryChoice_OpenWithStars kind:function(arm,size=0x4c) addr:0x02164aec
-func_ov031_02164b38 kind:function(arm,size=0x1c) addr:0x02164b38
-func_ov031_02164b54 kind:function(arm,size=0x14) addr:0x02164b54
-func_ov031_02164b68 kind:function(arm,size=0x14) addr:0x02164b68
-func_ov031_02164b7c kind:function(arm,size=0x10c) addr:0x02164b7c
+StoryCmd_SetSubBg1Visible kind:function(arm,size=0x1c) addr:0x02164b38
+StoryCmd_SetVariable kind:function(arm,size=0x14) addr:0x02164b54
+StoryCmd_GetVariable kind:function(arm,size=0x14) addr:0x02164b68
+StoryCmd_SetMilestone kind:function(arm,size=0x10c) addr:0x02164b7c
 func_ov031_02164c88 kind:function(arm,size=0x10) addr:0x02164c88
 func_ov031_02164c98 kind:function(arm,size=0x10) addr:0x02164c98
 func_ov031_02164ca8 kind:function(arm,size=0x14) addr:0x02164ca8
@@ -669,7 +669,7 @@ StoryCaption_NewLine kind:function(arm,size=0x24) addr:0x02174968
 StoryCaption_Close kind:function(arm,size=0xc) addr:0x0217498c
 StoryCaption_CheckSkip kind:function(arm,size=0x60) addr:0x02174998
 func_ov031_021749f8 kind:function(arm,size=0x4c) addr:0x021749f8
-func_ov031_02174a44 kind:function(arm,size=0x48) addr:0x02174a44
+Story_SetSubBg1Visible kind:function(arm,size=0x48) addr:0x02174a44
 StoryCaption_Confirm kind:function(arm,size=0xbc) addr:0x02174a8c
 StoryCaption_ClearPanel kind:function(arm,size=0x6c) addr:0x02174b48
 StoryCaption_ClearPage kind:function(arm,size=0x68) addr:0x02174bb4
@@ -878,7 +878,7 @@ func_ov031_0217fd34 kind:function(arm,size=0x30) addr:0x0217fd34
 func_ov031_0217fd64 kind:function(arm,size=0x30) addr:0x0217fd64
 func_ov031_0217fd94 kind:function(arm,size=0xd44) addr:0x0217fd94
 data_ov031_02180ad8 kind:data(any) addr:0x02180ad8
-data_ov031_02180af8 kind:data(any) addr:0x02180af8
+@325 kind:data(any) addr:0x02180af8 local
 data_ov031_02180b78 kind:data(any) addr:0x02180b78
 data_ov031_02180ca0 kind:data(any) addr:0x02180ca0
 data_ov031_02180cb0 kind:data(any) addr:0x02180cb0

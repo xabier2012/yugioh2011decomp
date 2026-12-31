@@ -876,7 +876,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     [release in dae05](formats/rpg_ws.md#a-conditional-release-in-dae05).
     The [variable index](formats/rpg_ws.md#find-save-variable-reads-and-writes)
     distinguishes direct reads and writes from [milestones](formats/rpg_ws.md#story-milestones).
-    The VM check covers all 87 milestone calls in 31 scripts. The
+    The VM check covers all 87 milestone calls in 31 scripts. Overlay 31
+    now links the variable commands and milestone table from C. You can
+    [skip event 266](formats/rpg_ws.md#unlock-nico-without-dating-wests-event)
+    while preserving the flag that unlocks Nico. The
     `dae05` replay covers all four flag pairs through the region read
     and the background load. In
     [crs01](formats/rpg_ws.md#gate-models-in-crs01), 14 of 16 gate loads

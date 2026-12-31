@@ -1,6 +1,7 @@
 """Exercise both kch01 returns and the optional reward on a draw with West.
 
 Run tools/check_campaign_return.py build/eur build/eur/pac [--melonds C:/tools/melonDS.exe].
+Use --without-west-stamp instead of --melonds for the C edit with unchanged scripts.
 The linked duel engine runs out of cards on demand. The replay prompt,
 presentation and cleanup are skipped. The screen test stages the return.
 """
@@ -146,14 +147,14 @@ class Results(Milestones):
         expect("inventory after grant", self.cpu.mem_read(start, len(expected)) == expected, True)
         self.variables({3: 0, 4: result, 0x2728: 0, 0x27E9: 1, 0x27EA: int(not west),
                         flag: int(victory), 0x29EA + int(not west): int(not victory)})
-        self.events((266,) if west else ())
+        self.events((266,) if west and self.stamp_west else ())
 
 
-def check(link, files, invitation, opponent, edited):
+def check(link, files, invitation, opponent, edited, *, stamp_west=True):
     story, decks = prepare(link, files, invitation, opponent)
     _, recorder, decks = record_encounter(link, story, decks, 0, SEED)
     counter = Results(link, files)
-    counter.prepare_events()
+    counter.prepare_events(stamp_west=stamp_west)
     counter.outcomes = {}
     counter.unlocked = {}
     counter.invitation = invitation
@@ -170,7 +171,7 @@ def check(link, files, invitation, opponent, edited):
         next_visit = NextInvitation(link, files)
         next_visit.unlocked = counter.unlocked
         next_visit.story_requests("kch01", False)
-    print(f"ARM OK: event {invitation.event}, {opponent.name.decode()}, edited={edited}, "
+    print(f"ARM OK: event {invitation.event}, {opponent.name.decode()}, draw reward={edited}, stamp West={stamp_west}, "
           "loss, draw, win, once-only reward and progress", flush=True)
 
 
@@ -224,8 +225,15 @@ def draw_scene(edited):
     return inspect
 
 
-def run(link, edited, emulator):
+def run(link, edited, emulator, *, without_west_stamp=False):
     files = pac.nitrofs_files((link / ROM).read_bytes())
+    if without_west_stamp:
+        changed = pac.nitrofs_files((edited / ROM).read_bytes())
+        expect("unchanged NitroFS", changed == files, True)
+        for invitation in (WEST, NICO):
+            check(link, files, invitation, invitation, False)
+            check(edited, changed, invitation, invitation, False, stamp_west=False)
+        return
     changed = edited_files(files, edited)
     for invitation in (WEST, NICO):
         check(link, files, invitation, invitation, False)
@@ -242,6 +250,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path)
     parser.add_argument("edited", type=Path)
-    parser.add_argument("--melonds", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--melonds", type=Path)
+    mode.add_argument("--without-west-stamp", action="store_true", help="expect STAMP_WEST set to FALSE")
     args = parser.parse_args()
-    run(args.reference, args.edited, args.melonds)
+    run(args.reference, args.edited, args.melonds, without_west_stamp=args.without_west_stamp)

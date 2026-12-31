@@ -556,7 +556,9 @@ Unicorn 2.1.4. The first ROM supplies the scripts for all links.
 python tools/check_story_milestones.py build/eur build/eur/shift-ov031
 ```
 
-Overlay 31 dispatches 0x902 to 0x02164B7C. The table at 0x02180AF8
+Overlay 31 dispatches 0x902 to
+[StoryCmd_SetMilestone](../../src/ov031/story_commands.c) at 0x02164B7C.
+The table at 0x02180AF8
 contains 31 story flag IDs followed by 46. The handler clears bit 15
 of each table entry before comparing it with the requested ID.
 
@@ -575,10 +577,44 @@ of each table entry before comparing it with the requested ID.
 The replay starts at the argument setup for each of the 87 calls in
 31 scripts. It supplies January 2, 2000 to `RTC_GetDate` and checks
 the linked [event routines](../../src/main/save.c) against all 665
-three-byte stamps, starting with unset entries. Seven more cases
+three-byte stamps, starting with unset entries. Nine more cases
 change operands or initial state in memory. Setting 0x27E0 when the
 counter is already 22 records events 296, 318, 297 and 336 in that
 order. A set threshold bit prevents another pair at 23.
+
+#### Unlock Nico without dating West's event
+
+To keep the story flag but skip the date and order update for event
+266, change `#define STAMP_WEST TRUE` to `#define STAMP_WEST FALSE` in
+[story_commands.c](../../src/ov031/story_commands.c). Keep the key
+table in its original order. Removing a key would also disable its
+flag write and renumber subsequent events.
+
+Start with an unedited build and run the first two commands before
+changing the source.
+
+```sh
+ninja sha1
+python tools/check_story_milestones.py build/eur
+# Set STAMP_WEST to FALSE.
+ninja mod
+python tools/check_story_milestones.py build/eur/mod --without-west-stamp
+python tools/check_campaign_return.py build/eur build/eur/mod --without-west-stamp
+```
+
+The change applies to **both** writes of flag `0x27E9` by command
+`0x902`, at `kch01` +0x3B57 and `s_0010` +0x4C0D. With variable 46
+at 22 and its reward bit clear, the edited handler still records 297
+and 336. With an existing 266 followed by 267 and the flag clear,
+the original moves 266 to the end. The edit preserves both positions.
+
+The [return test](#award-spore-on-a-draw-with-west) runs the linked
+ARM code with the original scripts. A win, loss or draw against West
+still opens Nico's invitation. Both opponents keep their original
+card rewards. The checks inspect the in-memory profile with a fixed
+date and skip presentation. They do not test saving or reloading.
+
+Restore `STAMP_WEST` to `TRUE` and run `ninja sha1 mod`.
 
 #### How pit01 sets 0x27E0
 

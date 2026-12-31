@@ -888,6 +888,10 @@ and `--interval 1` on the faster link. The ARM check counts updates
 to the end of Klaus's line. Use `--confirm-caption tap` in the melonDS
 driver for the final pixels and return to the map.
 
+For the [std03 sound edit](formats/rpg_ws.md#skip-one-sound-request-in-std03),
+run `tools/check_story_cues.py` on the base build and add `--skip-348`
+on the mod build. Use `--inventory` only to check the direct calls in
+all scripts of the first ROM. The ARM check stops at the sound library.
 For a [dialogue confirmation edit](formats/rpg_ws.md#change-the-dialogue-confirmation-sound),
 run `tools/check_story_sound.py` on the affected links. Use
 `--menu-cue` for the 0x4A example. Run `tools/check_melonds_race.py`

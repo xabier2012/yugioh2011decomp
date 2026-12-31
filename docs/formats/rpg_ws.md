@@ -2357,6 +2357,58 @@ intercepted. The Windows melonDS trade checks the reward prefix and
 continuation. The awarded card varies, so the screen check excludes
 its name and does not measure individual updates.
 
+#### Skip one sound request in std03
+
+During the second visit to `std03` in the ending sequence, the script
+requests cue 348 at 0x4A0F, waits 34 ticks, requests 349 at 0x4A1B
+and waits another 120 ticks. To skip just the first request, change
+`PLAY_CUE_348` from `TRUE` to `FALSE` in
+[story_sound_commands.c](../../src/ov031/story_sound_commands.c).
+
+```sh
+ninja sha1
+python tools/check_story_cues.py build/eur
+# Set PLAY_CUE_348 to FALSE.
+ninja mod
+python tools/check_story_cues.py build/eur/mod --skip-348
+python tools/check_story_sound.py build/eur/mod
+```
+
+The filter applies to command 0x980 by ID in every script. Add
+`--inventory` to the first Python command to scan all 97 scripts.
+Among 1,340 direct calls to the wrapper, these are the only two
+using 348 or 349. Check again if you change the scripts. Calling
+[Story_PlayCue](../../src/ov031/story_sound.c) directly with 348 still
+works, as does command 0x982 with that ID.
+
+The [ARM test](../../tools/check_story_cues.py) starts at 0x4A0C.
+It checks the library requests, runs the countdown including a held
+tick and stops at the second wait. The edited command grows from 16
+to 24 bytes. The shared cue routine moves from 0x0217796C to 0x02177974.
+
+In melonDS 1.1 the edited build continued from the second std03 visit
+(bg16) to pit01 (bg72). The temporary English save started on std03
+with flags 0x2959 through 0x295E and 0x271F through 0x2725 set. This
+checks scene progression only.
+
+Restore `PLAY_CUE_348` to `TRUE` and run `ninja sha1 mod`.
+
+| Command | Arguments | Observed behavior at the library boundary |
+| --- | --- | --- |
+| 0x980 | cue | Start the cue and apply four defaults. |
+| 0x981 | unused | Stop group 0x08F00001 with zero delay. |
+| 0x982 | cue, option | Start the cue with the supplied option, skipping the defaults. |
+| 0x983 | cue, frames | Send a stop request for that ID. |
+| 0x984, 0x98A | ID, level | Both send the same three arguments, ending in zero. |
+| 0x985, 0x986 | track, plus two options for 0x986 | Request the track with flags 0x2001 and remember it at field +0x768. Any nonzero high nibble stops group 0x08F00000 and stores -1 instead. |
+| 0x987 | none | Stop group 0x08F00000 without clearing the remembered ID. |
+| 0x988, 0x989 | none, or frames for 0x989 | Stop the remembered track over 60 frames or the supplied duration. |
+| 0x98B | cue, value | Forward only the low byte of the value. |
+
+The tests intercept the sound library. The meaning of the options,
+the parameter in 0x98B and the two bytes cleared by 0x985 and 0x986
+remains open. These checks do not establish audible output.
+
 #### Change the dialogue confirmation sound
 
 In [story_caption.c](../../src/ov031/story_caption.c), change

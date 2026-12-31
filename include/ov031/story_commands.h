@@ -11,4 +11,17 @@ void StoryCmd_SetVariable(const s32 *args);
 void StoryCmd_GetVariable(const s32 *args);
 void StoryCmd_SetMilestone(const s32 *args);
 
+void StoryCmd_PlayCue(const s32 *args);
+void StoryCmd_StopCueGroup(const s32 *args);
+void StoryCmd_StartCue(const s32 *args);
+void StoryCmd_StopCue(const s32 *args);
+void StoryCmd_SetCueLevel(const s32 *args);
+void StoryCmd_PlayTrack(const s32 *args);
+void StoryCmd_PlayTrackWithOptions(const s32 *args);
+void StoryCmd_StopTrackGroup(const s32 *args);
+void StoryCmd_FadeTrack(const s32 *args);
+void StoryCmd_FadeTrackOver(const s32 *args);
+void StoryCmd_SetTrackLevel(const s32 *args);
+void StoryCmd_SetCueParameter(const s32 *args);
+
 #endif // OV031_STORY_COMMANDS_H

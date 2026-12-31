@@ -160,7 +160,7 @@ class MapEntry:
             self.step(0x985, 39)
         finally:
             cpu.hook_del(hook)
-        expect("music request", requests, [(39, 0x2001, 0, 0, self.story.addr["func_ov031_021777f0"] + 0x28)])
+        expect("music request", requests, [(39, 0x2001, 0, 0, self.story.addr["Story_PlayTrack"] + 0x28)])
 
     def extra_layer(self):
         b = self.b

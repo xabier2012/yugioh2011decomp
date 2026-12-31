@@ -722,6 +722,51 @@ The verifier counts ten additional copies, including duplicates, and
 checks coverage against the whole collection. The deck selection byte
 at +0x2815 returns to 1 while stock at +0x3326 stays zero.
 
+## Set separate discounts for two boosters
+
+In [shop_list.c](../../src/ov010/shop_list.c), each pack has its own
+price and minimum collection percentage. The shop counts acquired
+cards in that pack, rounds down to a whole percent and applies the
+price at or above the minimum. Below it, the price returns to 150 DP.
+Zero makes the new price immediate. The compiler checks that the price
+fits in the unsigned 16-bit field and the percentage is within 0–100.
+The example uses prices that fit the shop display.
+
+| Setting | Original | Example |
+| --- | ---: | ---: |
+| `SHOP_PACK_6_PRICE` | 150 | 100 |
+| `SHOP_PACK_6_MIN_PERCENT` | 0 | 12 |
+| `SHOP_PACK_32_PRICE` | 150 | 100 |
+| `SHOP_PACK_32_MIN_PERCENT` | 0 | 10 |
+
+Buy one RISE OF DESTINY booster, one Synchro Awaken!! booster and
+Dragon's Roar. The first order costs 2,300 DP. Restart with the same
+save and buy one booster from each box again.
+
+| Box | Acquired after the first order | Minimum | Second price |
+| --- | --- | ---: | ---: |
+| RISE OF DESTINY (6) | 5/53 (9%) | 12% | 150 DP |
+| Synchro Awaken!! (32) | 5/50 or 6/50 (10% or 12%) | 10% | 100 DP |
+
+The deck and Synchro share card ID 4088. Drawing it in the booster
+gives two copies but counts only once. Either draw unlocks the discount.
+The second order costs 250 DP and leaves 450 DP.
+
+```sh
+ninja mod
+python tools/check_shop_list.py build/eur/mod --price 100 --min-percent 12 --price32 100 --min-percent32 10
+python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod --split --reopen-price 150 --reopen-price32 100
+# Restore both prices to 150 and both minimums to zero.
+ninja sha1 mod
+```
+
+The ARM check crosses each threshold separately and tests both together.
+It checks both row prices and saved percentages, the cart total, an
+exact balance and a balance one DP short. The English melonDS route
+checks both unit prices because swapping the discounts would give the
+same total. Both overrides together add 56 bytes to
+`ShopList_UpdateCompletion` in the mod build.
+
 ## Reprice a booster after a pack edit
 
 Moving an acquired card out of a pack can remove a collection discount

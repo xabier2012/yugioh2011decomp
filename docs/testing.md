@@ -1068,6 +1068,12 @@ with the same 9% discount in both builds. Add `--melonds C:/tools/melonDS.exe`
 to compare the visible percentages, prices and purchases from identical
 starting saves, then verify both updated profiles through the ARM loader.
 
+For [independent booster prices](formats/save.md#set-separate-discounts-for-two-boosters),
+add `--price32 100 --min-percent32 10` to the shop list check with
+`--price 100 --min-percent 12`. Run the purchase check with
+`--split --reopen-price 150 --reopen-price32 100`. The two price
+options describe the expected unit prices on the second visit.
+
 For the [collection discount](formats/save.md#discount-a-booster-as-the-collection-grows),
 run `python tools/check_shop_list.py build/eur/mod --price 100 --min-percent 9`
 and `python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod --split --reopen-price 100`.

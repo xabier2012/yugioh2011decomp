@@ -8,10 +8,17 @@
 #include "heap.h"
 #include "save.h"
 
-// The original row builder sets all booster prices before this pass.
+// Each box uses its own collection percentage. Zero applies the price immediately.
 #define SHOP_PACK_6_PRICE 150
-// Apply the price once this share of the pack has been collected.
 #define SHOP_PACK_6_MIN_PERCENT 0
+#define SHOP_PACK_32_PRICE 150
+#define SHOP_PACK_32_MIN_PERCENT 0
+#if SHOP_PACK_32_MIN_PERCENT < 0 || SHOP_PACK_32_MIN_PERCENT > 100
+#error SHOP_PACK_32_MIN_PERCENT must be between 0 and 100
+#endif
+#if SHOP_PACK_6_PRICE < 0 || SHOP_PACK_6_PRICE > 65535 || SHOP_PACK_32_PRICE < 0 || SHOP_PACK_32_PRICE > 65535
+#error Booster prices must fit in a ShopRow price field
+#endif
 #if SHOP_PACK_6_MIN_PERCENT < 0 || SHOP_PACK_6_MIN_PERCENT > 100
 #error SHOP_PACK_6_MIN_PERCENT must be between 0 and 100
 #endif
@@ -24,6 +31,13 @@ typedef struct {
 
 #define SHOP_PROFILE ((ShopProfile *)gSaveProfile)
 
+#if SHOP_PACK_6_PRICE != 150 || SHOP_PACK_32_PRICE != 150
+static inline void ApplyBoosterPrice(ShopRow *row, s32 minimum, u16 price)
+{
+    row->price = row->percent >= minimum ? price : 150;
+}
+#endif
+
 void ShopList_UpdateCompletion(ShopList *list)
 {
     s32 i = 0;
@@ -34,11 +48,6 @@ void ShopList_UpdateCompletion(ShopList *list)
         s32 pack = list->rows[i].pack;
         s32 owned = 0;
 
-#if SHOP_PACK_6_PRICE != 150 && SHOP_PACK_6_MIN_PERCENT == 0
-        if (pack == 6) {
-            list->rows[i].price = SHOP_PACK_6_PRICE;
-        }
-#endif
         if (pack < CARD_PACK_ALL + 1) {
             Card_ListPackCards(pack, cards, CARD_RECORD_COUNT);
             for (j = 0; cards[j] != 0; j++) {
@@ -48,9 +57,14 @@ void ShopList_UpdateCompletion(ShopList *list)
             }
             list->rows[i].percent = j == 0 ? 0 : owned * 100 / j;
             SHOP_PROFILE->packs[list->rows[i].pack - 1][2] = list->rows[i].percent;
-#if SHOP_PACK_6_PRICE != 150 && SHOP_PACK_6_MIN_PERCENT > 0
+#if SHOP_PACK_6_PRICE != 150
             if (pack == 6) {
-                list->rows[i].price = list->rows[i].percent >= SHOP_PACK_6_MIN_PERCENT ? SHOP_PACK_6_PRICE : 150;
+                ApplyBoosterPrice(&list->rows[i], SHOP_PACK_6_MIN_PERCENT, SHOP_PACK_6_PRICE);
+            }
+#endif
+#if SHOP_PACK_32_PRICE != 150
+            if (pack == 32) {
+                ApplyBoosterPrice(&list->rows[i], SHOP_PACK_32_MIN_PERCENT, SHOP_PACK_32_PRICE);
             }
 #endif
         } else {

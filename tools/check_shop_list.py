@@ -111,7 +111,7 @@ class ShopList(Shop):
             expect(f"acquisition flag {cid}", self.call("Card_TestFlag4", cid), int(copies[cid] > 0))
         print(f"Deck {pack}, selection {selected}: {main} main, {extra} extra, {copies.total()} delivered")
 
-    def build_rows(self, total, fifth, price, deck_price, age=0):
+    def build_rows(self, total, fifth, price, deck_price, age=0, price32=150):
         self.reset(total)
         self.cpu.mem_write(self.profile + PACKS + 60 * 4, bytes(21 * 4))
         self.cpu.mem_write(self.profile + 0x3324, bytes([1, age]))
@@ -135,7 +135,7 @@ class ShopList(Shop):
         for i, pack in enumerate(packs):
             row = ROWS + i * STRIDE
             expect(f"row {i}", self.read(row, 2), pack)
-            cost = {6: price, 61: deck_price, 63: 2000}.get(pack, 150)
+            cost = {6: price, 32: price32, 61: deck_price, 63: 2000}.get(pack, 150)
             expect(f"price {pack}", self.read(row + 8, 2), cost)
             expect(f"coverage {pack}", self.read(row + 4), 0xFFFFFFFF if pack == deck else 0)
         return packs
@@ -151,7 +151,7 @@ class ShopList(Shop):
         self.cpu.emu_start(base + 0x40C, stop, count=10)
         expect(f"checkout with {balance} DP", self.cpu.reg_read(UC_ARM_REG_PC), stop)
 
-    def cart(self, packs, price, deck_price):
+    def cart(self, packs, price, deck_price, price32=150):
         def total(value):
             self.call("ShopList_UpdateTotal", WORK, thumb=False)
             expect("cart", self.read(WORK + 0x10A8), value)
@@ -171,9 +171,9 @@ class ShopList(Shop):
         self.cpu.mem_write(ROWS + STRIDE * index + 0x14, bytes(4))
         second = ROWS + STRIDE * packs.index(32) + 0x10
         self.cpu.mem_write(second, b"\x01")
-        total(price + 150 + deck_price)
-        self.checkout(price + 150 + deck_price - 1, False)
-        self.checkout(price + 150 + deck_price, True)
+        total(price + price32 + deck_price)
+        self.checkout(price + price32 + deck_price - 1, False)
+        self.checkout(price + price32 + deck_price, True)
         self.cpu.mem_write(second, b"\x00")
         total(price + deck_price)
         self.checkout(price + deck_price - 1, False)
@@ -237,34 +237,41 @@ class ShopList(Shop):
                 expect("fresh box", self.read(row + 0xC, 2), 50)
                 expect(f"reopened counters {pack}", self.read(row + 0x28), expected[PACKS + (pack - 1) * 4 + 1])
 
-    def coverage_price(self, price, minimum, deck_price):
-        """Cross the threshold in both directions with one booster from each box selected."""
-        packs = self.build_rows(50, False, 150 if minimum else price, deck_price)
-        first = ROWS + STRIDE * packs.index(6)
-        second = ROWS + STRIDE * packs.index(32)
-        for row in (first, second):
+    def coverage_price(self, prices, minimums, deck_price):
+        """Cross each threshold separately with one booster from each box selected."""
+        initial = [150 if m else p for p, m in zip(prices, minimums)]
+        packs = self.build_rows(50, False, initial[0], deck_price, price32=initial[1])
+        boxes = (6, 32)
+        pools = []
+        for pack, count in zip(boxes, (53, 50)):
+            row = ROWS + STRIDE * packs.index(pack)
             self.cpu.mem_write(row + 0x10, b"\x01")
-        count = self.call("Card_ListPackCards", 6, self.allocation, 4306, limit=3000000)
-        expect("RISE card pool", count, 53)
-        cards = struct.unpack("<53I", self.cpu.mem_read(self.allocation, 53 * 4))
-        indices = [self.call("Card_GetPropIndex", cid) for cid in cards]
-        boundary = (count * minimum + 99) // 100 if minimum else 5
-        for owned in (boundary - 1, boundary, min(count, boundary + 1), boundary - 1):
+            size = self.call("Card_ListPackCards", pack, self.allocation, 4306, limit=3000000)
+            expect(f"pack {pack} pool", size, count)
+            cards = struct.unpack(f"<{count}I", self.cpu.mem_read(self.allocation, count * 4))
+            pools.append([self.call("Card_GetPropIndex", cid) for cid in cards])
+        expect("independent pools", set(pools[0]).isdisjoint(pools[1]), True)
+        a, b = [(len(pool) * m + 99) // 100 if m else 5 for pool, m in zip(pools, minimums)]
+        for owned in ((a - 1, b - 1), (a, b - 1), (a, b), (a - 1, b), (a + 1, b + 1), (a - 1, b - 1)):
             flags = bytearray(4306)
-            for index in indices[:owned]:
-                flags[index] = 1
+            for pool, count in zip(pools, owned):
+                for index in pool[:count]:
+                    flags[index] = 1
             self.cpu.mem_write(self.profile + 0x116F, bytes(flags))
             self.call("ShopList_UpdateCompletion", WORK, thumb=False, limit=12000000)
-            percent = owned * 100 // count
-            unit = price if percent >= minimum else 150
-            expect("displayed coverage", self.read(first + 4), percent)
-            expect("saved coverage", self.read(self.profile + PACKS + 22, 1), percent)
-            expect(f"RISE at {percent}%", self.read(first + 8, 2), unit)
-            expect("Synchro price", self.read(second + 8, 2), 150)
+            total = 0
+            for pack, pool, count, price, minimum in zip(boxes, pools, owned, prices, minimums):
+                percent = min(count, len(pool)) * 100 // len(pool)
+                unit = price if percent >= minimum else 150
+                row = ROWS + STRIDE * packs.index(pack)
+                expect(f"pack {pack} coverage", self.read(row + 4), percent)
+                expect("saved coverage", self.read(self.profile + PACKS + 4 * (pack - 1) + 2, 1), percent)
+                expect(f"pack {pack} at {percent}%", self.read(row + 8, 2), unit)
+                total += unit
             self.call("ShopList_UpdateTotal", WORK, thumb=False)
-            expect("repeat cart", self.read(WORK + 0x10A8), unit + 150)
-            self.checkout(unit + 149, False)
-            self.checkout(unit + 150, True)
+            expect("repeat cart", self.read(WORK + 0x10A8), total)
+            self.checkout(total - 1, False)
+            self.checkout(total, True)
 
     def random(self):
         seed = 0xFFFFFFFF
@@ -283,25 +290,30 @@ def main():
     parser.add_argument("--deck-price", type=int, choices=(2000, 1000), default=2000)
     parser.add_argument("--by-pack", action="store_true", help="expect counters indexed by available pack ID")
     parser.add_argument("--min-percent", type=int, default=0, help="minimum pack 6 coverage for --price")
+    parser.add_argument("--price32", type=int, choices=(150, 100), default=150)
+    parser.add_argument("--min-percent32", type=int, default=0, help="minimum pack 32 coverage for --price32")
     args = parser.parse_args()
-    if not 0 <= args.min_percent <= 100:
-        parser.error("--min-percent must be between 0 and 100")
+    minimums = (args.min_percent, args.min_percent32)
+    if not all(0 <= m <= 100 for m in minimums):
+        parser.error("minimum percentages must be between 0 and 100")
     initial = 150 if args.min_percent else args.price
+    initial32 = 150 if args.min_percent32 else args.price32
     for link in args.links:
         shop = ShopList(link)
-        shop.build_rows(49, False, initial, args.deck_price)
-        shop.build_rows(50, False, initial, args.deck_price, age=10)
+        shop.build_rows(49, False, initial, args.deck_price, price32=initial32)
+        shop.build_rows(50, False, initial, args.deck_price, age=10, price32=initial32)
         for fifth in (False, True):
-            packs = shop.build_rows(50, fifth, initial, args.deck_price, age=9)
+            packs = shop.build_rows(50, fifth, initial, args.deck_price, age=9, price32=initial32)
             shop.counter_writes(packs, args.by_pack)
-            shop.build_rows(50, fifth, initial, args.deck_price, age=9)
-            shop.cart(packs, initial, args.deck_price)
+            shop.build_rows(50, fifth, initial, args.deck_price, age=9, price32=initial32)
+            shop.cart(packs, initial, args.deck_price, initial32)
             if not fifth:
                 shop.collection(packs)
-        shop.coverage_price(args.price, args.min_percent, args.deck_price)
+        shop.coverage_price((args.price, args.price32), minimums, args.deck_price)
         shop.random()
         shop.structure_decks(args.rom)
         print(f"{link} OK: 21 deck loads, pack 6 at {args.price} DP from {args.min_percent}%, "
+              f"pack 32 at {args.price32} DP from {args.min_percent32}%, "
               f"Dragon's Roar at {args.deck_price} DP, "
               f"counters by {'pack' if args.by_pack else 'row'}, rotation, collection, mixed cart, checkout and RNG")
 

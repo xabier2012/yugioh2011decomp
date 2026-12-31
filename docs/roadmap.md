@@ -1033,7 +1033,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     now reaches the saved collection with duplicates. [Independent tiers for two boxes](formats/save.md#set-different-rarities-for-two-boxes)
     cover packs 6 and 32 with Dragon's Roar. The [collection discount](formats/save.md#discount-a-booster-as-the-collection-grows)
     covers a second boot in melonDS. Both boxes refill and the deck
-    stays sold out. [Purchase writeback](formats/save.md#save-booster-counters-by-pack-id)
+    stays sold out. [Separate thresholds](formats/save.md#set-separate-discounts-for-two-boosters)
+    let the two boxes earn discounts independently. [Purchase writeback](formats/save.md#save-booster-counters-by-pack-id)
     now links from C. The [next purchase](formats/save.md#check-the-fifth-card-on-the-next-purchase)
     can finish the RISE collection with 52 cards acquired. The
     [Card List threshold](formats/save.md#change-when-a-booster-gets-a-card-list)

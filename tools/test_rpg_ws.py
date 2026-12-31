@@ -951,6 +951,7 @@ def bike_template():
         ip, address = 0x3C1A + 9 * i, 0x2A7C + 60 * i
         struct.pack_into("<BHBHBh", code, ip, 0xB8, address, 0xBB, 0x42D8 + 14 * i, 0xE9, 0x203C - ip - 9)
         struct.pack_into("<3H", data, address - 8, 37 + i, 0, row)
+        struct.pack_into("<7H", data, address - 8 + 0x2E, 12 + i, *range(4010, 4016))
     return ws.Script(base.source, 0, bytes(code), bytes(data))
 
 
@@ -961,11 +962,12 @@ def test_bike_and_campaign_opponents_are_independent(tmp_path):
     ws.export(source, folder)
     table = folder / "bik01_duels.csv"
     header = "event,opponent\n"
-    assert table.read_text() == header + "780,Richard\n790,Globe\n800,Lagoon Noula\n"
+    assert table.read_text() == "event,opponent,after_win\n780,Richard,memory\n790,Globe,memory\n800,Lagoon Noula,memory\n"
     ws.build(source, folder, output)
     assert source.read_bytes() == output.read_bytes()
     with pytest.raises(ValueError, match="overwrite"):
         ws.build(source, folder, table)
+    # Older two-column tables still edit only the opponent.
     table.write_text(header + "800,Globe\n780,Lagoon Noula\n790,Richard\n")
     (folder / "campaign_duels.csv").write_text(header + "10,Nico\n20,Nico\n")
     ws.build(source, folder, output)
@@ -984,6 +986,54 @@ def test_bike_rejects_bad_rows(rows):
     script = bike_template()
     with pytest.raises(ValueError, match="bik01_duels.csv"):
         ws.build_campaign_duels(script, script.code, script.data, io.StringIO("event,opponent\n" + rows), ws.BIK01)
+
+
+@pytest.mark.parametrize("event, selector", [(780, 0x2AA2), (790, 0x2ADE), (800, 0x2B1A)])
+def test_bike_route_belongs_to_the_invitation(event, selector):
+    script = bike_template()
+    rows = ["event,opponent,after_win"]
+    for key in (780, 790, 800):
+        rows.append(f"{key},Globe,{'shop' if key == event else 'memory'}")
+    edited = ws.build_campaign_duels(script, script.code, script.data, io.StringIO("\n".join(rows)), ws.BIK01)
+    expected = bytearray(script.data)
+    expected[0x2A78] = expected[0x2AF0] = 27
+    expected[selector] = 0
+    assert edited == expected
+
+
+def test_bike_rejects_invalid_routes():
+    script = bike_template()
+    header = "event,opponent,after_win\n"
+    for row in ("780,Richard", "780,Richard,other", "780,Richard,memory,shop"):
+        with pytest.raises(ValueError, match="bik01_duels.csv line 2"):
+            ws.build_campaign_duels(script, script.code, script.data, io.StringIO(header + row), ws.BIK01)
+    with pytest.raises(ValueError, match="header"):
+        ws.build_campaign_duels(script, script.code, script.data, io.StringIO(header))
+    rows = "780,Richard\n790,Globe\n800,Lagoon Noula\n"
+    for offset, error in ((0x2AA2, "conflicting memory"), (0x2AA4, "disabled memory")):
+        data = bytearray(script.data)
+        struct.pack_into("<H", data, offset, 0xFFFF)
+        table = io.StringIO(header + "780,Richard,memory\n")
+        with pytest.raises(ValueError, match=error):
+            ws.build_campaign_duels(script, script.code, data, table, ws.BIK01)
+        legacy = io.StringIO("event,opponent\n" + rows)
+        assert ws.build_campaign_duels(script, script.code, data, legacy, ws.BIK01) == data
+
+
+def test_bike_reexport_preserves_nonstandard_selectors(tmp_path):
+    script = bike_template()
+    source, folder, output = tmp_path / "duel01.lzws", tmp_path / "edit", tmp_path / "out"
+    data = bytearray(script.data)
+    data[0x2AA2] = 0
+    source.write_bytes(ws.Script(script.source, 0, script.code, bytes(data)).pack())
+    ws.export(source, folder)
+    table = folder / "bik01_duels.csv"
+    assert table.read_text().splitlines()[0] == "event,opponent"
+    ws.build(source, folder, output)
+    assert source.read_bytes() == output.read_bytes()
+    table.write_text("event,opponent,after_win\n780,Richard,memory\n")
+    with pytest.raises(ValueError, match="unexpected memory"):
+        ws.build(source, folder, output)
 
 
 def test_bike_rejects_conflicting_inputs():

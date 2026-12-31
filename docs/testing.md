@@ -734,6 +734,12 @@ on the isolated event 780 edit. It checks the original and edited
 openings of all three bike shop invitations. In melonDS compare
 Richard's invitation and the next opponent panel with the same save.
 
+To check [the bike shop win route](formats/rpg_ws.md#return-to-the-bike-shop-after-a-win),
+run `python tools/check_bik01_return.py build/eur build/eur/pac/yugioh2011_eur.nds`
+with only event 780 set to `shop`. Compare the memory board with the
+direct return in melonDS using the same five-card opening win.
+Choose a hand in the turn contest and decline the replay.
+
 For [Richard's reply by DP balance](formats/rpg_ws.md#choose-a-reply-by-dp-balance),
 run `tools/check_story_bik01.py` with `--table` before packing and
 `--new-rom` on the isolated edit. Compare the seven preview images.

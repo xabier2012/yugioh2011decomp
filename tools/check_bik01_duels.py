@@ -15,12 +15,12 @@ import rpg_ws
 from check_deck_redirect import (
     SEED,
     Encounter,
-    StoryDuel,
     StoryOpening,
     record_encounter,
 )
 from check_display_cells import expect
 from check_rpg_paths import RETURN
+from check_shop_return import Encounter as ReturningDuel
 from check_story_rewards import presentation
 from unicorn.arm_const import UC_ARM_REG_R0
 
@@ -34,7 +34,7 @@ PANELS = {
 }
 
 
-class BikeDuel(StoryDuel):
+class BikeDuel(ReturningDuel):
     field_script = "bik01"
 
     def menu(self, slots, cancel):

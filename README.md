@@ -66,7 +66,8 @@ and verify that Continue preserves an existing profile.
 and [see a starter edit in the opening hand](docs/formats/cards.md#follow-a-starter-into-a-duel).
 You can also [borrow Narumi's deck for one duel](docs/formats/cards.md#borrow-narumis-deck-for-one-duel)
 or [face Nico after West's invitation](docs/formats/rpg_ws.md#change-the-opponent-after-wests-invitation).
-[Choose the rival for each bike shop invitation](docs/formats/rpg_ws.md#change-the-opponent-after-richards-invitation).
+[Choose the rival for each bike shop invitation](docs/formats/rpg_ws.md#change-the-opponent-after-richards-invitation)
+and [return directly after a win](docs/formats/rpg_ws.md#return-to-the-bike-shop-after-a-win).
 [Give the player Spore on a draw with West](docs/formats/rpg_ws.md#award-spore-on-a-draw-with-west).
 
 The long-term goal is a fully editable project in

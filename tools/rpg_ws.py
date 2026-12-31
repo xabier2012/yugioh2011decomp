@@ -1039,6 +1039,7 @@ class DuelGroup:
     # Event, instruction, record address, return path address, record ID.
     events: tuple[tuple[int, int, int, int, int], ...]
     opponents: dict[str, int]
+    memory_selectors: dict[int, int] | None = None
 
 
 CAMPAIGN = DuelGroup(
@@ -1050,9 +1051,11 @@ BIK01 = DuelGroup(
     "bik01_duels.csv",
     ((780, 0x3C1A, 0x2A7C, 0x42D8, 37), (790, 0x3C23, 0x2AB8, 0x42E6, 38), (800, 0x3C2C, 0x2AF4, 0x42F4, 39)),
     {"Richard": 47, "Globe": 27, "Lagoon Noula": 28},
+    {780: 12, 790: 13, 800: 14},
 )
 DUEL_GROUPS = (CAMPAIGN, BIK01)
 CAMPAIGN_FIELDS = ["event", "opponent"]
+SHOP_ROUTES = [*CAMPAIGN_FIELDS, "after_win"]
 
 
 def campaign_duels(script: Script, group: DuelGroup = CAMPAIGN) -> dict[int, tuple[int, str]]:
@@ -1073,18 +1076,34 @@ def campaign_duels(script: Script, group: DuelGroup = CAMPAIGN) -> dict[int, tup
     return rows
 
 
+def set_win_route(output: bytearray, offset: int, selector: int, route: str) -> None:
+    """The memory board belongs to the event, even when the opponent changes."""
+    if route not in ("memory", "shop"):
+        raise ValueError("expected memory or shop")
+    if struct.unpack_from("<H", output, offset + 0x2E)[0] != selector:
+        raise ValueError("conflicting memory game selector in data.bin")
+    if route == "memory" and output[offset + 0x30:offset + 0x32] == b"\xff\xff":
+        raise ValueError("disabled memory game key in data.bin")
+    if route == "shop":
+        struct.pack_into("<H", output, offset + 0x2E, 0)
+
+
 def build_campaign_duels(script: Script, code: bytes, data: bytes, stream: TextIO, group: DuelGroup = CAMPAIGN) -> bytes:
     rows = campaign_duels(script, group)
     if not rows or any(code[ip:ip + 9] != script.code[ip:ip + 9] for _, ip, *_ in group.events):
         raise ValueError(f"{group.filename}: campaign duel calls differ from the template")
     reader = csv.reader(stream, strict=True)
-    if next(reader, None) != CAMPAIGN_FIELDS:
-        raise ValueError("expected CSV header event,opponent")
+    header = next(reader, None)
+    if header != CAMPAIGN_FIELDS and not (group.memory_selectors and header == SHOP_ROUTES):
+        optional = " with optional after_win" if group.memory_selectors else ""
+        raise ValueError(f"{group.filename}: expected CSV header event,opponent{optional}")
     output = bytearray(data)
     for line, row in enumerate(reader, 2):
         try:
-            event, opponent = row
-            entry = rows.pop(int(event), None)
+            if len(row) != len(header):
+                raise ValueError(f"expected {len(header)} fields")
+            event, opponent = int(row[0]), row[1]
+            entry = rows.pop(event, None)
             if entry is None:
                 raise ValueError("unknown or duplicate campaign event")
             if opponent not in group.opponents:
@@ -1092,6 +1111,11 @@ def build_campaign_duels(script: Script, code: bytes, data: bytes, stream: TextI
             offset, _ = entry
             if data[offset:offset + 6] != script.data[offset:offset + 6]:
                 raise ValueError("conflicting campaign duel in data.bin")
+            if header == SHOP_ROUTES:
+                selector = group.memory_selectors[event]
+                if struct.unpack_from("<H", script.data, offset + 0x2E)[0] != selector:
+                    raise ValueError("unexpected memory game selector in template")
+                set_win_route(output, offset, selector, row[2])
             struct.pack_into("<H", output, offset + 4, group.opponents[opponent])
         except ValueError as error:
             raise ValueError(f"{group.filename} line {line}: {error}") from error
@@ -1105,7 +1129,6 @@ SHOP_DUELS = (
     (760, "Narumi", 0x3C08, 0x2A04, 10),
     (770, "Salida Noula", 0x3C11, 0x2A40, 11),
 )
-SHOP_ROUTES = ["event", "opponent", "after_win"]
 SHOP_FIELDS = [*SHOP_ROUTES, "first_turn", "shuffle_seed"]
 SHOP_STARTERS = {"player": 0, "opponent": 1}
 
@@ -1144,14 +1167,7 @@ def build_shop_duels(script: Script, code: bytes, data: bytes, stream: TextIO) -
             if entry is None or entry[0] != name:
                 raise ValueError("unknown, duplicate or changed shop opponent")
             _, offset, selector = entry
-            if route not in ("memory", "shop"):
-                raise ValueError("expected memory or shop")
-            if struct.unpack_from("<H", data, offset + 0x2E)[0] != selector:
-                raise ValueError("conflicting memory game selector in data.bin")
-            if route == "memory" and data[offset + 0x30:offset + 0x32] == b"\xff\xff":
-                raise ValueError("disabled memory game key in data.bin")
-            if route == "shop":
-                struct.pack_into("<H", output, offset + 0x2E, 0)
+            set_win_route(output, offset, selector, route)
             if header == SHOP_FIELDS:
                 first, seed = row[3:]
                 if first not in ("default", *SHOP_STARTERS):
@@ -1372,8 +1388,15 @@ def export(source: Path, output: Path, *, paths_only: bool = False, labels_only:
                     continue
                 with (folder / group.filename).open("x", encoding="utf-8", newline="") as stream:
                     writer = csv.writer(stream, lineterminator="\n")
-                    writer.writerow(CAMPAIGN_FIELDS)
-                    writer.writerows((event, name) for event, (_, name) in campaign.items())
+                    # Keep a two-column export for layouts with nonstandard or disabled boards.
+                    routes = group.memory_selectors and all(
+                        struct.unpack_from("<H", script.data, offset + 0x2E)[0] == group.memory_selectors[event]
+                        and script.data[offset + 0x30:offset + 0x32] != b"\xff\xff"
+                        for event, (offset, _) in campaign.items()
+                    )
+                    writer.writerow(SHOP_ROUTES if routes else CAMPAIGN_FIELDS)
+                    for event, (_, name) in campaign.items():
+                        writer.writerow((event, name, "memory") if routes else (event, name))
             shop = shop_duels(script)
             if shop:
                 with (folder / "shop_duels.csv").open("x", encoding="utf-8", newline="") as stream:

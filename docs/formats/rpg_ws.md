@@ -43,7 +43,8 @@ for recognized labels, backgrounds, pickups and race calls.
 * [`campaign_duels.csv`](#change-the-opponent-after-wests-invitation) selects
   West or Nico for the two `kch01` invitations.
 * [`bik01_duels.csv`](#change-the-opponent-after-richards-invitation) selects
-  Richard, Globe or Lagoon Noula for each of the three `bik01` invitations.
+  Richard, Globe or Lagoon Noula for each of the three `bik01` invitations
+  and controls [where a win leads](#return-to-the-bike-shop-after-a-win).
 * [`shop_duels.csv`](#choose-who-starts-a-shop-duel) sets the opening turn,
   shuffle seed and [route after a win](#return-to-the-shop-after-a-win)
   for each shop opponent.
@@ -5242,13 +5243,13 @@ python tools/rpg_ws.py export extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/duel01.l
 ```
 
 In `../bike-test/RPG_SCRIPT_J/duel01.lzws/bik01_duels.csv`, replace
-`780,Richard` with `780,Globe`. Leave the other two rows as exported.
+`780,Richard,memory` with `780,Globe,memory`. Leave the other two rows as exported.
 
 ```csv
-event,opponent
-780,Globe
-790,Globe
-800,Lagoon Noula
+event,opponent,after_win
+780,Globe,memory
+790,Globe,memory
+800,Lagoon Noula,memory
 ```
 
 ```sh
@@ -5261,7 +5262,7 @@ Keep each event exactly once. Any row accepts `Richard`, `Globe` or
 `Lagoon Noula`. The table is independent of the [West and Nico
 table](#change-the-opponent-after-wests-invitation). Older exports
 without this file still build. To undo the example, restore
-`780,Richard`, run `ninja mod sha1 pac-sha1` with any temporary C
+`780,Richard,memory`, run `ninja mod sha1 pac-sha1` with any temporary C
 changes reverted, then restore your configure options.
 
 | Event | Original invitation in bik01 | Record / return path in duel01 | Original opponent row and deck | Memory selector |
@@ -5299,6 +5300,90 @@ From Continue and Story, press A without walking, select Duel and
 confirm Richard's invitation. The opponent panel changed from Richard
 (840) to Globe (1310) with the deck names above. This comparison
 stopped at the panel. It did not play through the result or prizes.
+
+### Return to the bike shop after a win
+
+Set `after_win` to `shop` to skip the Memory Mini Game for a single
+invitation. Use `memory` to keep its original board. A loss or draw
+already returns to the shop. This option leaves the six prize IDs
+and the separate duel record rewards alone.
+
+Start with the [duel01 export](#change-the-opponent-after-richards-invitation)
+in a fresh directory. Set `../bike-test/RPG_SCRIPT_J/duel01.lzws/bik01_duels.csv`
+to the following rows to return directly after beating Richard.
+
+```csv
+event,opponent,after_win
+780,Richard,shop
+790,Globe,memory
+800,Lagoon Noula,memory
+```
+
+```sh
+python tools/configure.py eur --rpg-ws ../bike-test
+ninja pac
+python tools/check_bik01_return.py build/eur build/eur/pac/yugioh2011_eur.nds
+```
+
+Restore `780,Richard,memory`, run `ninja pac-sha1` and restore your
+configure options. An existing two-column `event,opponent` table
+continues to change opponents only. To add the third column, supply
+a route on every row. The three-column form requires the original
+selectors in the template and in `data.bin`. It rejects `memory`
+when the first prize ID is 0xFFFF. Templates with nonstandard
+selectors or disabled boards export only the two original columns.
+
+**What changes.** The example changes only the halfword at `data.bin`
+offset 0x2AA2 from 12 to 0. [Story_PrepareDuel](../../src/main/story_duel.c)
+reads it from record +0x2E. [Game_RequestPostDuelTransition](../../src/main/game_startup.c)
+stores the result in variable 4 before choosing the next overlays.
+A win with selector 12 and a valid key requests overlays 7 and 42.
+The direct route requests 31 and 28. Selectors stay with the
+invitation even if the opponent changes.
+
+| Event | Selector offset | Original value | Speaker | Win | Loss | Draw |
+| --- | --- | ---: | --- | ---: | ---: | ---: |
+| 780 | 0x2AA2 | 12 | Richard (108) | 2 | 3 | 4 |
+| 790 | 0x2ADE | 13 | Globe (32) | 21 | 22 | 23 |
+| 800 | 0x2B1A | 14 | Lagoon Noula (156) | 31 | 32 | 33 |
+
+**Linked ARM check.** The [test](../../tools/check_bik01_return.py)
+compares all NitroFS files. It forces the three outcomes by emptying
+one or both decks before the draw, skips presentation and replay
+prompts, and resumes at the exit decision for a requested memory game.
+It checks both routes for Richard and the original routes for Globe
+and Lagoon Noula on the edited ROM. In `bik01`, slot 3 at 0x48D8
+checks the event in variable 3 and flag 0x2728, clears both and reads
+the result. The table lists the message IDs passed to command 0x882.
+
+**Windows melonDS 1.1.** With a disposable save, beat Richard and
+decline the replay. Use a fresh profile with no pending board.
+To reproduce the quick check without playing through the story,
+run this snippet from the repo in the project environment. Use the
+resulting file only with temporary copies of the game named `test.nds`.
+
+```python
+import struct
+import sys
+from pathlib import Path
+
+sys.path.insert(0, "tools")
+from check_melonds_shop import start
+
+deck = struct.pack("<3I5H170x", 5, 0, 0, *range(4023, 4028))
+save = start(Path("build/eur"), deck, campaign_event=780, balance=100)
+with Path("../bike-test/test.sav").open("xb") as output:
+    output.write(save)
+```
+
+Use a fresh copy of the same save for each ROM. Select Continue
+and Story, then press A to choose a hand in the turn contest.
+The fixture starts at the transition into event 780. Its five-card
+Exodia deck bypasses normal deck construction and wins immediately.
+Decline to save a replay. On the original ROM Richard's Memory Mini
+Game appeared. On the edited ROM the game returned directly to
+`bik01` and showed Richard's line 2. The screen check ended at that
+message. It did not play the board or verify prize collection.
 
 ### Change the opponent after West's invitation
 

@@ -171,6 +171,13 @@ def check(root, files, opponent, route, bonus, prizes=None, multiplier=1, clear_
     counter = Counter(root, files)
     counter.opponent = opponent
     counter.changed = direct and route == "reply"
+    check_results(root, story, recorder, decks, counter, direct, bonus, prizes, multiplier, clear_pairs,
+                  fixed, hint, double_factor)
+
+
+def check_results(root, story, recorder, decks, counter, direct, bonus, prizes=None, multiplier=1,
+                  clear_pairs=None, fixed=False, hint=None, double_factor=None):
+    """Apply all three results, then resume the originating field with each saved outcome."""
     counter.outcomes = {}
     # Load overlay 42 last because its code replaces the field overlays.
     effects = story.addr["data_020b910c"]
@@ -181,7 +188,7 @@ def check(root, files, opponent, route, bonus, prizes=None, multiplier=1, clear_
         fields = finish(root, recorder, decks, result)
         counter.outcomes[result] = transition(story, fields, not direct and result == 1, bonus, prizes,
                                               multiplier, clear_pairs, fixed, hint, double_factor)
-    counter.story_requests("car01", False)
+    counter.story_requests(story.field_script, False)
 
 
 def main():

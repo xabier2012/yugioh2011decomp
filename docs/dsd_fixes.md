@@ -3544,6 +3544,34 @@ The [shift check](../tools/check_shift.py) counts three incoming calls.
 The [ARM test](../tools/check_attack_target.py) checks their destinations
 and the calls to the two tie helpers after the comparator grows.
 
+## Activation cost exemptions
+
+Overlay 3 contains 112 Thumb calls to `Duel_SkipsActivationCost`
+at 0x021D2BC8. Only 0x021E491C, 0x021E8C44, 0x021F5D9A and
+0x0224ADDE had relocations. Scan halfword-aligned Thumb BL pairs
+from 0x02141700 to 0x0226C210, sign-extend their displacement and
+add it to the call site plus four. For each of the other 108 sites
+targeting this entry, add a `thumb_call` in overlay 3. The first is
+0x021D8800 and the last is 0x022042D8. The shift check requires all
+112 records even when the caller and target move together.
+
+Vision Wind with event 0x25 passes the counter checks and reaches
+two more callbacks. Restore these five calls in the same overlay.
+
+| Thumb call | Target |
+| --- | --- |
+| 0x021F0392 | 0x021F0114 |
+| 0x021F03A2 | 0x021B9EC0 |
+| 0x021F03C0 | 0x021F0384 |
+| 0x021F03CE | 0x02234E78 |
+| 0x021F03D8 | 0x02243FE0 |
+
+Growing the cost check by 16 bytes moved the call at 0x021F03A2
+but left its target in place. Without the record the branch landed
+at 0x021B9ED0. The [waiver](shift.md#waive-the-cost-of-card-of-sanctity)
+keeps the original 84-byte footprint. Other crossings in the overlay
+still need separate checks before growing the function.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

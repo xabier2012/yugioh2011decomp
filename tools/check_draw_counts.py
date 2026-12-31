@@ -10,6 +10,7 @@ from check_display_cells import expect
 from check_duel_opening import MODE, Opening, read_opening
 from check_last_turn import STRIDE, instance
 from check_replay_turns import WINDOW
+from unicorn import UC_HOOK_CODE
 
 CHARITY = 0x12CC
 GREED = 0x12EC
@@ -117,11 +118,55 @@ def check_dynamic_counts(m, sanctity):
     expect("Bubbleman with a card in hand", m.call(COUNT, WINDOW), 0)
 
 
-def check_sanctity(m, decks, side, target, *, minimum=2, empty_field=False):
+def check_exemptions(m, side, free):
+    """Distinguish a copied Trap from the card that supplied its instance."""
+    index = 100 + side
+    registered = m.addr["data_ov003_0229c33c"] + 8 * index
+    saved = m.word(registered)
+    try:
+        def cost(cid, owner, skip, event=0):
+            source(m, cid, side)
+            m.cpu.mem_write(WINDOW + 4, bytes([event]))
+            m.cpu.mem_write(WINDOW + 12, struct.pack("<H", index))
+            m.store(registered, 0xC000 | owner)
+            expect(f"cost exemption {cid:#x}/{owner:#x}/{event}", m.call("Duel_SkipsActivationCost", WINDOW), int(skip))
+            if cid in (0x248A, 0x1935):
+                expect("quoted LP cost", m.call("func_ov003_021e48d4", WINDOW), 0 if skip else 1000)
+
+        for event in (0, 0x24, 0x25, 0x26):
+            cost(0x248A, 0x248A, event == 0x25, event)
+        for owner in (0x1935, 0x201E, 0x219E, 0x1A74, 0x1CB7, 0x1E7E, 0x211B, 0x2150, 0x219C, 0x221D, 0x2309, 0x2385):
+            cost(0x248A, owner, True)
+            cost(0x1935, owner, False)
+            cost(GREED, owner, False)
+        cost(SANCTITY, SANCTITY, free)
+    finally:
+        m.store(registered, saved)
+
+    # Trace the two Speed Spell gates without bypassing the actual checks.
+    entry = m.addr["Duel_CheckEffectActivation"]
+    trace = []
+    hook = m.cpu.hook_add(UC_HOOK_CODE, lambda cpu, pc, size, data: trace.append(pc - entry),
+                          begin=entry + 0x44, end=entry + 0x60)
+    try:
+        expect("opening Speed Counters", m.call("func_ov003_021a3054", side, 11, 14), 0)
+        for cid, event, branch in ((0x0DB2, 0, 0x44), (0x0DAD, 0, 0x5C), (0x0DAD, 0x25, 0x60)):
+            source(m, cid, side)
+            m.cpu.mem_write(WINDOW + 4, bytes([event]))
+            trace.clear()
+            m.call("Duel_CheckEffectActivation", WINDOW, 0)
+            gates = [pc for pc in trace if pc in (0x44, 0x5C, 0x60)]
+            expect("minimum, payment or continuation", gates, [branch])
+    finally:
+        m.cpu.hook_del(hook)
+
+
+def check_sanctity(m, decks, side, target, *, minimum=2, empty_field=False, free=False):
     """Check the field requirement, then pay the cost and resolve the draw."""
     m.start_deal(decks, side, side, 74, False, MODE)
     for _ in range(25):
         m.run_arm(m.frame + 0xE8, m.frame + 0x114, limit=2000000)
+    check_exemptions(m, side, free)
     source(m, SANCTITY, side)
     base = m.players + STRIDE * side
     row = m.call("func_ov003_0224a118", WINDOW)
@@ -137,7 +182,7 @@ def check_sanctity(m, decks, side, target, *, minimum=2, empty_field=False):
     counts = sorted({0, 1, 2, 34, 35, minimum - 1, minimum, min(60, minimum + 1)})
     for n in counts:
         m.store(base + 16, n)
-        expect(f"empty field with {n} left", m.call(activate, WINDOW, 0), int(empty_field and n >= minimum))
+        expect(f"empty field with {n} left", m.call(activate, WINDOW, 0), int((empty_field or free) and n >= minimum))
     slot = base + 0x34 + 5 * 20
     m.cpu.mem_write(slot, struct.pack("<5I", GREED | (side << 14) | (60 << 23), 1, 2, 0, 0))
     for n in counts:
@@ -146,12 +191,25 @@ def check_sanctity(m, decks, side, target, *, minimum=2, empty_field=False):
     m.store(other, saved)
     m.store(base + 16, minimum)
     m.store(base + 12, 0)
-    expect("empty hand", m.call(activate, WINDOW, 0), 0)
+    expect("empty hand", m.call(activate, WINDOW, 0), int(free))
     m.store(base + 12, 5)
     # A protected monster must still prevent payment, even with another valid card present.
     monster = base + 0x34
     m.cpu.mem_write(monster, struct.pack("<5I", 0x1A8D | (side << 14) | (61 << 23), 1, 1, 0, 0))
-    expect("cannot banish all cards", m.call(activate, WINDOW, 0), 0)
+    expect("cannot banish all cards", m.call(activate, WINDOW, 0), int(free))
+    if free:
+        step = m.addr["gDuelEffectDispatch"] + 0x7C
+        before = m.cpu.mem_read(base, 0x138)
+        expect("waive payment", m.call(pay, WINDOW, 0), 1)
+        expect("no transfer", (m.word(step), m.word(m.players + 0x167C), m.word(m.queue + 8)), (0, 0, 0))
+        m.store(m.addr["data_ov003_0229a9fc"] + 0x50, WINDOW)
+        expect("resolve above target", m.call("Duel_ResolveDraw", WINDOW, 0), 0)
+        expect("no refill", m.word(m.queue + 8), 0)
+        expect("keep field and hand", m.cpu.mem_read(base, 0x138), before)
+        m.store(base + 12, 1)
+        expect("resolve below target", m.call("Duel_ResolveDraw", WINDOW, 0), 0)
+        expect("draw only the missing card", m.word(m.queue + 8), 1)
+        return
     m.cpu.mem_write(monster, bytes(20))
     if empty_field:
         m.cpu.mem_write(slot, bytes(20))
@@ -430,7 +488,9 @@ def check_deck_return(m, decks, side, cid, robo_top):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
-    parser.add_argument("--sanctity-field", choices=("required", "optional"),
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--sanctity-free", action="store_true", help="check the cost waiver with the default refill")
+    mode.add_argument("--sanctity-field", choices=("required", "optional"),
                         help="run only the Card of Sanctity activation, cost and refill checks")
     parser.add_argument("--sanctity-hand", type=int, choices=(1, 2), default=2,
                         help="hand size after resolving Card of Sanctity")
@@ -442,8 +502,10 @@ def main():
                         help="minimum deck size for Graceful Charity in addition to the draw count")
     parser.add_argument("--robo-top", action="store_true", help="expect Helping Robo to return the card on top")
     args = parser.parse_args()
-    if args.sanctity_field and (args.charity_min or args.robo_top or args.charity_draw != 3 or args.charity_keep != 1):
-        parser.error("--sanctity-field cannot check unrelated card edits")
+    if args.sanctity_free and (args.sanctity_hand != 2 or args.sanctity_min != 2):
+        parser.error("--sanctity-free expects the default hand and deck thresholds")
+    if (args.sanctity_field or args.sanctity_free) and (args.charity_min or args.robo_top or args.charity_draw != 3 or args.charity_keep != 1):
+        parser.error("a focused Sanctity run cannot check unrelated card edits")
     if not args.sanctity_hand <= args.sanctity_min <= 60:
         parser.error("--sanctity-min must be between --sanctity-hand and 60")
     if not 0 <= args.charity_min <= 60:
@@ -451,6 +513,11 @@ def main():
     result = f"refill to {args.sanctity_hand}" if args.sanctity_min <= 35 else "activation only"
     _, cards, decks = read_opening(args.links[0] / "yugioh2011_eur.nds")
     for root in args.links:
+        if args.sanctity_free:
+            for side in (0, 1):
+                check_sanctity(Opening(root, cards), decks, side, 2, free=True)
+            print(f"{root} Sanctity OK: both sides, no payment, hand and field retained, minimum and target 2")
+            continue
         if args.sanctity_field:
             for side in (0, 1):
                 check_sanctity(Opening(root, cards), decks, side, args.sanctity_hand, minimum=args.sanctity_min,

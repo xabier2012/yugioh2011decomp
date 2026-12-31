@@ -174,6 +174,10 @@ src/ov003/duel_effect_source.c:
     complete
     .text       start:0x021d2ad8 end:0x021d2b1c
 
+src/ov003/duel_activation_cost.c:
+    complete
+    .text       start:0x021d2bc8 end:0x021d2c1c
+
 src/ov003/duel_field_targets.c:
     complete
     .text       start:0x021db3bc end:0x021db3ec

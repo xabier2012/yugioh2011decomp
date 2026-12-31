@@ -599,6 +599,13 @@ def check_sanctity_menu(crc, minimum):
     expect("second action icons", crc((166, 322, 186, 339)), 0x77104A6C if minimum == 34 else 0xEBEA77DD)
 
 
+def check_free_sanctity(crc):
+    expect("none banished", crc((244, 314, 254, 323)), 0x07B7BEB0)
+    expect("spell in Graveyard", crc((224, 313, 235, 323)), 0xC0E2E432)
+    expect("34 in Deck", crc((225, 348, 234, 355)), 0x714493FA)
+    expect("five in hand", crc((46, 364, 210, 382)), 0x21A6B525)
+
+
 def check_sanctity_result(crc, target):
     expect("five banished", crc((244, 314, 254, 323)), 0x816BDA5A)
     expect("spell in Graveyard", crc((224, 313, 235, 323)), 0xC0E2E432)
@@ -664,8 +671,9 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
          hint_display=None, banish_target=False, summon_turn=None, deal_order=None, take_double=False, triple=False,
          marker_column=None, hand_repeat=None, marker_min=None, charity_draw=None, charity_text=False,
          charity_keep=1, robo_return=None, charity_min=None, sanctity_hand=None, sanctity_empty=False,
-         starter_card=None, campaign=None, jurassic_hand=None, charity_mixed=None, sanctity_min=None):
-    sanctity = sanctity_hand is not None or sanctity_min is not None
+         starter_card=None, campaign=None, jurassic_hand=None, charity_mixed=None, sanctity_min=None, sanctity_free=False):
+    sanctity_empty = sanctity_empty or sanctity_free
+    sanctity = sanctity_free or sanctity_hand is not None or sanctity_min is not None
     duel_row = 1 if salida else 2
     invitation = 0xC101821A if salida else 0xAC0C5A72
     spells = SALIDA_SPELLS if salida else SPELLS
@@ -779,7 +787,14 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                 expect("34 before cost", crc((225, 348, 234, 355)), 0x714493FA)
                 time.sleep(0.7)
                 tap_screen(user, hwnd, 176 if sanctity_empty else 188, 139)
-                phase = "Sanctity refill" if sanctity_empty else "five copies in hand"
+                if sanctity_free:
+                    phase = "free Sanctity"
+                else:
+                    phase = "Sanctity refill" if sanctity_empty else "five copies in hand"
+        elif phase == "free Sanctity":
+            if crc((224, 313, 235, 323)) == 0xC0E2E432 and crc((0, 0, 180, 18)) == 0xFE851551:
+                check_free_sanctity(crc)
+                return True
         elif phase == "five copies in hand":
             if crc((46, 364, 210, 382)) == 0x21A6B525:
                 time.sleep(1.0)
@@ -1334,7 +1349,7 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
           hint_display=None, banish_target=False, summon_turn=None, deal_order=None, save_resumed=False, hint_count=3,
           double_factor=None, triple=False, marker_column=None, hand_repeat=None, marker_min=None, charity_draw=None, charity_text=False,
           charity_keep=1, robo_return=None, charity_min=None, sanctity_hand=None, sanctity_empty=False,
-          starter_card=None, jurassic_hand=None, charity_mixed=None, sanctity_min=None):
+          starter_card=None, jurassic_hand=None, charity_mixed=None, sanctity_min=None, sanctity_free=False):
     with duel_session(emulator, rom, save, limit_fps=not after_win or board is not None) as root:
         play(root, count, value, first_spell, fossil_target, ravine_target, salida=salida,
              after_win=after_win, memory_stars=memory_stars, prize_row=prize_row, collect=board is not None,
@@ -1345,9 +1360,13 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
              marker_column=marker_column, hand_repeat=hand_repeat, marker_min=marker_min, charity_draw=charity_draw,
              charity_text=charity_text, charity_keep=charity_keep, robo_return=robo_return, charity_min=charity_min,
              sanctity_hand=sanctity_hand, sanctity_empty=sanctity_empty, starter_card=starter_card,
-             jurassic_hand=jurassic_hand, charity_mixed=charity_mixed, sanctity_min=sanctity_min)
+             jurassic_hand=jurassic_hand, charity_mixed=charity_mixed, sanctity_min=sanctity_min,
+             sanctity_free=sanctity_free)
         if starter_card is not None:
             print(f"{link} melonDS OK: Narumi, 35 cards in both decks, first card 0x{starter_card:04X} and four remaining cards")
+            return
+        if sanctity_free:
+            print(f"{link} melonDS OK: Card of Sanctity, none banished, five in hand, 34 in Deck, one in Graveyard")
             return
         if sanctity_min:
             actions = "Activate and Set" if sanctity_min == 34 else "Set only"
@@ -1464,6 +1483,8 @@ def main():
     parser.add_argument("link", type=Path)
     parser.add_argument("--robo-return", choices=("top", "bottom"),
                         help="check the player-first Helping Robo test with seed 42 and a spell trigger")
+    parser.add_argument("--sanctity-free", action="store_true",
+                        help="activate Card of Sanctity from the hand without banishing any cards")
     parser.add_argument("--sanctity-min", type=int, choices=(34, 35),
                         help="check the second Card of Sanctity menu with 34 left and a required field card")
     parser.add_argument("--sanctity-empty", action="store_true",
@@ -1554,8 +1575,10 @@ def main():
         parser.error("--charity-rom requires --charity-draw 2")
     if args.sanctity_empty and not args.sanctity_hand:
         parser.error("--sanctity-empty requires --sanctity-hand")
-    if args.sanctity_hand or args.sanctity_min:
-        if args.sanctity_min:
+    if args.sanctity_hand or args.sanctity_min or args.sanctity_free:
+        if args.sanctity_free:
+            options = {"sanctity_free": True}
+        elif args.sanctity_min:
             options = {"sanctity_min": args.sanctity_min}
         else:
             options = {"sanctity_hand": args.sanctity_hand, "sanctity_empty": args.sanctity_empty}

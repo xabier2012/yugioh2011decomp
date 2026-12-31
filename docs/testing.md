@@ -1353,6 +1353,17 @@ only this card on both sides. With the optional field build, add
 `--sanctity-empty` to the shop check to activate the first copy
 without setting a card first.
 
+For the [cost waiver](shift.md#waive-the-cost-of-card-of-sanctity),
+use `--sanctity-free` alone with both checks. ARM tests both players,
+a protected field card, an empty hand, the deck minimum and draws
+above and below the refill target. Synthetic instances distinguish
+the 1,000 LP quote for Hope for Escape from a copied effect's zero
+quote. These are cost queries. No LP is spent. The trace also
+separates Synchro Return's minimum from Vision Wind's cost at zero
+Speed Counters. Passing those checks alone does not prove activation.
+The player-first melonDS check verifies the first menu and the
+resulting hand, deck, Graveyard and banished count.
+
 To check the [deck minimum](shift.md#set-the-deck-minimum-for-card-of-sanctity)
 with a one-card refill and a one-card minimum, use
 `python tools/check_draw_counts.py build/eur/mod --sanctity-field required --sanctity-hand 1 --sanctity-min 1`.

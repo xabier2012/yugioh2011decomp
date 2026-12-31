@@ -45,7 +45,8 @@ link from C. Card of Sanctity can refill to one card without changing
 Fabled Ragin. Its [activation check and cost](shift.md#activate-card-of-sanctity-with-an-empty-field)
 also link from C. The [deck minimum](shift.md#set-the-deck-minimum-for-card-of-sanctity)
 can exceed the refill size. The spell can work on an empty field while still
-banishing the rest of the hand. The [draw table and activation check](shift.md#change-how-many-cards-graceful-charity-draws)
+banishing the rest of the hand. A separate [cost waiver](shift.md#waive-the-cost-of-card-of-sanctity)
+keeps both hand and field cards. The [draw table and activation check](shift.md#change-how-many-cards-graceful-charity-draws)
 link from C. The [permission check](shift.md#require-more-cards-to-activate-graceful-charity) also links.
 Graceful Charity can require a larger deck without changing the draw count. The [combined edit](shift.md#match-the-description-to-the-draw-count) checks
 the English text and the return to the field after a discard. The

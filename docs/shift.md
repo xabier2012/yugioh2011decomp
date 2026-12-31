@@ -6153,6 +6153,42 @@ With two draws, it stops at the prompt unless you also supply the
 The resolver calculates the discard request separately. Other cards
 in hand can affect it.
 
+#### Waive the cost of Card of Sanctity
+
+Set `SANCTITY_SKIP_COST` to 1 in
+[duel_activation_cost.c](../src/ov003/duel_activation_cost.c).
+This changes the effect with ID 0x1567. Both the activation check
+and the payment callback consult the same rule. The original deck
+minimum still applies. The spell draws only enough cards to reach
+two in hand. With five remaining cards it draws none. The card
+description is unchanged.
+
+```sh
+ninja sha1 shift-ov003
+python tools/check_draw_counts.py build/eur build/eur/shift-ov003 --sanctity-field required
+# Set gDuelSetup.firstTurn = 0; temporarily in src/main/story_duel.c.
+ninja mod
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --sanctity-hand 2
+# Set SANCTITY_SKIP_COST to 1.
+ninja mod
+python tools/check_draw_counts.py build/eur/mod --sanctity-free
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --sanctity-free
+# Restore 0 and gDuelSetup.firstTurn = Bytes_ReadLE16(record + 0x12);
+ninja sha1 mod
+```
+
+With the default rule, set one copy before activating the next.
+Five cards are banished and two are drawn. With the waiver, activate
+the first copy directly. Five cards stay in hand, 34 stay in the deck
+and the spell goes to the Graveyard.
+
+Event 0x25 still waives the cost. For other events a Trap effect
+can inherit a waiver from its registered instance. The instance must
+be a Normal Trap copier or a general effect copier, and the active
+effect must itself be outside the Normal Trap copier list. See the
+[card predicates](../src/main/card_lists.c) and the
+[call sites](dsd_fixes.md#activation-cost-exemptions).
+
 #### Activate Card of Sanctity with an empty field
 
 Set `SANCTITY_REQUIRE_FIELD` to 0 in

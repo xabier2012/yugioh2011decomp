@@ -85,6 +85,33 @@ def test_charity_menu(minimum, label, icons):
             shop.check_charity_menu((fields | {rect: 0}).get, minimum)
 
 
+def test_free_sanctity(tmp_path, monkeypatch):
+    start, check = Mock(return_value=b"save"), Mock()
+    monkeypatch.setattr(shop, "start", start)
+    monkeypatch.setattr(shop, "check", check)
+    args = ["check", "emu", str(tmp_path), "--sanctity-free"]
+    monkeypatch.setattr("sys.argv", args)
+    shop.main()
+    start.assert_called_once_with(tmp_path, struct.pack("<3I40H100x", 40, 0, 0, *([0x1567] * 40)))
+    check.assert_called_once()
+    assert check.call_args.kwargs == {"sanctity_free": True}
+    for extra in (["--sanctity-hand", "2"], ["--sanctity-min", "34"], ["--sanctity-empty"], ["--salida"]):
+        monkeypatch.setattr("sys.argv", args + extra)
+        with pytest.raises(SystemExit):
+            shop.main()
+    start.assert_called_once()
+    fields = {
+        (244, 314, 254, 323): 0x07B7BEB0,
+        (224, 313, 235, 323): 0xC0E2E432,
+        (225, 348, 234, 355): 0x714493FA,
+        (46, 364, 210, 382): 0x21A6B525,
+    }
+    shop.check_free_sanctity(fields.get)
+    for rect in fields:
+        with pytest.raises(SystemExit):
+            shop.check_free_sanctity((fields | {rect: 0}).get)
+
+
 @pytest.mark.parametrize("minimum", [34, 35])
 def test_sanctity_second_menu(tmp_path, monkeypatch, minimum):
     start, check = Mock(return_value=b"save"), Mock()

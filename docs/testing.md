@@ -846,6 +846,12 @@ For [inserted names](formats/rpg_ws.md#speed-up-inserted-names), run
 and `--insert-cap 1` on the edited link. Check that the name takes
 six fewer updates and both surrounding letters retain their spacing.
 
+For the [booster draw](formats/save.md#choose-the-fifth-card-rarity-in-rise-of-destiny),
+run `python tools/check_shop_draw.py build/eur`. For tier 2, run
+`python tools/check_shop_draw.py build/eur/mod --tier 2` and
+`python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod --tier 2`.
+The first check fixes the seed. The second checks the saved rarity mix.
+
 For [shop selection and prices](formats/save.md#change-the-price-of-rise-of-destiny),
 run `python tools/check_shop_list.py build/eur`. For the 100 DP edit,
 run `python tools/check_shop_list.py build/eur/mod --price 100`.

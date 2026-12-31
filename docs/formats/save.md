@@ -48,6 +48,59 @@ are present, post-duel selectors 0 and 5 set bit 0x10 at profile offset
 next order and current day if unset. Story slots 4 and 8 are separate
 signed halfwords at offsets 0x2C and 0x34 of `gStorySave`.
 
+## Choose the fifth card rarity in RISE OF DESTINY
+
+Set `SHOP_PACK_6_TIER` to **2** in [shop_draw.c](../../src/ov010/shop_draw.c).
+The first four cards stay distinct commons. The fifth comes from the
+six cards with rarity byte 3 in pack 6. The game still chooses the
+card and charges 150 DP. Leave the price and unlock threshold at their
+original values for this test.
+
+| Setting | Fifth card pool in the original pack 6 | Candidates |
+| --- | --- | ---: |
+| 0 | Use the box distribution | Varies by slot |
+| 1 | Rarity byte 4 | 14 |
+| 2 | Rarity byte 3 | 6 |
+| 3 | Rarity bytes 1 or 2 | 4 |
+
+```sh
+python tools/check_shop_draw.py build/eur
+# Change SHOP_PACK_6_TIER from 0 to 2.
+ninja mod
+python tools/check_shop_draw.py build/eur/mod --tier 2
+python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod --tier 2
+# Restore 0.
+ninja sha1 mod
+```
+
+The [ARM test](../../tools/check_shop_draw.py) compares selection bits
+in both words, all four stored tiers, pack 32 as a control, the two
+card database slots and the counters for previously acquired cards.
+With seed 1 and stored tier 1, the first four CIDs are 6196, 6218,
+5803 and 6186 in both versions. The fifth changes from 6223 to 4823.
+The [purchase test](#change-the-price-of-rise-of-destiny) uses the
+game's own seed in melonDS. It checks the rarity mix of the saved
+cards against the ROM and reloads the profile in ARM.
+
+`ShopDraw_GetTier` finds the selected box slot and reads its two
+distribution bits. A stored zero normally maps to tier 1. The
+override applies by pack ID after any requested clearing of those bits.
+`ShopDraw_FilterCards` uses slot 1 for packs 32–42 and slot 0 otherwise.
+The [mask constants](../../include/ov010/shop_draw.h) select one or
+more rarity groups. Adding 0x10 excludes acquired cards.
+
+`ShopDraw_FillBooster` retries duplicate commons. Card four can draw
+from the missing commons when all three earlier cards were previously
+acquired. Card five uses the selected tier. Both decisions consult the
+same two-bit counter for that tier. When the counter reaches two and
+a missing candidate exists, the corresponding draw can favor a new
+card. An empty missing list still allows previously acquired cards.
+
+When [editing the pack data](cards.md#card_packbin-record), keep at
+least four distinct commons and at least one candidate for each tier
+that can occur. Otherwise the draw can retry indefinitely or divide
+by zero.
+
 ## Change the price of RISE OF DESTINY
 
 In [shop_list.c](../../src/ov010/shop_list.c), change `SHOP_PACK_6_PRICE`

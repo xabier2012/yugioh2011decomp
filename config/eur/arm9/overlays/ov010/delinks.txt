@@ -8,3 +8,7 @@
 src/ov010/shop_list.c:
     complete
     .text       start:0x0214e488 end:0x0214e634
+
+src/ov010/shop_draw.c:
+    complete
+    .text       start:0x021557f8 end:0x02155dd8

@@ -84,6 +84,20 @@ def test_reload_loses_cards_or_progress(purchase, offset, message):
         check_purchase(cart, output, packs, 150)
 
 
+@pytest.mark.parametrize("tier", [1, 2, 3])
+def test_fifth_rarity_is_independent_of_collection_order(tier):
+    packs = bytearray(8 * 6)
+    packs[8 * 2] = 5 - tier
+    cards = dict.fromkeys(range(1, 6), 1)
+    assert shop.check_rarities(cards, packs, None) == 5 - tier
+    assert shop.check_rarities(cards, packs, tier) == 5 - tier
+    with pytest.raises(SystemExit, match="fifth rarity"):
+        shop.check_rarities(cards, packs, tier % 3 + 1)
+    packs[8 * 3] = 3
+    with pytest.raises(SystemExit, match="distinct commons"):
+        shop.check_rarities(cards, packs, tier)
+
+
 def test_retry_only_when_the_same_pack_is_still_selected(monkeypatch):
     clock = Mock()
     clock.monotonic.return_value = 10

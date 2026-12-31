@@ -127,11 +127,21 @@ def check_purchase(cart, output, packs, price):
     return received
 
 
+def check_rarities(received, packs, tier):
+    """The first four cards are distinct commons. Slot zero supplies the fifth."""
+    rarities = sorted(packs[8 * index] for index in received)
+    expect("four distinct commons and a fifth card", (len(rarities), rarities[:4]), (5, [0] * 4))
+    allowed = (2, 3, 4) if not tier else (5 - tier,)
+    expect(f"fifth rarity {rarities[4]} in {allowed}", rarities[4] in allowed, True)
+    return rarities[4]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("emulator", type=Path)
     parser.add_argument("link", type=Path)
     parser.add_argument("--price", type=int, choices=PRICES, default=150)
+    parser.add_argument("--tier", type=int, choices=(1, 2, 3), help="expect this pack 6 tier override")
     args = parser.parse_args()
     rom = (args.link / "yugioh2011_eur.nds").read_bytes()
     packs = dict(pac.parse_pac(pac.nitrofs_files(rom)["Data_arc_pac/bin2.pac"]))["card_pack.bin"]
@@ -140,8 +150,9 @@ def main():
     with field_session(args.emulator, args.link, save, trade=True, resume=True, keys=BUTTONS) as (cart, root, path):
         play(root, args.price)
         received = check_purchase(cart, path.read_bytes(), packs, args.price)
+    rarity = check_rarities(received, packs, args.tier)
     print(f"{args.link} melonDS purchase OK: 500 - {args.price} = {500 - args.price} DP, "
-          f"five copies {received}, profile reloaded, story intact")
+          f"five copies {received}, fifth rarity {rarity}, profile reloaded, story intact")
 
 
 if __name__ == "__main__":

@@ -975,8 +975,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     duel records. The separate [shop rules](formats/save.md#unlock-pack-6-earlier-in-the-shop)
     now cover the pack mask, menu notices and saved unlock. The [shop cart](formats/save.md#change-the-price-of-rise-of-destiny)
     now covers payment for one booster, delivery of five cards in
-    melonDS and an ARM reload of the saved profile. Trace rarity
-    selection and mixed orders with a structure deck. Follow a story
+    melonDS and an ARM reload of the saved profile. The [booster draw](formats/save.md#choose-the-fifth-card-rarity-in-rise-of-destiny)
+    selects four commons and a fifth card by tier. Verify mixed orders
+    with a structure deck. Follow a story
     pickup through save and reload.
     The [trade menu check](formats/rpg_ws.md#opening-the-trade-menu)
     follows [all 19 direct writes](formats/rpg_ws.md#routes-to-the-black01-roll)

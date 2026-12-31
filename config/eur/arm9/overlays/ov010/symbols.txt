@@ -106,11 +106,11 @@ func_ov010_02153afc kind:function(arm,size=0x3cc) addr:0x02153afc
 func_ov010_02153ec8 kind:function(arm,size=0x924) addr:0x02153ec8
 func_ov010_021547ec kind:function(arm,size=0x99c) addr:0x021547ec
 func_ov010_02155188 kind:function(arm,size=0x670) addr:0x02155188
-func_ov010_021557f8 kind:function(arm,size=0x64) addr:0x021557f8
-func_ov010_0215585c kind:function(arm,size=0xd8) addr:0x0215585c
-func_ov010_02155934 kind:function(arm,size=0x134) addr:0x02155934
-func_ov010_02155a68 kind:function(arm,size=0x2f8) addr:0x02155a68
-func_ov010_02155d60 kind:function(arm,size=0x78) addr:0x02155d60
+ShopDraw_GetRowOffset kind:function(arm,size=0x64) addr:0x021557f8
+ShopDraw_GetTier kind:function(arm,size=0xd8) addr:0x0215585c
+ShopDraw_FilterCards kind:function(arm,size=0x134) addr:0x02155934
+ShopDraw_FillBooster kind:function(arm,size=0x2f8) addr:0x02155a68
+ShopDraw_GetRowIndex kind:function(arm,size=0x78) addr:0x02155d60
 func_ov010_02155dd8 kind:function(arm,size=0x24c) addr:0x02155dd8
 func_ov010_02156024 kind:function(arm,size=0x1f0) addr:0x02156024
 func_ov010_02156214 kind:function(arm,size=0x3c) addr:0x02156214
@@ -218,8 +218,8 @@ data_ov010_0215878c kind:bss addr:0x0215878c
 data_ov010_021587d0 kind:bss addr:0x021587d0
 data_ov010_021587dc kind:bss addr:0x021587dc
 data_ov010_02158d04 kind:bss addr:0x02158d04
-data_ov010_02158d10 kind:bss addr:0x02158d10
-data_ov010_02158d40 kind:bss addr:0x02158d40
+gShopList kind:bss addr:0x02158d10
+gShopRows kind:bss addr:0x02158d40
 data_ov010_02158d4c kind:bss addr:0x02158d4c
 data_ov010_02159d10 kind:bss addr:0x02159d10
 data_ov010_02159df0 kind:bss addr:0x02159df0

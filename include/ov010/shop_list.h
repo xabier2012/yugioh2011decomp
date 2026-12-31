@@ -15,7 +15,7 @@ typedef struct {
     /* 0x0E */ u16 unk_0E;
     /* 0x10 */ u32 selected[2];
     /* 0x18 */ u32 distribution[4];
-    /* 0x28 */ u32 unk_28;
+    /* 0x28 */ u32 drawCounters;
     /* 0x2C */ u8 unk_2C[8];
 } ShopRow;
 

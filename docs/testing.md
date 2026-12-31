@@ -990,6 +990,13 @@ notice. In `tools/check_melonds_menu_save.py`, use `--card-list 80` for
 the original rule and `--card-list 79` for the edit. The saved row
 stays at 79% in both tests.
 
+For the [visible list and pack contents](formats/save.md#move-a-card-out-of-an-unlocked-list),
+run `python tools/check_card_list.py build/eur`. After lowering the minimum,
+use `build/eur/mod --minimum 79` and repeat with
+`--moved-rom build/eur/pac/yugioh2011_eur.nds` for the CSV edit. Add
+`--melonds C:/tools/melonDS.exe` to check the selector, percentage and
+first displayed card against the same collection.
+
 For the [collection discount](formats/save.md#discount-a-booster-as-the-collection-grows),
 run `python tools/check_shop_list.py build/eur/mod --price 100 --min-percent 9`
 and `python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod --split --reopen-price 100`.

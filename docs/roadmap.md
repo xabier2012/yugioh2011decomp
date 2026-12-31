@@ -1022,8 +1022,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     now links from C. The [next purchase](formats/save.md#check-the-fifth-card-on-the-next-purchase)
     can finish the RISE collection with 52 cards acquired. The
     [Card List threshold](formats/save.md#change-when-a-booster-gets-a-card-list)
-    now links from C. Check the list contents after the unlock and
-    the shop display limits. The
+    now links from C. [Moving Harpie Girl](formats/save.md#move-a-card-out-of-an-unlocked-list)
+    changes both the visible list and its percentage in melonDS. Check
+    the shop display limits and how the shop refreshes a saved percentage
+    after a pack edit. The
     [shared card check](formats/save.md#change-one-rarity-for-a-card-in-two-boxes)
     covers a single overlapping card in packs 6 and 33. Packs 1 and 32
     [share eight cards](formats/save.md#edit-one-of-eight-shared-cards). Changing the second rarity

@@ -606,6 +606,72 @@ exercises this path separately. It runs the relevant parts of menu
 initialization with prepared registers and a fixed date, skipping
 unrelated reward checks.
 
+## Move a card out of an unlocked list
+
+Open **Duelist Menu → Card List**. The menu uses the saved completion
+percentage to unlock each pack. Once unlocked, the list counts acquired
+cards against the current pack table. That means a pack edit can change
+the displayed percentage before the shop rewrites the saved percentage.
+
+To move Harpie Girl from RISE OF DESTINY (6) to SOUL OF THE DUELIST (5),
+start with the original build and export the [pack CSV](cards.md#edit-pack-slots-and-card-passwords).
+Keep your previous configure options for restoration.
+
+```sh
+ninja sha1
+python tools/card_prop.py export --table pack extract/eur_pac/Data_arc_pac/bin2/card_pack.bin ../packs.csv
+python tools/configure.py eur --card-packs ../packs.csv
+ninja pac-sha1
+python tools/check_card_list.py build/eur
+```
+
+Set [`CARD_LIST_MIN_PERCENT`](../../src/ov018/menu_unlocks.c) to 79 so the
+same profile unlocks RISE. Change only `pack_0` from 6 to 5 at internal
+ID 1636. The CSV row becomes
+
+```csv
+1636,0x181F,0,0,0,5,0,0
+```
+
+```sh
+ninja mod pac
+python tools/check_card_list.py build/eur/mod --minimum 79
+python tools/check_card_list.py build/eur/mod --minimum 79 --moved-rom build/eur/pac/yugioh2011_eur.nds
+```
+
+Add `--melonds C:/tools/melonDS.exe` to each check on Windows to see
+the English menu in melonDS 1.1. Run the first check before editing.
+The [test](../../tools/check_card_list.py) stages one copy of each of
+the first 42 RISE cards in internal ID order after skipping Harpie Girl
+and Woodborg Inpachi. All three profiles retain 79% in the shop row and
+42 cards under All Cards.
+
+| Minimum | Pack table | RISE in Card List | First card on screen |
+| --- | --- | --- | --- |
+| 80% | Original | Hidden | — |
+| 79% | Original | 42/53 (79%) | Harpie Girl |
+| 79% | Edited | 42/52 (80%) | Woodborg Inpachi |
+
+Both first cards are unowned. The pack list shows their names and card
+backs. Moving one card changes the shop pool too. This test checks the
+list, leaving purchases and the next shop update outside its scope.
+
+In the original European build, overlay 8 at `0x0216AD10` builds the
+selector. It tests event flag `pack - 1` for packs 1 through 59, calls
+`Card_ListPackCards` and counts `Card_WasAcquired` results. Each 16-byte
+row at context +0x9C holds the pack ID, completion in thousandths,
+acquired count and total. RISE goes from 792 to 807. The row count at
++0x470 includes All Cards. The ARM check also enables pack 32 as a
+control and intercepts temporary allocation and release.
+
+The separate builder at `0x02154570` writes card IDs and copy counts at
+context +0xDA00 before display sorting. Pack 0 uses acquisition flags.
+Specific packs include missing cards. Calling the builder directly also
+checks the destination pack, even when its menu row is locked.
+
+Restore `pack_0` to 6 and the minimum to 80. Run `ninja sha1 mod pac-sha1`,
+restore your configure options and run `ninja sha1 pac-sha1`.
+
 ## Discount a booster as the collection grows
 
 In [shop_list.c](../../src/ov010/shop_list.c), set `SHOP_PACK_6_PRICE`

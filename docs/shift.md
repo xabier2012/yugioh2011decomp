@@ -5920,10 +5920,12 @@ the game asks which cards to discard.
 | 3 | 8 | 31 | 2 | Visible |
 | 2 | 7 | 32 | 1 | Hidden |
 
-The check stops before selecting any cards. The resolver calculates the
-discard request separately and other cards in hand can affect it. The
-printed effect still describes the original rule. To update the card
-panel and follow the discard, use the combined example below.
+With three draws, the test selects both discards and checks the
+[return to the field](#keep-two-of-graceful-charitys-three-draws).
+With two draws, it stops at the prompt unless you also supply the
+[updated card description](#match-the-description-to-the-draw-count).
+The resolver calculates the discard request separately. Other cards
+in hand can affect it.
 
 #### Activate Card of Sanctity with an empty field
 
@@ -6080,8 +6082,10 @@ still gives the original discard count.
 ```sh
 ninja sha1 shift-ov003
 python tools/check_draw_counts.py build/eur build/eur/shift-ov003
-# Set GRACEFUL_CHARITY_KEEP to 2 and temporarily set
-# gDuelSetup.firstTurn = 0; in src/main/story_duel.c.
+# Temporarily set gDuelSetup.firstTurn = 0; in src/main/story_duel.c.
+ninja mod
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --charity-draw 3
+# Set GRACEFUL_CHARITY_KEEP to 2.
 ninja mod
 python tools/check_draw_counts.py build/eur/mod --charity-keep 2
 python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --charity-draw 3 --charity-keep 2
@@ -6089,10 +6093,23 @@ python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --charity-d
 ninja sha1 mod
 ```
 
-With the same isolated deck of 40 copies, look for eight cards and
-both arrows when the game requests one discard. After selecting the
-middle card, seven remain in hand, 31 in the deck and two in the
-Graveyard. The arrows disappear.
+Both melonDS runs use an isolated save and 40 copies of the spell
+against Narumi. After drawing three, the player has eight cards
+and both hand arrows are visible. With the original rule, tap the
+middle card. The arrows disappear, the first card enters the
+Graveyard and the prompt changes from two discards to one.
+Tap the next card to the right. With the edit, the first tap
+completes the choice.
+
+| Cards kept from the gain | Discards | Hand on return | Deck | Graveyard including the spell |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 2 | 6 | 31 | 3 |
+| 2 | 1 | 7 | 31 | 2 |
+
+The hand and Graveyard animations can finish in either order.
+The test waits for both results in the same frame and checks
+that the opposing hand is unchanged. The identical copies make
+the counts reproducible but cannot distinguish which copy moved.
 
 The resolver saves the hand size at stage 0x80. At 0x7F it measures
 the actual gain, which can differ from the requested draw. Graceful

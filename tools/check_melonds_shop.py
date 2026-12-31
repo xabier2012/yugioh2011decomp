@@ -501,13 +501,39 @@ def check_charity_text(crc):
     expect("two-card English description", crc((96, 24, 256, 110)), 0xFF6586BC)
 
 
-CHARITY_HAND = {2: 0xD748189C, 3: 0x7D9BAC7A}
+# The field cursor pulses at a different position after the second discard.
+# Sample the four cards to its left, its interior and the card to its right.
+CHARITY_HAND = {
+    (2, 1): (((46, 364, 210, 382), 0xD748189C),),
+    (3, 2): (((46, 364, 210, 382), 0x7D9BAC7A),),
+    (3, 1): (
+        ((46, 364, 143, 382), 0xC9111439),
+        ((150, 363, 178, 379), 0xC4357A0E),
+        ((185, 364, 210, 382), 0xE1692BB5),
+    ),
+}
 CHARITY_DECK = {2: 0x6972EC36, 3: 0xBB651E7A}
+CHARITY_GRAVEYARD = {1: 0xAC930260, 2: 0x4D10BB48}
 
 
-def check_charity_result(crc, draw=2):
-    expect("hand after discard", crc((46, 364, 210, 382)), CHARITY_HAND[draw])
-    expect("spell and discard in Graveyard", crc((224, 313, 235, 323)), 0xAC930260)
+def check_charity_remaining(crc):
+    check_hand_arrows(crc, 3, visible=False)
+    expect("one discard remaining", crc((126, 301, 155, 317)), 0x21CC8CF4)
+    expect("first discard in Graveyard", crc((224, 313, 235, 323)), 0x7DAC7C8F)
+    expect("31 in Deck", crc((219, 338, 238, 356)), CHARITY_DECK[3])
+
+
+def charity_settled(crc, draw, keep):
+    # The spell can reach the Graveyard before or after the hand animation finishes.
+    return (crc((82, 173, 172, 184)) == 0x625382AC
+            and crc((224, 313, 235, 323)) == CHARITY_GRAVEYARD[draw - keep]
+            and all(crc(rect) == value for rect, value in CHARITY_HAND[draw, keep]))
+
+
+def check_charity_result(crc, draw=2, keep=1):
+    for rect, expected in CHARITY_HAND[draw, keep]:
+        expect("hand after discard", crc(rect), expected)
+    expect("spell and discards in Graveyard", crc((224, 313, 235, 323)), CHARITY_GRAVEYARD[draw - keep])
     expect("cards left in Deck", crc((219, 338, 238, 356)), CHARITY_DECK[draw])
     check_hand_arrows(crc, 3, visible=False)
 
@@ -758,20 +784,21 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                 check_charity_draw(crc, charity_draw, charity_keep)
                 if charity_text:
                     check_charity_text(crc)
-                elif charity_keep == 1:
+                elif charity_draw == 2:
                     return True
                 time.sleep(0.65)
                 tap_screen(user, hwnd, 128, 178)
+                phase = "Charity second discard" if charity_draw - charity_keep == 2 else "Charity resolved"
+        elif phase == "Charity second discard":
+            if (crc((23, 274, 182, 290)) == 0x8B60932D and hand_cursor(screen) == 128
+                    and crc((126, 301, 155, 317)) == 0x21CC8CF4):
+                check_charity_remaining(crc)
+                tap_screen(user, hwnd, 152, 178)
                 phase = "Charity resolved"
         elif phase == "Charity resolved":
-            # Wait for the field to reappear and the hand to settle after the transfer.
-            if crc((82, 173, 172, 184)) == 0x625382AC and crc((46, 364, 210, 382)) == CHARITY_HAND[charity_draw]:
-                # The hand can settle before the spell reaches the Graveyard.
-                time.sleep(1.0)
-                phase = "Charity after transfer"
-        elif phase == "Charity after transfer":
-            check_charity_result(crc, charity_draw)
-            return True
+            if charity_settled(crc, charity_draw, charity_keep):
+                check_charity_result(crc, charity_draw, charity_keep)
+                return True
         elif phase in ("eight cards", "scroll hand"):
             if crc((23, 274, 182, 290)) != 0x8B60932D:
                 return
@@ -1254,8 +1281,10 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
                 print(f"{rom} melonDS OK: English Charity text, 6 in hand, 32 in Deck, 2 in Graveyard")
             elif charity_keep == 2:
                 print(f"{link} melonDS OK: Charity draws 3, discards 1, 7 in hand, 31 in Deck, 2 in Graveyard")
+            elif charity_draw == 3:
+                print(f"{link} melonDS OK: Charity draws 3, discards 2, 6 in hand, 31 in Deck, 3 in Graveyard")
             else:
-                print(f"{link} melonDS OK: Graceful Charity draws {charity_draw}, discard {charity_draw - 1}")
+                print(f"{link} melonDS OK: Graceful Charity draws 2, one discard requested")
             return
         if marker_column is not None:
             print(f"{link} melonDS OK: Graceful Charity, hand arrows at inset {marker_column}, cursor moved")
@@ -1348,7 +1377,7 @@ def main():
     parser.add_argument("--charity-min", type=int, choices=(34, 35),
                         help="check the Graceful Charity action menu with 34 cards left and this minimum")
     parser.add_argument("--charity-draw", type=int, choices=(2, 3),
-                        help="check the deck and discard prompt with a player-first Graceful Charity deck")
+                        help="check the discard prompt and play through the three-card draw against Narumi")
     parser.add_argument("--charity-keep", type=int, choices=(2,), help="keep two of the three draws and play through one discard")
     parser.add_argument("--charity-rom", type=Path, help="also check the English two-card description in this PAC ROM")
     parser.add_argument("--marker-min", type=int, choices=(6, 8),

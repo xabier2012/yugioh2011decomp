@@ -175,13 +175,53 @@ def test_charity_text_and_discard_result():
     shop.check_charity_text(fields.get)
     shop.check_charity_result(fields.get)
     seven = fields | {(46, 364, 210, 382): 0x7D9BAC7A, (219, 338, 238, 356): 0xBB651E7A}
-    shop.check_charity_result(seven.get, 3)
+    shop.check_charity_result(seven.get, 3, 2)
+    field = {(82, 173, 172, 184): 0x625382AC}
+    assert shop.charity_settled((fields | field).get, 2, 1)
+    assert shop.charity_settled((seven | field).get, 3, 2)
+    # The Graveyard already contains two cards while the hand is still animating.
+    moving = seven | field | {(46, 364, 210, 382): 0x6DC253F4}
+    assert not shop.charity_settled(moving.get, 3, 2)
     with pytest.raises(SystemExit, match="hand after discard"):
-        shop.check_charity_result(fields.get, 3)
+        shop.check_charity_result(fields.get, 3, 2)
     for rect in fields:
         fn = shop.check_charity_text if rect[1] < 192 else shop.check_charity_result
         with pytest.raises(SystemExit):
             fn((fields | {rect: 0}).get)
+
+
+def test_charity_double_discard():
+    common = {
+        (24, 368, 40, 384): 0x82A312E7,
+        (216, 368, 232, 384): 0x82A312E7,
+        (68, 193, 188, 208): 0xF9138231,
+        (219, 338, 238, 356): 0xBB651E7A,
+    }
+    remaining = common | {(126, 301, 155, 317): 0x21CC8CF4, (224, 313, 235, 323): 0x7DAC7C8F}
+    shop.check_charity_remaining(remaining.get)
+    for rect in remaining:
+        with pytest.raises(SystemExit):
+            shop.check_charity_remaining((remaining | {rect: 0}).get)
+
+    final = common | {
+        (46, 364, 143, 382): 0xC9111439,
+        (150, 363, 178, 379): 0xC4357A0E,
+        (185, 364, 210, 382): 0xE1692BB5,
+        (224, 313, 235, 323): 0x4D10BB48,
+    }
+    shop.check_charity_result(final.get, 3, 1)
+    assert not shop.charity_settled(final.get, 3, 1)
+    field = final | {(82, 173, 172, 184): 0x625382AC}
+    assert shop.charity_settled(field.get, 3, 1)
+    assert not shop.charity_settled((field | {(224, 313, 235, 323): 0xAC930260}).get, 3, 1)
+    for rect in final:
+        with pytest.raises(SystemExit):
+            shop.check_charity_result((final | {rect: 0}).get, 3, 1)
+    # The spell can still be moving after both cards leave the hand.
+    with pytest.raises(SystemExit, match="Graveyard"):
+        shop.check_charity_result((final | {(224, 313, 235, 323): 0xAC930260}).get, 3, 1)
+    with pytest.raises(SystemExit, match="hand after discard"):
+        shop.check_charity_result(final.get, 3, 2)
 
 
 @pytest.mark.parametrize("draw", [2, 3])

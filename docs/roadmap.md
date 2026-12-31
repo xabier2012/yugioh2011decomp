@@ -50,7 +50,9 @@ Graceful Charity can require a larger deck without changing the draw count. The 
 the English text and the return to the field after a discard. The
 [shared resolver and two discard requests](shift.md#keep-two-of-graceful-charitys-three-draws)
 also link from C. Graceful Charity can keep an extra card without
-changing the other five effects. The [hand-to-deck command](shift.md#return-a-card-on-top-with-helping-robo)
+changing the other five effects. The melonDS check follows both the
+original two discards and the single discard back to the field.
+The [hand-to-deck command](shift.md#return-a-card-on-top-with-helping-robo)
 also links from C. Helping Robo For Combat can return the chosen
 card on top while Good Goblin Housekeeping still puts it last.
 The [D.D. Designator example](shift.md#teach-the-ai-to-play-dd-designator) adds a main rule and changes a declaration independently.

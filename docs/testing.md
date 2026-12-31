@@ -1225,7 +1225,13 @@ records. The shop test compares the card title, six-card hand,
 To [change only the discard](shift.md#keep-two-of-graceful-charitys-three-draws), use
 `--charity-keep 2` with `tools/check_draw_counts.py` and add it to
 `--charity-draw 3` in the shop check. Use a mod link with the player
-going first. The ARM test enters stage 0x7F directly with a synthetic
+going first. Run the shop check first with `--charity-draw 3` alone
+on the original rule. After the first tap it checks the remaining
+request, hidden arrows and first discard. After both taps it checks
+for six in hand, 31 in the deck and three in the Graveyard. With
+`--charity-keep 2` one tap leaves seven, 31 and two respectively.
+
+The ARM test enters stage 0x7F directly with a synthetic
 hand for 192 requests across six effects. It varies the hand size gain,
 marks, side and Mystical Refpanel. It also checks both selection modes
 with zero, one and a count that truncates to two. At stage 0x7E it tests

@@ -895,8 +895,10 @@ test edited BW tables with the same code. Only cleanup copies the edited string 
 
 The keyboard setup at 0x02147764, drawing at 0x02146D54 and 0x02148850,
 glyph widths, file I/O, sprite submission and audio use test doubles.
-These checks do not verify the on-screen keyboard, synthetic gestures on
-hardware or persistence of the choices in a cartridge save.
+A separate [keyboard check](formats/pac.md#add-a-western-name-prefix)
+verifies rejection, deletion and acceptance in English in melonDS.
+It stops at appearance selection. Hardware input and the persistence
+of this corrected name remain untested.
 
 #### Appearance and confirmation
 

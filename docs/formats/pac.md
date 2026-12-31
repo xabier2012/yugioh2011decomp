@@ -20,7 +20,7 @@ The original files have different end conventions.
 
 Both tables start at zero and follow bytewise sort order. E has one
 trailing zero byte per record and ends with the text size as a sentinel
-offset. Keep the duplicate at zero-based indices 862 and 863. J has two
+offset. The original has a duplicate at zero-based indices 862 and 863. J has two
 trailing zero bytes per record. Its last offset is 4,374, the start of
 a six-byte record. All 555 payloads round-trip through Shift JIS.
 
@@ -28,7 +28,63 @@ The upper search indices at 0x02149774 and 0x021497A4 are 554 for J
 and 1,445 for E. The CPU test passes the first and last entries from
 each build to the validator, uppercasing ASCII letters in E. Each returns
 zero and releases both files. This checks the search boundaries. The
-full normalization rules remain open.
+[Western byte mapping](#add-a-western-name-prefix) is verified separately.
+
+### Add a Western name prefix
+
+The original Western table has room for **one more distinct prefix**
+without changing the game's fixed row count. The editor uses one copy
+of a duplicate, keeps the other copy, folds the new prefix and sorts
+the rows by encoded bytes. The Japanese files stay intact. The command
+requires a new output file and refuses to replace a distinct row when
+there are no duplicates left.
+
+Use fresh JSON paths. Start with binary inputs and the extracted PACs.
+
+```sh
+ninja sha1
+python tools/name_filter.py export extract/eur_pac/Data_arc_pac/bin extract/eur_pac/original_names.json
+python tools/name_filter.py add-prefix extract/eur_pac/original_names.json extract/eur_pac/demo_names.json AAA
+python tools/configure.py eur --name-filter extract/eur_pac/demo_names.json
+ninja pac
+python tools/check_name_filter.py build/eur build/eur/pac/yugioh2011_eur.nds --melonds C:/tools/melonDS.exe
+# Restore the binary inputs.
+python tools/configure.py eur
+ninja pac-sha1
+```
+
+Omit `--melonds` and its path for the ARM check alone. With Windows
+melonDS 1.1 the [checker](../../tools/check_name_filter.py) starts each
+ROM on a fresh English cartridge. The original accepts `aaa`. With
+the new row the keyboard displays a rejection. Dismiss it, tap DEL
+and confirm `aa` to reach appearance selection. The test stops there.
+
+The Western search compares a prefix at the start of the name and
+after each ASCII space. It uses the length of the stored entry.
+An existing six-byte exception at 0x021496AC can skip a search.
+These direct ARM calls show the boundary for the example.
+
+| Input | Original | Edited |
+| --- | --- | --- |
+| `aaa`, `AAA`, `AaAb`, `b aaa` | Accept | Reject |
+| `aa`, `aab`, `baaa`, `b-aaa` | Accept | Accept |
+| Japanese mode, fullwidth `ＡＡＡ` | Accept | Reject |
+| Japanese mode, fullwidth `ＡＡＢ` | Accept | Accept |
+
+The editor accepts one Latin-1 prefix of 1 to 20 bytes without spaces
+or NULs. Latin-1 preserves byte values. Some bytes may be unavailable
+on the keyboard. Starting at 0x02149580, the game adds 0x20 to bytes
+41–5A, 8C, C0–C2, C4, C7–CF, D1–D4, D6 and D9–DC (hexadecimal).
+All other nonzero bytes stay unchanged. The editor applies this
+mapping only to the new entry. The example puts `aaa` at zero-based
+index 12 and reduces the E text to 12,435 bytes.
+
+The ARM check runs the linked validator with file loading and release
+intercepted. It compares all 255 nonzero input bytes with the normalized
+buffer before the first Western read. After reordering, it also repeats
+the search for all 1,446 original Western samples. Each keeps its
+original result, including index 145. This checks the example. Other
+prefixes can overlap existing rows or match more names in Japanese mode.
 
 ### Edit the name filter
 

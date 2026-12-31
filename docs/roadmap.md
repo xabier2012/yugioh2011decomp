@@ -1307,8 +1307,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     file requests before assuming a scene uses an uncompressed copy.
 70. The [name filter editor](formats/pac.md#edit-the-name-filter) rebuilds
     two text tables and both 16-bit indexes from 2,001 JSON entries.
-    The ARM validator responds to edits in both tables. Trace its character
-    normalization and verify keyboard behavior in game.
+    The [Western prefix check](formats/pac.md#add-a-western-name-prefix)
+    covers all 255 nonzero bytes and the English keyboard in melonDS.
+    Trace the remaining Japanese conversions and verify the other keyboards.
 71. [Card name order](formats/cards.md#edit-card-name-order) is editable
     in eight CSV files that rebuild 16 lookups. A separate [cost CSV](formats/cards.md#edit-password-costs)
     controls password costs. Test the sorted list and password screen

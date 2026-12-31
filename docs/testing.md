@@ -67,6 +67,11 @@ through the same shop encounter.
 For [Narumi's loan](formats/cards.md#borrow-narumis-deck-for-one-duel),
 use `check_shop_mirror.py` with the original and mod links and the PAC
 build. It expects the seed and turn edit alone in the archives.
+For a [Western name prefix](formats/pac.md#add-a-western-name-prefix),
+run `check_name_filter.py` with the original build directory and the
+edited ROM file. The focused ARM check reads the filter members from
+both ROMs. Add `--melonds` and the executable path to submit the same
+name twice on separate cartridges and correct it after rejection.
 For [starting DP](formats/save.md#change-starting-duel-points), pass
 `--initial-dp` to `check_story_save.py` on the edited link, then check
 the starter decks and the New Game and Continue paths. The boot test

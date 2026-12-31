@@ -1,10 +1,9 @@
 import json
 import struct
 
-import pytest
-
 import name_filter as bw
 import pac_inventory
+import pytest
 
 
 def tables():
@@ -96,6 +95,37 @@ def test_invalid_json_shape(tmp_path, content):
     path.write_text(content)
     with pytest.raises(ValueError):
         bw.build(path, tmp_path)
+
+
+def test_add_prefix_preserves_distinct_entries(tmp_path):
+    source = tmp_path / "source.json"
+    output = tmp_path / "edited.json"
+    rows = tables()
+    rows["e"] = ["!abc", "!abc"] + [f"x{i:04}" for i in range(1444)]
+    bw.write_tables(source, rows)
+    original = source.read_bytes()
+    bw.add_prefix(source, output, "AÄÃÑ\x8c")
+    edited = bw.read_tables(output)
+    assert source.read_bytes() == original
+    assert edited["j"] == rows["j"]
+    assert edited["e"] == ["!abc", "aäÃñ¬", *rows["e"][2:]]
+    with pytest.raises(FileExistsError):
+        bw.add_prefix(source, output, "aaa")
+    with pytest.raises(ValueError, match="already present"):
+        bw.add_prefix(source, tmp_path / "other.json", "!ABC")
+    with pytest.raises(ValueError, match="no duplicate"):
+        bw.add_prefix(output, tmp_path / "other.json", "aaa")
+    assert not (tmp_path / "other.json").exists()
+
+
+@pytest.mark.parametrize("value", ["", "a b", "a\0b", "a" * 21, "あ"])
+def test_bad_prefix(tmp_path, value):
+    source = tmp_path / "source.json"
+    output = tmp_path / "edited.json"
+    bw.write_tables(source, tables())
+    with pytest.raises(ValueError, match="prefix"):
+        bw.add_prefix(source, output, value)
+    assert not output.exists()
 
 
 def test_validate_both_before_writing(tmp_path):

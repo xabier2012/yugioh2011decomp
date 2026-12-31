@@ -6153,6 +6153,37 @@ With two draws, it stops at the prompt unless you also supply the
 The resolver calculates the discard request separately. Other cards
 in hand can affect it.
 
+#### Edit Speed Spell requirements and costs
+
+In [card_lists.c](../src/main/card_lists.c), set `VISION_WIND_COST`
+to 1 and `SYNCHRO_RETURN_MINIMUM` to 2. Each accepts 0 through 12.
+The two signed bytes in a [SpeedSpellRecord](../include/card_lists.h)
+have different jobs. Both limit activation. Only the second is
+subtracted. The last two bytes identify the source Spell, if any.
+
+| Spell | Original | Edited | Balance after payment from 12 |
+| --- | --- | --- | --- |
+| Vision Wind (0x0DAD) | Needs and spends 2 | Needs and spends 1 | 10 becomes 11 |
+| Synchro Return (0x0DB2) | Needs 3, spends 0 | Needs 2, spends 0 | Stays at 12 |
+| Speed Energy (0x0DB3) | Needs 2, spends 1 | Unchanged | AI threshold checked only |
+
+```sh
+ninja sha1 shift-ov003
+python tools/check_speed_spells.py build/eur build/eur/shift-ov003
+# Change the two constants as above.
+ninja mod
+python tools/check_speed_spells.py build/eur/mod --wind-cost 1 --return-minimum 2
+# Restore 2 for Vision Wind and 3 for Synchro Return.
+ninja sha1 mod
+```
+
+The [ARM check](testing.md#speed-spell-counters) supplies a valid
+target for each spell. With one counter, only the edited Vision Wind
+passes. With two counters, the edit also makes Synchro Return
+available. Neither spell can use Dark Magician as its target in
+these setups. The edit leaves printed descriptions unchanged.
+The test exercises the AI's counter check without predicting its move.
+
 #### Waive the cost of Card of Sanctity
 
 Set `SANCTITY_SKIP_COST` to 1 in

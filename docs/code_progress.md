@@ -90,7 +90,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x021AD334–0x021AD410, 0x021B0828–0x021B088C | Game | [Monster counts and field checks](#monster-counts-and-field-checks). Six functions in 316 code bytes. |
 | Overlay 3 | 0x021A0BC8–0x021A0D20 | Game | [Field links](#field-links). Three functions in 344 code bytes read the effects attached to the two players' field cards. |
 | Overlay 3 | 0x021A1238–0x021A12D4, 0x021A1430–0x021A14E8 | Game | [Effect lookups](#effect-lookups). Six functions in 340 code bytes. |
-| Overlay 3 | 0x021D2BC8–0x021D2C1C | Game | [Activation cost exemptions](shift.md#waive-the-cost-of-card-of-sanctity), 84 bytes linked from C. The [112 direct Thumb calls](dsd_fixes.md#activation-cost-exemptions) include activation, payment and LP cost queries. |
+| Overlay 3 | 0x021D2B38–0x021D2C1C | Game | Three [activation checks](../src/ov003/duel_activation_cost.c) link from C in 228 bytes. [Speed Spell requirements](shift.md#edit-speed-spell-requirements-and-costs) and [costs](shift.md#waive-the-cost-of-card-of-sanctity) use different checks. The [call inventory](dsd_fixes.md#activation-cost-exemptions) covers 88, 28 and 112 Thumb calls. |
 | Overlay 3 | 0x021D2AD8–0x021D2B1C, 0x02234634–0x0223473C, 0x022347B0–0x02234880 | Game | [Field targeting](#field-targeting). Three functions in 540 code bytes. |
 | Overlay 3 | 0x02235604–0x02235700 | Game | [Single-target selection](#single-target-selection). The 252-byte callback links from C. |
 | Overlay 3 | 0x021C750C–0x021C7536, 0x0223473C–0x022347B0, 0x02234880–0x022348C0 | Game | [Instance targets](#instance-targets). Three functions in 222 code bytes. |

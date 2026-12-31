@@ -40,6 +40,10 @@ The [outer step and loop](code_progress.md#ai-effect-modes) link from C.
 The search now links too. [Changing the candidate minimum](shift.md#require-more-candidates-for-reinforcement)
 leaves the main rules intact. The linked multi-target loop can
 [cap optional selections](shift.md#cap-optional-ai-selections).
+The [Speed Spell check](shift.md#edit-speed-spell-requirements-and-costs)
+distinguishes the minimum balance from the amount removed by the
+payment command. A playable Turbo Duel with the same targets remains
+to be checked.
 The [dynamic count and draw resolver](shift.md#refill-to-one-card-with-card-of-sanctity)
 link from C. Card of Sanctity can refill to one card without changing
 Fabled Ragin. Its [activation check and cost](shift.md#activate-card-of-sanctity-with-an-empty-field)

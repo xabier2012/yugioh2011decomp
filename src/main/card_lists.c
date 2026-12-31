@@ -1033,14 +1033,22 @@ static const ArtworkRecord sArtworks[] = {
     { CID_THE_WINGED_DRAGON_OF_RA, 1 }, // 0x0F13 The Winged Dragon of Ra
 };
 
+// Vision Wind spends counters. Synchro Return only checks the balance.
+#define VISION_WIND_COST 2
+#define SYNCHRO_RETURN_MINIMUM 3
+
+#if VISION_WIND_COST < 0 || VISION_WIND_COST > 12 || SYNCHRO_RETURN_MINIMUM < 0 || SYNCHRO_RETURN_MINIMUM > 12
+#error "Choose Speed Counter thresholds between 0 and 12"
+#endif
+
 // Only Spells pass the lookup test. Some slots correspond to traps or empty cids.
 static const SpeedSpellRecord sSpeedSpells[SPEED_SPELL_COUNT] = {
-    { 0, 2, 0 },                  // 0x0DAD Speed Spell - Vision Wind
+    { 0, VISION_WIND_COST, 0 },   // 0x0DAD Speed Spell - Vision Wind
     { 0, 4, 0 },                  // 0x0DAE Speed Spell - Angel Baton
     { 0, 0, 0 },                  // 0x0DAF Speed Spell - Gap Storm
     { 0, 6, 0x12EC },             // 0x0DB0 Speed Spell - Shift Down
     { 0, 1, 0 },                  // 0x0DB1 Speed Spell - Silver Contrails
-    { 3, 0, 0 },                  // 0x0DB2 Speed Spell - Synchro Return
+    { SYNCHRO_RETURN_MINIMUM, 0, 0 }, // 0x0DB2 Speed Spell - Synchro Return
     { 2, 1, 0 },                  // 0x0DB3 Speed Spell - Speed Energy
     { 0, 2, 0 },                  // 0x0DB4 Speed Spell - Zero Reverse
     { 4, 0, 0 },                  // 0x0DB5 Speed Spell - Dash Pilfer

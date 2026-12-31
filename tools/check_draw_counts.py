@@ -150,7 +150,11 @@ def check_exemptions(m, side, free):
                           begin=entry + 0x44, end=entry + 0x60)
     try:
         expect("opening Speed Counters", m.call("func_ov003_021a3054", side, 11, 14), 0)
-        for cid, event, branch in ((0x0DB2, 0, 0x44), (0x0DAD, 0, 0x5C), (0x0DAD, 0x25, 0x60)):
+        # A zero threshold reaches the callback even without an exemption.
+        minimum = m.call("Card_GetSpeedSpellMinimumCounters", 0x0DB2)
+        cost_gate = m.call("Card_GetSpeedSpellCounterCost", 0x0DAD)
+        for cid, event, branch in ((0x0DB2, 0, 0x44 if minimum else 0x60),
+                                   (0x0DAD, 0, 0x5C if cost_gate else 0x60), (0x0DAD, 0x25, 0x60)):
             source(m, cid, side)
             m.cpu.mem_write(WINDOW + 4, bytes([event]))
             trace.clear()

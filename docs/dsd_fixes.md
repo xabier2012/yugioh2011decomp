@@ -3546,6 +3546,21 @@ and the calls to the two tie helpers after the comparator grows.
 
 ## Activation cost exemptions
 
+Extend the C unit back to 0x021D2B38 and rename
+`func_ov003_021d2b38` to `Duel_SkipsActivationRequirement`.
+The next 64 bytes at 0x021D2B88 appeared as raw data. Add the Thumb
+function `Duel_IsSpecialEventOrMonsterTrap` with size 0x40 through
+its literal at 0x021D2BC4. This adds one function and 64 code bytes
+to the report denominator without growing the ROM.
+
+Use the same BL scan below for both entries. Of the 88 calls to
+0x021D2B38 only 0x0224ADC6 had a record. Restore the other 87 and
+all 28 calls to 0x021D2B88 as overlay 3 `thumb_call` records.
+Both accept event 0x25 or test a Trap in slots 0 through 4 with
+bit 15 set in the registered card's internal ID. The first check
+also requires byte 7 to be zero and the instance to be absent from
+both fields on the Trap path.
+
 Overlay 3 contains 112 Thumb calls to `Duel_SkipsActivationCost`
 at 0x021D2BC8. Only 0x021E491C, 0x021E8C44, 0x021F5D9A and
 0x0224ADDE had relocations. Scan halfword-aligned Thumb BL pairs

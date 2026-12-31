@@ -1613,6 +1613,30 @@ under `tools/` or exercise edits in the separate PAC ROM. Also run the affected 
 link and behavior checks, including negative cases. A green run cannot prove that
 every game system tolerates growth.
 
+## Speed Spell counters
+
+Use [the two-card edit](shift.md#edit-speed-spell-requirements-and-costs)
+with `tools/check_speed_spells.py`. The two options set expectations for
+the compiled table. Each accepts 0 through 12.
+
+* After the opening deal, supply a counter node in slot 11 and a
+  Kuriboh in the Graveyard for Vision Wind or a face-up banished
+  Stardust Dragon for Synchro Return. Try Dark Magician as an invalid
+  target. Run `Duel_CheckEffectActivation` for both players at each
+  balance from 0 to 12. Event 0x25 waives both counter checks and
+  still requires a target.
+* Enter the normal payment block at 0x021D44C8 with the source in
+  r4. Stop at 0x021D44EC, before the next chain step. For a positive
+  cost check command 0x3B, the negative delta, the balance after one
+  update and the unchanged opposing balance. Effect kind 1 skips this
+  block's charge. Payment is tested separately from activation.
+* In a separate machine, load overlay 5 and check its threshold at
+  0x0234719C. Angel Baton and Speed Energy are unchanged controls.
+* The opening harness intercepts display notifications. The counter
+  reader, activation callback, command handler and AI check execute
+  from the linked binaries. The artificial board does not reproduce
+  a complete Turbo Duel or the subsequent card resolution.
+
 ## Reproduce a failure
 
 ```sh

@@ -1385,7 +1385,7 @@ func_ov003_021b93cc kind:function(thumb,size=0x40) addr:0x021b93cc
 func_ov003_021b940c kind:function(thumb,size=0x50) addr:0x021b940c
 Duel_CheckHandCard kind:function(thumb,size=0xb8) addr:0x021b945c
 Duel_CountRemainingNormalSummons kind:function(thumb,size=0xb0) addr:0x021b9514
-func_ov003_021b95c4 kind:function(thumb,size=0xb0) addr:0x021b95c4
+Duel_GetExtraSummonSourceCid kind:function(thumb,size=0xb0) addr:0x021b95c4
 func_ov003_021b9674 kind:function(thumb,size=0x1a) addr:0x021b9674
 func_ov003_021b9690 kind:function(thumb,size=0x78) addr:0x021b9690
 func_ov003_021b9709_unk kind:function(thumb,size=0x0,unknown) addr:0x021b9708
@@ -5579,8 +5579,8 @@ func_ov003_0225d624 kind:function(thumb,size=0x40) addr:0x0225d624
 func_ov003_0225d665_unk kind:function(thumb,size=0x0,unknown) addr:0x0225d664
 func_ov003_0225d6ac kind:function(thumb,size=0x28) addr:0x0225d6ac
 func_ov003_0225d6d5_unk kind:function(thumb,size=0x0,unknown) addr:0x0225d6d4
-func_ov003_0225d6e0 kind:function(thumb,size=0x5c) addr:0x0225d6e0
-func_ov003_0225d73c kind:function(thumb,size=0xde0) addr:0x0225d73c
+Duel_GetAvailableSummonActions kind:function(thumb,size=0x5c) addr:0x0225d6e0
+Duel_GetBaseSummonActions kind:function(thumb,size=0xde0) addr:0x0225d73c
 .L_0225e4ea kind:label(thumb) addr:0x0225e4ea local
 .L_0225e4ec kind:label(thumb) addr:0x0225e4ec
 func_ov003_0225e51c kind:function(thumb,size=0x1a90) addr:0x0225e51c

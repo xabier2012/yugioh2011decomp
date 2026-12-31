@@ -1635,6 +1635,27 @@ under `tools/` or exercise edits in the separate PAC ROM. Also run the affected 
 link and behavior checks, including negative cases. A green run cannot prove that
 every game system tolerates growth.
 
+## Double Summon activation
+
+Use [the mixed deck](shift.md#preview-a-second-normal-summon) to separate
+duplicate cards from different monsters. The builder at 0x022DCB6C
+checks the first occurrence of each CID. The opening mask is 0xC03
+for Garnet and Guaiba at hand indices 0 and 5. At update 263 the
+remaining copies of Garnet and Guaiba occupy indices 0 and 3.
+
+| Observation | Original | Preview enabled |
+| --- | --- | --- |
+| Initial summon | Garnet, instance 69 at 242 | Same |
+| Hand mask at 263 | 0 | 0xC3 |
+| Spell | No activation before battle | Hand command 3, announcement at 270, events 34 and 51 at 278 and 282 |
+| Next ordinary search | No second summon | 0xC3 without the filter at 307 |
+| Battle starts | 308 with Garnet | 399 with Garnet and Guaiba, instance 41 |
+
+The second event 56 at 335 has mode zero. Both runs end with no
+remaining Normal Summon and zero available actions for instance 71.
+Only after those checks does the test intercept the immediate search
+to verify that Chain Summoning still receives a null filter.
+
 ## Extra summon rules
 
 Follow [the threshold example](shift.md#raise-the-extra-summon-threshold).

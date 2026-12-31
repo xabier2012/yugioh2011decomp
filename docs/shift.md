@@ -6197,6 +6197,60 @@ for the moved code. Set the CID back to zero and restore the deck
 row and both story assignments. Run `ninja mod sha1 pac-sha1` before
 restoring your configure options.
 
+#### Preview a second Normal Summon
+
+Set `AI_PREVIEW_DOUBLE_SUMMON` to `TRUE` in
+[duel_ai_summon.h](../include/ov005/duel_ai_summon.h) to let the AI
+plan a summon from hand before Double Summon resolves. Keep the
+other summon settings at their defaults. The switch is off in BYYP.
+
+The [rule](../src/ov005/duel_ai_double_summon.c) checks that the
+normal allowance is spent. The original search then asks which
+actions are available **now**. Garnet and Guaiba have no extra
+summon source, so [the availability check](../src/ov003/duel_summon_actions.c)
+returns zero for both. Raising the threshold cannot give them a plan.
+
+The [preview](../src/ov005/duel_ai_summon_search.c) passes a filter
+for hand zone 11 and action 0x10. The [AI selector](../src/ov005/duel_ai_summon_actions.c)
+uses the base action mask for that simulation. The spell must still
+resolve before the ordinary search can use the second summon.
+Chain Summoning retains the original filter. The player rules stay
+unchanged.
+
+Start with the unmodified sources and use a fresh deck file and save.
+
+```sh
+ninja sha1
+python tools/check_attack_target.py build/eur --summon double
+python tools/deck.py export extract/eur/files/Data_arc_pac/deck.pac extract/eur_pac/Data_arc_pac/bin2/card_intid.bin ../double.jsonl
+```
+
+1. In `rpg024_8_narumi.ydc`, set `main` to 15 copies of `"0x1C33"`,
+   then 10 of `"0x20CD"`, then 15 of `"0x22BD"`. Empty `extra` and
+   `side`. This artificial deck makes the hand reproducible.
+2. Enable the switch. In [story_duel.c](../src/main/story_duel.c),
+   replace the assignments reading offsets 0x12 and 0x16 with
+   `gDuelSetup.firstTurn = 0;` and `gDuelSetup.shuffleSeed = 44967;`.
+3. Preserve any other configure options.
+
+```sh
+python tools/configure.py eur --decks ../double.jsonl
+ninja mod pac
+python tools/check_attack_target.py build/eur/mod --fixed-deal --summon preview-double --deck-rom build/eur/pac/yugioh2011_eur.nds --save ../double.sav
+```
+
+The [ARM test](testing.md#double-summon-activation) follows activation,
+resolution and both summons. For the screen check, run the PAC ROM
+with a private copy of the save in melonDS. Duel Narumi at the shop.
+Special Summon Gilasaurus, Normal Summon Skull Servant and end the turn.
+In melonDS Narumi summoned Gem-Knight Garnet, activated Double
+Summon and summoned Jurrac Guaiba. Both monsters were on the field
+before battle with 1900 and 1700 ATK respectively.
+
+Restore `FALSE`, the two original assignments and the original configure
+options without the test deck. Run `ninja sha1 mod pac-sha1`.
+See [the call checks](dsd_fixes.md#summon-action-masks) for code growth.
+
 #### Raise the extra summon threshold
 
 In [duel_ai_double_summon.c](../src/ov005/duel_ai_double_summon.c),
@@ -6219,7 +6273,7 @@ The [prepared duel](testing.md#extra-summon-rules) gives Narumi a value
 of 128. At 129 the rule skips both immediate searches after summoning
 Bronto. Neither original search found a plan, so battle still starts
 at update 300. This tests when the AI considers an extra summon.
-A successful spell activation remains unverified.
+For a successful activation, use the [mixed deck preview](#preview-a-second-normal-summon).
 
 The comparison reads signed bits 12 through 21 of the word at
 `0x022C3DD8 + side * 0x1A0` in the matching link. The meaning of the

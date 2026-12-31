@@ -13,7 +13,7 @@ from check_duel_ai import ANSWER, Decision
 from check_field_value import slot
 from check_last_turn import answer_prompt, instance
 from check_replay_decks import Slot
-from check_shift import GEMINI_END, HAND_END, destination, summon_crossings
+from check_shift import AUTO_END, GEMINI_END, HAND_END, destination, summon_crossings
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_SP
 
@@ -26,6 +26,7 @@ CHAIN = "DuelAI_CheckChainSummoning"
 COORDINATOR = "DuelAI_StepSummonSearch"
 GEMINI = "DuelAI_StepGeminiSummonSearch"
 HAND = "DuelAI_StepHandSummonSearch"
+DOUBLE_CASES = ("double", "preview-double")
 BRONTO_CASES = ("bronto", "skip-bronto", "hand-only", "block-bronto")
 SEED = 44967
 DECK = Slot.deck(([SKULL] * 20 + [GILA] * 20, [], []))
@@ -46,20 +47,22 @@ class AttackDecision(Decision):
         super().observe_choice(cpu, pc, size, name)
 
 
-def deal(root, fixed, opponent, *, bronto=False, deck_rom=None, double=False):
+def deal(root, fixed, opponent, *, bronto=False, deck_rom=None, double=False, mixed=False):
     rom = (root / "yugioh2011_eur.nds").read_bytes()
     files = pac.nitrofs_files(rom)
-    if bronto:
-        # The only low-level monster in the opening hand is Bronto.
+    if bronto or mixed:
         path = "Data_arc_pac/deck.pac"
         decks = dict(pac.parse_pac(files[path]))
         key = NARUMI.stem.lower() + ".ydc"
-        main = [0x1C33] * 20 + [BRONTO] * 20 if double else [4007] * 35 + [BRONTO] * 5
+        if mixed:
+            main = [0x1C33] * 15 + [GUAIBA] * 10 + [0x22BD] * 15
+        else:
+            main = [0x1C33] * 20 + [BRONTO] * 20 if double else [4007] * 35 + [BRONTO] * 5
         decks[key] = decks[key][:8] + struct.pack("<H40H2H", 40, *main, 0, 0)
         files[path] = pac.pack_pac(list(decks.items()))
         if deck_rom:
             rom = deck_rom.read_bytes()
-            expect("only the Bronto deck in NitroFS", pac.nitrofs_files(rom) == files, True)
+            expect("only the Narumi deck in NitroFS", pac.nitrofs_files(rom) == files, True)
     story = StoryDuel(root, files, extra_archives=("deck",))
     profile = story.addr["gSaveProfile"]
     story.cpu.mem_write(profile + 0xEC, struct.pack("<B21sHB3x", 1, b"My Deck", SKULL, 0) + DECK)
@@ -91,13 +94,14 @@ def plan_calls(m, target):
     return thumb_calls(m, m.addr["DuelAI_StepAttackPlan"], m.addr[PLAN], target)
 
 
-def check_calls(m, root):
+def check_calls(m, root, *, preview=False):
     delta = m.addr[STEP] - 0x022F2248
     # The selector has one caller in the duel controller and 65 in the AI overlay.
     records = Path("config/eur/arm9/overlays/ov005/relocs.txt").read_text().splitlines()
     growth = {
         GEMINI_END: m.addr["func_ov005_0230c8d4"] - m.addr[GEMINI] - 0x170,
         HAND_END: m.addr[IMMEDIATE] - m.addr[HAND] - 0x15C,
+        AUTO_END: m.addr[COORDINATOR] - m.addr[AUTO] - 0x18,
     }
 
     def linked(address):
@@ -110,6 +114,9 @@ def check_calls(m, root):
         text = Path("extract/eur/arm9_overlays/ov005.bin").read_bytes()[:0x023914B8 - start]
         for site, target in summon_crossings(start, text, boundary):
             moved, expected = linked(site), linked(target)
+            if preview and site == 0x02328D44:
+                expect("original Double Summon call", target, 0x0230EAE8)
+                expected = m.addr["DuelAI_PreviewExtraSummon"]
             pair = m.word(moved)
             expect(f"summon BL at {moved:#x}", pair & 0xF800F800, 0xF800F000)
             expect(f"summon destination at {moved:#x}", destination("thumb_call", moved, pair), expected)
@@ -632,6 +639,69 @@ def check_summon(m, root, summon):
     print(f"{root} OK: {summon}, {'Dino' if dino else 'Guaiba'} summoned, Gilasaurus destroyed, 7700 LP")
 
 
+def check_double_summon(m, preview):
+    """Distinguish a preview from activation, resolution and the second Normal Summon."""
+    work = m.addr["data_ov003_0229deac"] + 0x25674
+    field = m.addr[GEMINI]
+    actions = m.addr["DuelAI_GetSummonActions"]
+    caller = m.addr["func_ov005_022dcb6c"]
+    site, = thumb_calls(m, caller, caller + 0x200, "DuelAI_GetSummonActions")
+    options, queries = [], []
+
+    def observe(cpu, pc, size, data):
+        if pc == field:
+            options.append((m.updates, m.word(work + 0x10), bool(cpu.reg_read(ARGS[1]))))
+        elif cpu.reg_read(UC_ARM_REG_LR) == site + 5:
+            queries.append((m.updates, cpu.reg_read(ARGS[1]), m.word(cpu.reg_read(UC_ARM_REG_SP))))
+
+    hooks = [m.cpu.hook_add(UC_HOOK_CODE, observe, begin=pc, end=pc) for pc in (field, actions)]
+    try:
+        events = advance(m, 405)
+    finally:
+        for hook in hooks:
+            m.cpu.hook_del(hook)
+    # The opening hand has Garnet at index 0 and Guaiba at 5. After Garnet
+    # leaves and the spell is under consideration, the next pair is at 0 and 3.
+    expected = [(190, 0xC03, False)]
+    expected += [(263, 0xC3, True), (307, 0xC3, False)] if preview else [(263, 0, False), (276, 0, False)]
+    expect("hand options and filter", options, expected)
+    expect("preview instances", [q for q in queries if q[0] == 263],
+           [(263, 71, int(preview)), (263, 41, int(preview))])
+    expect("ordinary queries", all(not flag for tick, _, flag in queries if tick != 263), True)
+    expect("activate from hand", (ANSWER, (1, 11, 0, 3)) in m.trace, preview)
+    actions_seen = [(t, e) for t, e in events if e[0] in (34, 51, 56, 72)]
+    resolved = [(239, (72, 1, 0x22BD, 1)), (242, (56, 16389, 69, 0))]
+    if preview:
+        resolved += [
+            (270, (72, 1, 0x1C33, 1)), (278, (34, 16399, 0x1C33, 31)), (282, (51, 1, 7, 1)),
+            (332, (72, 1, GUAIBA, 1)), (335, (56, 16391, 41, 0)),
+        ]
+    expect("spell and summons", actions_seen, resolved)
+    expect("battle", (399 if preview else 308, (5, 1, 3, 0)) in events, True)
+    expect("Garnet", card(m.word(slot(m, 1, 2))), (0x22BD, 69))
+    expect("Guaiba", card(m.word(slot(m, 1, 3))), (GUAIBA, 41) if preview else (0, 0))
+    expect("spent Normal Summon", m.call("Duel_CountRemainingNormalSummons", 1), 0)
+    expect("no third summon", m.call("Duel_GetAvailableSummonActions", 1, 71, 1, 0), 0)
+    if preview:
+        # Intercept the search only after observing the unmodified duel sequence.
+        entry = m.addr[IMMEDIATE]
+        filters = []
+
+        def capture(cpu, pc, size, data):
+            filters.append(cpu.reg_read(ARGS[2]))
+            cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+        hook = m.cpu.hook_add(UC_HOOK_CODE, capture, begin=entry, end=entry)
+        try:
+            for cid in (0x1D20, 0x1C33):
+                m.store(RETURN - 0xA00, cid | 1 << 16)
+                m.call("DuelAI_PreviewExtraSummon", 1, RETURN - 0xA00, 0, 0xFFFFFFFF)
+        finally:
+            m.cpu.hook_del(hook)
+        expect("Chain Summoning has no filter", filters[0], 0)
+        expect("Double Summon filter", bool(filters[1]), True)
+
+
 def extra_summon_controls(m, minimum):
     """Run both linked rules with controlled slot effects, summon count and search result."""
     candidate = RETURN - 0xA00
@@ -1006,6 +1076,14 @@ def check_gemini(m, root, summon):
 
 
 def check(root, prefer, fixed, passes, salida, attack_order=None, target_damage=False, summon=None, deck_rom=None):
+    if summon in DOUBLE_CASES:
+        preview = summon == "preview-double"
+        m = deal(root, fixed, NARUMI, mixed=True, deck_rom=deck_rom)
+        check_calls(m, root, preview=preview)
+        play_to_opponent(m)
+        check_double_summon(m, preview)
+        print(f"{root} OK: {summon}, {1 + int(preview)} Normal Summon(s) before battle")
+        return
     bronto = summon in BRONTO_CASES
     immediate = summon in ("immediate", "immediate-hand", "extra-129")
     if bronto:
@@ -1157,9 +1235,9 @@ def main():
     parser.add_argument("link", type=Path)
     choice = parser.add_mutually_exclusive_group()
     choice.add_argument("--summon", choices=("guaiba", "dino", "local-dino", "exclude-guaiba", "immediate", "immediate-hand",
-                                           "extra-129", *BRONTO_CASES),
+                                           "extra-129", *DOUBLE_CASES, *BRONTO_CASES),
                         help="check the summon rule through combat on turn two or four")
-    parser.add_argument("--deck-rom", type=Path, help="check the packed Bronto deck from ninja pac")
+    parser.add_argument("--deck-rom", type=Path, help="check the packed Narumi deck from ninja pac")
     choice.add_argument("--prefer-skull", action="store_true")
     choice.add_argument("--target-damage", action="store_true", help="compare both targets by immediate damage")
     choice.add_argument("--pass-guaiba", action="store_true", help="expect Narumi to decline Guaiba's attack")
@@ -1169,8 +1247,8 @@ def main():
     parser.add_argument("--fixed-deal", action="store_true", help="require the first turn and seed from story code")
     parser.add_argument("--save", type=Path, help="also create a new private shop save for a manual emulator check")
     args = parser.parse_args()
-    if args.deck_rom and args.summon not in BRONTO_CASES:
-        parser.error(f"--deck-rom requires --summon with one of {', '.join(BRONTO_CASES)}")
+    if args.deck_rom and args.summon not in BRONTO_CASES + DOUBLE_CASES:
+        parser.error(f"--deck-rom requires --summon with one of {', '.join(BRONTO_CASES + DOUBLE_CASES)}")
     check(args.link, args.prefer_skull, args.fixed_deal, args.pass_guaiba, args.salida, args.attack_order,
           args.target_damage, args.summon, args.deck_rom)
     if args.save:

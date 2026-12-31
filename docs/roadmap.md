@@ -56,9 +56,12 @@ now links from C and covers both phases. The
 [immediate search](shift.md#skip-field-simulations-in-immediate-searches)
 and its automatic wrapper also link from C. Double Summon uses them
 after Narumi summons Bronto. The [two extra summon rules](shift.md#raise-the-extra-summon-threshold)
-now link from C. Identify the source of the signed value, recover the
-shared initializer and map the two option bits per hand slot. Find a
-duel where an extra summon resolves and changes the field.
+now link from C. An optional [Double Summon preview](shift.md#preview-a-second-normal-summon)
+lets Narumi activate the spell and summon Guaiba after Garnet.
+The current action mask and the AI's choice between the two masks
+link from C. Recover the hand option builder at 0x022DCB6C and its
+second-bit cleanup at 0x022DCD6C. The source of the signed threshold
+value and the full initializer remain open.
 The [AI candidate list](shift.md#try-pyramid-energy-first-in-battle-simulations)
 can put Pyramid Energy first. The retained plan changes in a controlled
 tie. Reproducing the tie with game-generated scores remains open.

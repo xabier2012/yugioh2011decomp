@@ -7,6 +7,7 @@
 #include "ov003/duel_field_attribute.h"
 #include "ov003/duel_field_order.h"
 #include "ov003/duel_field_resolver.h"
+#include "ov003/duel_summon_actions.h"
 #include "ov003/duel_target_list.h"
 #include "variables.h"
 

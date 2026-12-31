@@ -1,7 +1,11 @@
 #ifndef OV005_DUEL_AI_SUMMON_H
 #define OV005_DUEL_AI_SUMMON_H
 
+#include "ov005/duel_ai_candidate.h"
 #include "ov005/duel_ai_effect.h"
+
+// Let Double Summon preview a hand summon before the spell grants it.
+#define AI_PREVIEW_DOUBLE_SUMMON FALSE
 
 typedef struct {
     /* 0x00 */ s16 cid;
@@ -53,7 +57,12 @@ typedef struct {
 BOOL DuelAI_TrySaveSummonPlan(s32 side, s32 sourceCid, DuelAISummonCandidate *candidate,
                               DuelAISummonPlan *plan, DuelAIEffectDetails *best);
 
-typedef u32 (*DuelAISummonFilter)(s32 side, s32 index, s32 mode);
+typedef u32 (*DuelAISummonFilter)(s32 side, s32 zone, s32 index);
+
+#if AI_PREVIEW_DOUBLE_SUMMON
+BOOL DuelAI_PreviewExtraSummon(s32 side, const DuelAICandidate *card, s32 mode, s32 argument);
+#endif
+u32 DuelAI_GetSummonActions(s32 side, s32 instance, s32 mode, s32 argument, BOOL filtered);
 
 BOOL DuelAI_RunSummonSearch(s32 side, u32 actions, DuelAISummonFilter filter, s32 mode, s32 argument);
 BOOL DuelAI_RunAutoSummonSearch(s32 side, DuelAISummonFilter filter, s32 mode, s32 argument);

@@ -355,6 +355,10 @@ src/ov003/duel_field_attribute_choice.c:
     complete
     .text       start:0x0225c81c end:0x0225c8f0
 
+src/ov003/duel_summon_actions.c:
+    complete
+    .text       start:0x0225d6e0 end:0x0225d73c
+
 src/ov003/duel_summon_request.c:
     complete
     .text       start:0x02269048 end:0x022690f0

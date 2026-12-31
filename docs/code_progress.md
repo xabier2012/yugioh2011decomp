@@ -130,6 +130,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x021D12F4–0x021D1300, 0x0220CA44–0x0220CBB4, 0x022598A0–0x022598CC, 0x02259994–0x022599C8 | Game | Draw for an effect, [resolve a draw and request a discard](shift.md#keep-two-of-graceful-charitys-three-draws). The last three functions link from C (464 of 476 bytes). |
 | Overlay 3 | 0x021C7628–0x021C7654, 0x021D2624–0x021D2660, 0x0221939C–0x0221943C | Game | [Archfiend's Oath](#archfiends-oath) and the two Deck reveal commands, three functions in 264 bytes. |
 | Overlay 3 | 0x021CF310–0x021CF31C, 0x022218B8–0x022219BC, 0x02269314–0x02269320 | Game | [Dreadmaster](shift.md#set-dreadmasters-summon-limit) and the two wrappers for field transfers and summon requests link from C. |
+| Overlay 3 | 0x0225D6E0–0x0225D73C | Game | [Available summon actions](../src/ov003/duel_summon_actions.c), 92 bytes. A spent Normal Summon requires a card-specific exception. |
 | Overlay 3 | 0x02269048–0x022690F0 | Game | Three [summon routines](../src/ov003/duel_summon_request.c) poll an effect, resume a saved request, and initialize local and received requests. |
 | Overlay 3 | 0x02256CA0–0x02256F24, 0x0226925C–0x02269314 | Game | Two field scans, the Last Turn state machine and the summon request that extracts the selected instance and CID. |
 | Overlay 3 | 0x0216D0B8–0x0216D1B4, 0x0214656C–0x021466E8 | Game | Four functions, 632 bytes. [Notifications 51 and 52](shift.md#effect-chain-selection) save field positions and consume matching chain levels. Display state 6 reads the current duel mode and can request mode 5, reloading the sub OBJ numbers when changing from mode 4. |
@@ -207,6 +208,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x02351484–0x02351508 | Game | [AI revival preview](#ai-revival-preview). Two functions in 132 bytes including alignment. |
 | Overlay 5 | 0x023830F4–0x023832B4 | Game | [Field score refresh](../src/ov005/duel_ai_field_refresh.c). One function in 448 bytes. |
 | Overlay 5 | 0x02328CF0–0x02328D58, 0x0232A310–0x0232A32C | Game | [Double Summon and Chain Summoning](shift.md#raise-the-extra-summon-threshold). Two functions, 132 bytes. The rules share a signed threshold and an immediate search. |
+| Overlay 5 | 0x02355F60–0x02355F74 | Game | [Summon action selection](shift.md#preview-a-second-normal-summon), 20 bytes. A filter selects the base action mask for a simulation. |
 | Overlay 5 | 0x0232AF40–0x0232AFD0, 0x02358008–0x02358040 | Game | [Prime Material rule and candidate masks](#ai-field-scores). Two functions in 200 bytes. |
 | Overlay 5 | 0x0235125C–0x02351294 | Game | [Field score difference](../src/ov005/duel_ai_field_delta.c). One function in 56 bytes. |
 | Overlay 5 | 0x02350CC8–0x02350E56 | Game | [AI effect comparison](testing.md#ai-summon-comparison). One function, 398 bytes plus two alignment bytes. |

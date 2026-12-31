@@ -3569,6 +3569,27 @@ checks the external destinations relative to their linked callers.
 The ARM controls exercise the internal call with a legal zone and
 with a spent Normal Summon.
 
+## Summon action masks
+
+```sh
+python tools/rename_symbol.py func_ov003_021b95c4 Duel_GetExtraSummonSourceCid
+python tools/rename_symbol.py func_ov003_0225d6e0 Duel_GetAvailableSummonActions
+python tools/rename_symbol.py func_ov003_0225d73c Duel_GetBaseSummonActions
+python tools/rename_symbol.py func_ov005_02355f60 DuelAI_GetSummonActions
+```
+
+Link the 92-byte availability check and the 20-byte AI selector.
+The exception lookup and base action calculation remain in the
+original objects. Decoding overlay 5 finds 30 Thumb calls to
+0x02355F60. Add the three missing `thumb_call` records at 0x0238E8A0,
+0x0238EFDE and 0x0238F004 with target 0x02355F60 in `overlay(5)`.
+
+The [preview](shift.md#preview-a-second-normal-summon) inserts 56 bytes
+before 0x0230EB00. Overlay 5 grows by 64 bytes with alignment. Check
+the 4,883 internal calls crossing this boundary, including the deliberate
+change at original site 0x02328D44 from the automatic wrapper to the
+new preview. All 30 selector calls still reach the moved function.
+
 ## Extra summon callbacks
 
 ```sh

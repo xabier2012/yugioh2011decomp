@@ -2,6 +2,8 @@
 #pragma thumb on
 
 #include "ov005/duel_ai_summon.h"
+#include "ov003/duel_summon_actions.h"
+#include "ov005/duel_ai_rules.h"
 #include "variables.h"
 
 // Keep the automatic action mask even when skipping the field search.
@@ -62,6 +64,22 @@ BOOL DuelAI_RunAutoSummonSearch(s32 side, DuelAISummonFilter filter, s32 mode, s
 {
     return DuelAI_RunSummonSearch(side, AI_SUMMON_AUTO_ACTIONS, filter, mode, argument);
 }
+
+#if AI_PREVIEW_DOUBLE_SUMMON
+#define CID_DOUBLE_SUMMON 0x1C33
+
+static u32 FilterHandSummons(s32 side, s32 zone, s32 index)
+{
+    return zone == 11 ? DUEL_SUMMON_ACTION_NORMAL : 0;
+}
+
+BOOL DuelAI_PreviewExtraSummon(s32 side, const DuelAICandidate *card, s32 mode, s32 argument)
+{
+    // Chain Summoning uses the same rule but keeps its original availability check.
+    DuelAISummonFilter filter = card->cid == CID_DOUBLE_SUMMON ? FilterHandSummons : NULL;
+    return DuelAI_RunAutoSummonSearch(side, filter, mode, argument);
+}
+#endif
 
 // Return -1 while searching, 0 without a plan, or 1 after restoring its simulation.
 s32 DuelAI_StepSummonSearch(s32 side)

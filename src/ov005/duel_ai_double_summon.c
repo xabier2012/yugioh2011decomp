@@ -4,7 +4,7 @@
 #include "ov005/duel_ai_rules.h"
 
 #include "ov003/duel_field_resolver.h"
-#include "ov003/duel_gemini_summon.h"
+#include "ov003/duel_summon_actions.h"
 #include "ov005/duel_ai_summon.h"
 
 #define CID_CHAIN_SUMMONING 0x1D20
@@ -34,7 +34,11 @@ s32 DuelAI_CheckDoubleSummon(DuelAICandidate *card, const DuelAICandidate *other
 
     if (func_ov005_02311188(card, other, 0) && !Duel_CountRemainingNormalSummons(card->side)
         && data_ov003_022c3dd8[card->side].value > AI_EXTRA_SUMMON_MINIMUM - 1) {
+#if AI_PREVIEW_DOUBLE_SUMMON
+        return DuelAI_PreviewExtraSummon(card->side, card, 0, -1);
+#else
         return DuelAI_RunAutoSummonSearch(card->side, NULL, 0, -1);
+#endif
     }
     return FALSE;
 }

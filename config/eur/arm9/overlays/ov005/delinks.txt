@@ -159,6 +159,10 @@ src/ov005/duel_ai_attack_targets.c:
     complete
     .text       start:0x02352638 end:0x023526c4
 
+src/ov005/duel_ai_summon_actions.c:
+    complete
+    .text       start:0x02355f60 end:0x02355f74
+
 src/ov005/duel_ai_candidate_mask.c:
     complete
     .text       start:0x02358008 end:0x02358040

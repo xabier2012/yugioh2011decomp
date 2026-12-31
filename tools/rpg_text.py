@@ -63,7 +63,7 @@ SYSTEM_LABELS = (
 )
 
 # First free local message IDs in the seven BYYP indexes for each verified group.
-EXTRA_START = {"hom01": 149, "crs01": 278}
+EXTRA_START = {"hom01": 149, "crs01": 278, "bik01": 45}
 HOME_TABLE = "hom01_extra.csv"
 
 
@@ -417,7 +417,7 @@ def main() -> None:
     writer.add_argument("template", type=Path)
     writer.add_argument("output", type=Path)
     writer.add_argument("--price", type=Path, help="price.csv shared with the offer script")
-    writer.add_argument("--extra-lines", "--home-lines", type=Path, help="append localized hom01 or crs01 lines")
+    writer.add_argument("--extra-lines", "--home-lines", type=Path, help="append localized lines to a supported story group")
     args = parser.parse_args()
     if args.command == "export":
         export(args.source, args.output, args.language)

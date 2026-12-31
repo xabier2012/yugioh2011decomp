@@ -700,6 +700,49 @@ def conditions(rows):
     return io.StringIO("call,speaker,message,variable,equals,replacement\n" + rows)
 
 
+def balances(rows):
+    return io.StringIO("call,speaker,message,minimum_dp,replacement\n" + rows)
+
+
+@pytest.mark.parametrize("minimum", [1, 65535, 65536, 9999999])
+def test_balance_condition(minimum):
+    code = condition_code() + ws.balance_wrapper(4)
+    assert ws.insert_conditions(code, code, balances("")) == code
+    table = balances(f"27,219,103,{minimum},104\n42,219,104,100,45\n")
+    edited = ws.insert_conditions(code, code, table, added={45})
+    listing = ws.instructions(edited)
+    assert len(edited) == len(code) + 64
+    for i, (call, amount, replacement) in enumerate(((27, minimum, 104), (42, 100, 45))):
+        start = len(code) + i * 32
+        assert listing[call].value == start
+        assert listing[start + 4].value == amount & 0xFFFF
+        assert listing[start + 7].value == amount >> 16
+        assert listing[start + 10].value == len(condition_code())
+        assert listing[start + 17].value == start + 27
+        assert listing[start + 21].value == replacement
+        assert listing[start + 24].value == listing[start + 29].value == 0xBB
+
+
+@pytest.mark.parametrize("row, error", [
+    ("27,219,103,100", "five columns"), ("27,219,103,100,104,append", "five columns"),
+    ("27,219,103,0,104", "minimum_dp"), ("27,219,103,10000000,104", "minimum_dp"),
+    ("27,219,103,-1,104", "minimum_dp"), ("27,219,103,100,45", "same speaker"),
+    ("27,219,103,100,104\n27,219,103,200,104", "duplicate"), ("27,218,103,100,104", "message call"),
+])
+def test_invalid_balance_condition(row, error):
+    code = condition_code() + ws.balance_wrapper(4)
+    with pytest.raises(ValueError, match=error):
+        ws.insert_conditions(code, code, balances(row))
+
+
+def test_balance_requires_unique_unchanged_wrapper():
+    wrapper = ws.balance_wrapper(4)
+    code = condition_code() + wrapper
+    for candidate in (condition_code(), code + wrapper, code[:-48] + b"\x53" + wrapper[1:]):
+        with pytest.raises(ValueError, match="0x603"):
+            ws.insert_conditions(code, candidate, balances("27,219,103,100,104"))
+
+
 def test_conditional_dialogue(tmp_path):
     code = condition_code()
     source, folder, output = tmp_path / "test.lzws", tmp_path / "edit", tmp_path / "out"
@@ -866,7 +909,7 @@ def test_new_line_rejects_special_speakers(speaker):
         ws.insert_conditions(bytes(code), bytes(code), conditions(f"27,{speaker},103,0,1,149"), added={149})
 
 
-@pytest.mark.parametrize("group,first", [("hom01", 149), ("crs01", 278)])
+@pytest.mark.parametrize("group,first", [("hom01", 149), ("crs01", 278), ("bik01", 45)])
 def test_condition_on_new_line(tmp_path, group, first):
     code = condition_code()
     source = tmp_path / f"{group}.lzws"

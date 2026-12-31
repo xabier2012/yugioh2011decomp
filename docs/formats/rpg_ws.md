@@ -31,7 +31,8 @@ for recognized labels, backgrounds, pickups and race calls.
   to choose a reply with the game's Yes and No menu.
 * [`message_if.csv`](#choose-a-line-by-saved-value) chooses another line
   for the same speaker when a story variable matches. Use `append` to
-  [show both lines](#add-a-conditional-second-line).
+  [show both lines](#add-a-conditional-second-line). A separate header
+  [chooses a reply by DP balance](#choose-a-reply-by-dp-balance).
 * `data.bin` contains the separate data section, with no header or
   alignment bytes. Keep its size unchanged. The tool preserves offsets
   but cannot check the meaning of individual data references.
@@ -285,8 +286,9 @@ The saved value selects the line.
 **Limits.** Choose a variable from 0 to 79 and an exact value from
 −32767 to 32767. Use a different message listed for the same speaker
 in the same script or add a new line in
-[hom01](rpg_text.md#add-new-dialogue-at-home) or
-[crs01](rpg_text.md#add-a-victory-line-for-west).
+[hom01](rpg_text.md#add-new-dialogue-at-home),
+[crs01](rpg_text.md#add-a-victory-line-for-west) or
+[bik01](#choose-a-reply-by-dp-balance).
 Existing calls must still match the listing after other edits. A call can have one condition, write or choice. Each condition adds
 32 bytes within the 64 KiB code segment. Check computed branches,
 substitutions, portrait compatibility and translations separately.
@@ -305,6 +307,78 @@ and the conversation reaches 0x888 at 0x3BF2 with the same 0x4AC
 story bytes. This check intercepts presentation and tests zero,
 0x5A3C and its two neighbors on both scripts. Omit `--reply-rom`
 to test the changes in memory on an unmodified link.
+
+## Choose a reply by DP balance
+
+Give Richard a new line in **Talk** when the player has at least
+100 DP. This example keeps the original response below 100 and
+does not charge the player. It applies before story flag 0x28CB
+is set. Later conversations still use line 10 or 9.
+
+1. Copy the seven original `bik01_*.jsonl` files from the
+   [message export](rpg_text.md#edit-a-message) into a fresh
+   `../reply/text` directory. Add `bik01_extra.csv` in UTF-8.
+   ID 45 follows the last local message in all seven languages.
+   The [same translation limits](rpg_text.md#add-new-dialogue-at-home)
+   apply here.
+
+   ```csv
+   id,j,e,g,f,i,s,k
+   45,走る前にタイヤをチェック！,Check your tires before you ride!,Prüf vor der Fahrt die Reifen!,Vérifie tes pneus avant de partir !,Controlla le gomme prima di partire!,¡Revisa las ruedas antes de salir!,출발 전에 타이어를 확인해!
+   ```
+
+2. Copy `RPG_SCRIPT_J/bik01.lzws/` from the
+   [script export](#edit-script-operands-and-data) into
+   `../reply/scripts/`, keeping the parent name `RPG_SCRIPT_J`.
+   Replace the contents of `bik01.lzws/message_if.csv`, including
+   its header.
+
+   ```csv
+   call,speaker,message,minimum_dp,replacement
+   0x3f58,108,5,100,45
+   ```
+
+3. Preview the translations with the original link. Build the edit
+   and check that the packed files match the example. Keep your
+   existing build options. Use a fresh preview directory each time.
+
+   ```sh
+   python tools/check_story_bik01.py build/eur --table ../reply/text/bik01_extra.csv --preview ../reply/before
+   python tools/configure.py eur --rpg-text ../reply/text --rpg-ws ../reply/scripts
+   ninja mod pac
+   python tools/check_story_bik01.py build/eur/mod --new-rom build/eur/pac/yugioh2011_eur.nds --preview ../reply/packed
+   ```
+
+4. In melonDS, use two disposable English [entrance saves](#turn-one-actor-in-bik01)
+   with 99 and 100 DP on the same packed ROM. To reach Richard without
+   walking, [extend his range](#reach-one-actor-from-farther-away)
+   before building. Press A and choose **Talk**. At 99 DP he talks
+   about his Duel Runner. At 100 DP he says “Check your tires before
+   you ride!” Both story slots stayed intact in the two runs. Other
+   save bytes changed.
+
+5. Restore the range setting if used. Leave the text header alone
+   in its file and restore the original script header
+   `call,speaker,message,variable,equals,replacement` with no rows.
+   Run `ninja mod sha1 pac-sha1` and restore your configure options.
+
+**Scope.** Set `minimum_dp` from 1 through 9,999,999. This header
+selects replacement by balance for the whole table. It cannot mix
+with variable conditions or append a second line. Use a listed line
+for the same speaker or a supported new local ID. Each row needs
+32 bytes of free script space and one matching 0x603 wrapper.
+Check other scripts separately.
+
+The [ARM check](../../tools/check_story_bik01.py) enters at 0x49F7
+with slot 3. It supplies the menu result and intercepts presentation
+commands. The new block at 0x4AB8 saves AX, BX, CX and DX, passes
+the low and high halves of the threshold in AX and BX to 0x1913,
+and checks the result. The comparison makes no profile stores at
+99, 100 or 9,999,999 DP. Both exits restore the arguments, replacing
+only BX on success, and jump to 0x1AFD. The renderer draws the new
+caption in all seven languages and returns through 0x3F5B. The test
+also checks the later Talk branches, Cancel, the statistics request
+and the Duel path up to the map request.
 
 ## Add a conditional second line
 
@@ -1905,7 +1979,8 @@ save in melonDS 1.1.
 
 The range edit added 96 bytes to the handler and 128 to the aligned
 overlay 31 image. Restore the option to 0 and run `ninja sha1 mod`.
-The comparison ends at the menu, before choosing an action.
+The comparison ends at the menu. The [Talk example](#choose-a-reply-by-dp-balance)
+continues from here.
 
 **How the game picks an actor.** The selector at 0x0216EF40 scans
 38 slots, skipping the player, disabled interactions at actor +0x36

@@ -32,6 +32,7 @@ MAX_RACE_SECONDS = 59 * 60 + 59  # The elapsed clock saturates before one hour.
 WRITE_FIELDS = ["call", "variable", "value"]
 MESSAGE_FIELDS = ["call", "speaker", "message", "variable", "value"]
 CONDITION_FIELDS = MESSAGE_FIELDS[:4] + ["equals", "replacement"]
+BALANCE_FIELDS = MESSAGE_FIELDS[:3] + ["minimum_dp", "replacement"]
 CHOICE_FIELDS = MESSAGE_FIELDS[:3] + ["prompt", "yes"]
 PATH_FIELDS = ["offset", "capacity", "original", "replacement"]
 BACKGROUND = re.compile(rb"([A-Za-z0-9_]{1,240})\x00")
@@ -563,12 +564,35 @@ def insert_writes(template: bytes, code: bytes, stream: TextIO, *, messages=Fals
     return bytes(result)
 
 
+def balance_wrapper(prefix: int) -> bytes:
+    """Match the 0x603 wrapper that compares DP with a 32-bit AX:BX argument."""
+    # The low word arrives in AX. Both halves are copied to the first argument.
+    setup = bytes.fromhex("55 8b ec 83 ec 04 89 46 fc 89 5e fe 8b 5e fc 8b 46 fe 89 1e")
+    return setup + struct.pack(
+        "<HBH6HBH2sH4s", prefix + 4, 0xA3, prefix + 6, 0x06C7, prefix, 0x603, 0x06C7, prefix + 2, 0,
+        0xA1, prefix + 0x104, b"\x8b\x1e", prefix + 0x106, b"\x8b\xe5\x5d\xc3",
+    )
+
+
+def balance_branch(start: int, compare: int, target: int, minimum: int, replacement: int) -> bytes:
+    """Keep the original return address and restore all four dialogue registers."""
+    # Save AX/BX/CX/DX, load the threshold, then call the read-only DP comparison.
+    block = struct.pack("<4sBHBHBH", b"\x50\x53\x51\x52", 0xB8, minimum & 0xFFFF, 0xBB,
+                        minimum >> 16, 0xE8, (compare - start - 13) & 0xFFFF)
+    # Restore DX/CX. A zero result selects the original arguments at +27.
+    block += b"\x5a\x59\x85\xc0\x74\x08"
+    block += struct.pack("<2sBHBH", b"\x5b\x58", 0xBB, replacement, 0xE9, (target - start - 27) & 0xFFFF)
+    return block + struct.pack("<2sBH", b"\x5b\x58", 0xE9, (target - start - 32) & 0xFFFF)
+
+
 def insert_conditions(template: bytes, code: bytes, stream: TextIO, *, added=()) -> bytes:
-    """Replace a line or add a follow-up when a story variable matches."""
+    """Replace a line by balance or variable, or add a follow-up for a variable."""
     reader = csv.reader(stream, strict=True)
     header = next(reader, None)
-    if header not in (CONDITION_FIELDS, CONDITION_FIELDS + ["mode"]):
-        raise ValueError(f"expected CSV header {','.join(CONDITION_FIELDS)} with optional mode")
+    by_balance = header == BALANCE_FIELDS
+    if not by_balance and header not in (CONDITION_FIELDS, CONDITION_FIELDS + ["mode"]):
+        raise ValueError(f"expected CSV header {','.join(CONDITION_FIELDS)} with optional mode "
+                         f"or {','.join(BALANCE_FIELDS)}")
     rows = list(reader)
     if not rows:
         return code
@@ -577,10 +601,12 @@ def insert_conditions(template: bytes, code: bytes, stream: TextIO, *, added=())
 
     def calls(blob):
         _, target, sites = write_sites(blob, messages=True)
-        signature = ax_wrapper((len(blob) + 1) & 14, 0x901)
+        prefix = (len(blob) + 1) & 14
+        signature = balance_wrapper(prefix) if by_balance else ax_wrapper(prefix, 0x901)
         getter = blob.find(signature)
         if getter < 0 or blob.find(signature, getter + 1) >= 0 or getter not in instructions(blob):
-            raise ValueError("expected a unique command 0x901 wrapper")
+            command = 0x603 if by_balance else 0x901
+            raise ValueError(f"expected a unique command {command:#x} wrapper")
         return getter, target, sites
 
     getter, target, sites = calls(template)
@@ -594,15 +620,22 @@ def insert_conditions(template: bytes, code: bytes, stream: TextIO, *, added=())
     for line, row in enumerate(rows, 2):
         try:
             if len(row) != len(header):
+                if by_balance:
+                    raise ValueError("expected five columns")
                 raise ValueError("expected six columns" if header == CONDITION_FIELDS else "expected seven columns")
-            mode = "replace" if header == CONDITION_FIELDS else row[-1]
-            if mode not in ("replace", "append"):
-                raise ValueError("expected mode replace or append")
-            call, speaker, message, key, value, replacement = (int(cell, 0) for cell in row[:6])
+            if by_balance:
+                call, speaker, message, minimum, replacement = (int(cell, 0) for cell in row)
+                if not 1 <= minimum <= 9_999_999:
+                    raise ValueError("expected minimum_dp from 1 to 9999999")
+            else:
+                mode = "replace" if header == CONDITION_FIELDS else row[-1]
+                if mode not in ("replace", "append"):
+                    raise ValueError("expected mode replace or append")
+                call, speaker, message, key, value, replacement = (int(cell, 0) for cell in row[:6])
+                if not 0 <= key < 80 or not -32767 <= value <= 32767:
+                    raise ValueError("expected variable 0..79 and value -32767..32767")
             if sites.pop(call, None) != (speaker, message):
                 raise ValueError(f"expected an unchanged, non-duplicate message call at {call:#x}")
-            if not 0 <= key < 80 or not -32767 <= value <= 32767:
-                raise ValueError("expected variable 0..79 and value -32767..32767")
             new_line = replacement in added and speaker != 1 and (speaker & 0x8000) == 0
             if replacement == message or ((speaker, replacement) not in available and not new_line):
                 raise ValueError("expected another listed message for the same speaker")
@@ -611,6 +644,9 @@ def insert_conditions(template: bytes, code: bytes, stream: TextIO, *, added=())
 
         start = len(result)
         struct.pack_into("<H", result, call + 1, (start - call - 3) & 0xFFFF)
+        if by_balance:
+            result.extend(balance_branch(start, getter, target, minimum, replacement))
+            continue
         if mode == "append":
             # The getter only changes AX. On equality, call the original line
             # with AX/CX/DX saved for the second line. Only BX changes.
@@ -1386,7 +1422,8 @@ def build(template: Path, folder: Path, output: Path, *, extra: Path | None = No
         from rpg_text import EXTRA_START, extra_lines
 
         if template.suffix != ".lzws" or template.stem not in EXTRA_START:
-            raise ValueError("extra dialogue requires hom01.lzws or crs01.lzws")
+            groups = ", ".join(f"{group}.lzws" for group in EXTRA_START)
+            raise ValueError(f"extra dialogue requires {groups}")
         inputs += (extra,)
         added = extra_lines(extra, template.stem).keys()
     if output.exists() and any(output.samefile(p) for p in inputs if p.exists()):
@@ -1485,7 +1522,7 @@ def main() -> None:
     writer.add_argument("template", type=Path)
     writer.add_argument("folder", type=Path)
     writer.add_argument("output", type=Path)
-    writer.add_argument("--extra-lines", "--home-lines", type=Path, help="allow new hom01 or crs01 messages")
+    writer.add_argument("--extra-lines", "--home-lines", type=Path, help="allow new messages for a supported story group")
     writer.add_argument("--price", type=Path, help="price.csv shared with the localized offer")
     writer.add_argument("--card-ids", type=Path, help="card_intid.bin for validating memory prizes")
     args = parser.parse_args()

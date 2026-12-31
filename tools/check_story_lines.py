@@ -20,25 +20,26 @@ class Scene:
     call: int
     speaker: int
     original: int
-    variable: int
-    equals: int
     block: int
     continuation: tuple
     example: str
+    variable: int | None = None
+    equals: int | None = None
+    minimum_dp: int | None = None
 
     @property
     def first(self):
         return rpg_text.EXTRA_START[self.stem]
 
 
-HOME = Scene("hom01", 0x3BE5, 201, 52, KEY, VALUE, 0x56D2, (0x554, 0x182E, (1, 3)),
+HOME = Scene("hom01", 0x3BE5, 201, 52, 0x56D2, (0x554, 0x182E, (1, 3)),
              """id,j,e,g,f,i,s,k
 149,お見事！,Great win!,Toller Sieg!,Belle victoire !,Bella vittoria!,¡Gran victoria!,멋진 승리!
-""")
-WEST = Scene("crs01", VICTORY, 219, 103, 8, 1, 0x880B, (0x888, 0x1D36, (0,)),
+""", variable=KEY, equals=VALUE)
+WEST = Scene("crs01", VICTORY, 219, 103, 0x880B, (0x888, 0x1D36, (0,)),
              """id,j,e,g,f,i,s,k
 278,速いね！,What a finish!,Was für ein Finish!,Quelle arrivée !,Che finale!,¡Qué final!,멋진 결승이야!
-""")
+""", variable=8, equals=1)
 
 
 def new_reply(scene, files, rom):
@@ -79,9 +80,15 @@ def localized_reply(scene, files, table, message, rom=None, *, edit=None):
 def conditional_reply(scene, files, replacement, rom=None, *, extra=None, append=False):
     """Build the combined example and reject unrelated NitroFS changes."""
     header = b"call,speaker,message,variable,equals,replacement\n"
-    row = (f"{scene.call:#x},{scene.speaker:#x},{scene.original},{scene.variable},"
-           f"{scene.equals},{replacement}\n").encode("ascii")
-    table = header[:-1] + b",mode\n" + row[:-1] + b",append\n" if append else header + row
+    site = f"{scene.call:#x},{scene.speaker:#x},{scene.original}"
+    if scene.minimum_dp is not None:
+        if append or scene.variable is not None or scene.equals is not None:
+            raise ValueError("the DP condition only supports replacement")
+        table = (b"call,speaker,message,minimum_dp,replacement\n"
+                 + f"{site},{scene.minimum_dp},{replacement}\n".encode("ascii"))
+    else:
+        row = f"{site},{scene.variable},{scene.equals},{replacement}\n".encode("ascii")
+        table = header[:-1] + b",mode\n" + row[:-1] + b",append\n" if append else header + row
     changed, source, script = edit_script(files, rom, "message_if.csv", header, table,
                                           script=f"{scene.stem}.lzws", extra=extra)
     expect("extension", (len(source.code), len(script.code)), (scene.block, scene.block + 32))

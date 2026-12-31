@@ -290,9 +290,10 @@ now link from C, including the Y rotation in overlay 28. Both fixed
 and random placement link from C. [Moving one actor in bik01](formats/rpg_ws.md#move-one-actor-in-bik01)
 or [extending the range](formats/rpg_ws.md#reach-one-actor-from-farther-away)
 opens the same menu on A. The range and marker setters link from C.
-Recover the selector and the marker display, then trace the selected
-action through the conversation. Check when movement replaces a
-scripted turn.
+[Richard's Talk reply](formats/rpg_ws.md#choose-a-reply-by-dp-balance)
+can now select a new line by DP balance. Recover the selector and
+marker display, follow Duel into the next map and check when movement
+replaces a scripted turn.
 
 ## Phase 0 — Groundwork (done)
 

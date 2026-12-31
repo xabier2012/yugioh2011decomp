@@ -172,8 +172,8 @@ from the original finish rule, timer and race script.
    Rerun configure if you remove a file.
 
 **Authoring limits.** Use a separate table per group. Append consecutive
-IDs from 149 in `hom01` or [278 in `crs01`](#add-a-victory-line-for-west)
-through 4999. Higher IDs can select system
+IDs from 149 in `hom01`, [278 in `crs01`](#add-a-victory-line-for-west)
+or [45 in `bik01`](rpg_ws.md#choose-a-reply-by-dp-balance) through 4999. Higher IDs can select system
 messages. Each row needs seven nonempty translations in header order.
 An optional [speed prefix](#set-the-speed-of-one-translation) can precede
 the plain text. The body cannot contain line breaks, `@` or backslashes. Keep each
@@ -262,7 +262,8 @@ melonDS check uses two temporary saves and verifies lines 52 and 149
 and the return to the map after a tap. It does not measure timing.
 Restore the CSV headers as in step 4.
 
-Each new translation in `hom01_extra.csv` or `crs01_extra.csv` accepts
+Each new translation in `hom01_extra.csv`, `crs01_extra.csv` or
+`bik01_extra.csv` accepts
 one leading `\spNN` with two ASCII digits. The prefix takes five of
 the 254 encoded bytes, leaving 249 for the body. A third digit is
 ordinary text. The [global C cap](rpg_ws.md#speed-up-story-dialogue)

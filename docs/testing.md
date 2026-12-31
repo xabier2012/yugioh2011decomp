@@ -728,6 +728,12 @@ Compare the ARM update counts against the plain CSV. Use `--paced-rom`
 in `check_melonds_race.py` for the English example. It checks the
 completed replies and the map after each tap.
 
+For [Richard's reply by DP balance](formats/rpg_ws.md#choose-a-reply-by-dp-balance),
+run `tools/check_story_bik01.py` with `--table` before packing and
+`--new-rom` on the isolated edit. Compare the seven preview images.
+In melonDS select Talk with 99 and 100 DP on the same edited ROM.
+Use the same interaction range for both saves.
+
 For [West's new victory line](formats/rpg_text.md#add-a-victory-line-for-west),
 use `tools/check_story_west.py` with `--table` for the seven translations
 or `--new-rom` for the packed example. Use `--west-rom` with the row 120

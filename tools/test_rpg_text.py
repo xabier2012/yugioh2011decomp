@@ -454,26 +454,28 @@ def test_home_line_boundaries(tmp_path):
         rpg.home_lines(extra)
 
 
-def test_append_race_lines(tmp_path):
-    extra = tmp_path / "crs01_extra.csv"
-    source = tmp_path / "crs01_s.jsonl"
-    template = tmp_path / "crs01_idx_s.bin"
+@pytest.mark.parametrize("group,first", [("crs01", 278), ("bik01", 45)])
+def test_append_story_lines(tmp_path, group, first):
+    extra = tmp_path / f"{group}_extra.csv"
+    source = tmp_path / f"{group}_s.jsonl"
+    template = tmp_path / f"{group}_idx_s.bin"
     output = tmp_path / "build"
-    source.write_text("\n".join(row(i, "Old") for i in range(278)), encoding="utf-8")
-    index = struct.pack("<279I", *range(0, 1116, 4))
+    source.write_text("\n".join(row(i, "Old") for i in range(first)), encoding="utf-8")
+    index = struct.pack(f"<{first + 1}I", *range(0, (first + 1) * 4, 4))
     template.write_bytes(index)
     extra.write_text(HOME_HEADER + "149,A,B,C,D,E,F,G\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="consecutive ID 278"):
+    with pytest.raises(ValueError, match=f"consecutive ID {first}"):
         rpg.build(source, template, output, extra=extra)
     assert not output.exists()
-    extra.write_text(HOME_HEADER + "278,A,B,C,D,E,¡Sí!,G\n", encoding="utf-8")
+    extra.write_text(HOME_HEADER + f"{first},A,B,C,D,E,¡Sí!,G\n", encoding="utf-8")
     rpg.build(source, template, output, extra=extra)
-    assert (output / template.name).read_bytes() == index + struct.pack("<I", 1120)
-    assert (output / "crs01_txt_s.bin").read_bytes() == b"Old\0" * 278 + b"\xa1S\xed!\0\0\0\0"
+    assert (output / template.name).read_bytes() == index + struct.pack("<I", first * 4 + 8)
+    text = output / f"{group}_txt_s.bin"
+    assert text.read_bytes() == b"Old\0" * first + b"\xa1S\xed!\0\0\0\0"
     extra.write_text(HOME_HEADER, encoding="utf-8")
     rpg.build(source, template, output, extra=extra)
     assert (output / template.name).read_bytes() == index
-    assert (output / "crs01_txt_s.bin").read_bytes() == b"Old\0" * 278
+    assert text.read_bytes() == b"Old\0" * first
 
 
 def test_speed_prefix_is_part_of_the_encoded_limit(tmp_path):

@@ -58,7 +58,8 @@ The [hand-to-deck command](shift.md#return-a-card-on-top-with-helping-robo)
 also links from C. Helping Robo For Combat can return the chosen
 card on top while Good Goblin Housekeeping still puts it last.
 The [D.D. Designator example](shift.md#teach-the-ai-to-play-dd-designator) adds a main rule and changes a declaration independently.
-The [deck row filter](shift.md#limit-the-dd-designator-guess-to-one-opponent-deck) can restrict that guess to one opponent deck in a two-player mode 0 duel.
+The [play rule](shift.md#choose-which-deck-plays-dd-designator) and
+[guess](shift.md#limit-the-dd-designator-guess-to-one-opponent-deck) can each select an opponent deck in a two-player mode 0 duel.
 The [resolver](shift.md#keep-the-hand-on-a-miss) also lets either duelist skip the penalty. The [activation check](shift.md#require-a-larger-hand-for-dd-designator) has a separate threshold. It also runs when the effect resolves.
 [Archfiend's Oath](shift.md#choose-a-name-for-archfiends-oath) has
 separate controls for the deck threshold and the name declared.

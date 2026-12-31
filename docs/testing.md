@@ -1402,6 +1402,11 @@ instances was banished in ARM. The shop driver takes
 `--designator-rom` and `--first-spell` with `designator-miss`,
 `designator-keep` or `designator-hit`. It allows a different wrong
 guess but requires the corresponding hand counts.
+To [restrict the play rule](shift.md#choose-which-deck-plays-dd-designator),
+pass `--play-row 22` or `--play-row 23` to `check_designator.py` with
+the corresponding build. With 23 the spell is legal and the AI passes
+twice. Use `designator-blocked` for the resulting summon in melonDS.
+The separate `--blocked` ARM case tests a six-card minimum instead.
 For the [deck row filter](shift.md#limit-the-dd-designator-guess-to-one-opponent-deck),
 use `--hit` for row 22 and `--other-row` for row 23 in the Narumi replay.
 Both builds move the target search. Check its callers and the declaration

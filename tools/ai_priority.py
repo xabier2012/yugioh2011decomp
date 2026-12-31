@@ -32,7 +32,7 @@ def parse(lines, count=1240):
     # Only the 1,240 unconditional rows participate in this editor.
     if lines[end - 3:end] == [
         "#if AI_PLAY_DD_DESIGNATOR\n",
-        "    { 0x16D3, 0xF, 0, func_ov005_023107c1_unk }, // D.D. Designator\n",
+        "    { 0x16D3, 0xF, 0, DD_DESIGNATOR_RULE }, // D.D. Designator\n",
         "#endif\n",
     ]:
         end -= 3

@@ -35,12 +35,16 @@ struct DuelAIRule {
 }; // size 8
 
 extern DuelAICandidate data_ov003_0229a7fc[];
-// Append one optional main-phase rule after all original rules.
+// Append one main-phase rule. 0 disables it, 1 accepts any deck,
+// and 2 through 300 select a single opponent deck list row.
 #define AI_PLAY_DD_DESIGNATOR 0
-#if AI_PLAY_DD_DESIGNATOR != 0 && AI_PLAY_DD_DESIGNATOR != 1
-#error AI_PLAY_DD_DESIGNATOR must be 0 or 1
+#if AI_PLAY_DD_DESIGNATOR < 0 || AI_PLAY_DD_DESIGNATOR >= 301
+#error AI_PLAY_DD_DESIGNATOR must be between 0 and 300
 #endif
-extern const DuelAIRule gDuelAIMainRules[1240 + AI_PLAY_DD_DESIGNATOR];
+#if AI_PLAY_DD_DESIGNATOR > 1
+extern DuelAIRuleCallback DuelAI_CheckDesignatorDeck;
+#endif
+extern const DuelAIRule gDuelAIMainRules[1240 + (AI_PLAY_DD_DESIGNATOR != 0)];
 
 s32 DuelAI_GetEffectArgument(const DuelAICandidate *card);
 s32 DuelAI_EvaluateEffectMode(const DuelAICandidate *card, s32 mode, const s32 *argument);

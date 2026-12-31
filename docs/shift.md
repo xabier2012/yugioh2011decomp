@@ -5776,7 +5776,8 @@ eight-byte rule after the 1,240 original entries. It accepts a legal
 candidate without an extra strategy check. The original rows keep
 their indices. The [priority editor](../tools/ai_priority.py) edits
 only those unconditional rows. The new rule applies to any AI deck
-using the main list.
+using the main list. [Select one deck](#choose-which-deck-plays-dd-designator)
+to narrow the rule to a specific opponent.
 
 To change what the AI declares, set `AI_DESIGNATOR_GUESS` in
 [duel_ai_effect_targets.c](../src/ov005/duel_ai_effect_targets.c)
@@ -5831,6 +5832,57 @@ moves it to 0x023914B8. The extended main table moves from 0x023945DC
 to 0x023947D0. Restore both switches to zero, the two story reads
 and the original configure options. With a stock configuration run
 `python tools/configure.py eur`, then `ninja sha1 mod pac-sha1`.
+
+#### Choose which deck plays D.D. Designator
+
+Use `AI_PLAY_DD_DESIGNATOR` in [duel_ai_rules.h](../include/ov005/duel_ai_rules.h)
+to decide whether the AI should play a legal copy. This leaves the
+[activation condition](#require-a-larger-hand-for-dd-designator) and
+the [choice of name](#limit-the-dd-designator-guess-to-one-opponent-deck)
+independent. No card needs to be removed from a deck.
+
+| Setting | Main rules | Effect |
+| --- | ---: | --- |
+| 0 | 1,240 | Original list |
+| 1 | 1,241 | Accept a legal candidate for any deck |
+| 2–300 | 1,241 | Accept it only for the selected opponent deck row |
+
+The filter checks the resolved row for side 1 in mode 0, with two
+players and the saved player in slot 0 using row 0. It has no effect
+on what the human player may activate. The other rules still use their
+original callbacks. The [priority editor](../tools/ai_priority.py)
+leaves the optional last row in place.
+
+Use the [Narumi deal](#teach-the-ai-to-play-dd-designator) with one
+Fossil Dig replaced, turn 1 and seed 74. Keep both guess settings at
+zero and the original hand threshold. Use the same `--decks` build
+options for both runs.
+
+```sh
+# Set AI_PLAY_DD_DESIGNATOR to 23 (Salida).
+ninja mod pac
+python tools/check_designator.py build/eur/mod build/eur/pac/yugioh2011_eur.nds --play-row 23
+python tools/check_designator_activation.py build/eur/mod --minimum 1
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --designator-rom build/eur/pac/yugioh2011_eur.nds --first-spell designator-blocked
+# Change only AI_PLAY_DD_DESIGNATOR to 22 (Narumi).
+ninja mod pac
+python tools/check_designator.py build/eur/mod build/eur/pac/yugioh2011_eur.nds --play-row 22
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --designator-rom build/eur/pac/yugioh2011_eur.nds --first-spell designator-miss
+```
+
+With row 23, Narumi keeps the spell and summons Jurrac Velo. With
+row 22 she plays the spell and loses a card on a miss. Both screen
+tests use Narumi. The ARM replay distinguishes the two ways to get
+the same summon. With a six-card minimum the spell never reaches
+the AI rule. With the deck filter it reaches rule 1,240 twice and
+fails both times. Jurrac Velo leaves the hand on update 179 instead
+of 177. The replay also changes the row in memory and checks both
+sides and the original unconditional rule at index 50.
+
+In these builds the target search moves to 0x023914B8. The 56-byte
+callback follows it at 0x0239168C. The table starts at 0x023947E8. Restore the
+switch to zero, the story reads and the original configure options.
+Run `ninja sha1 mod pac-sha1`.
 
 #### Limit the D.D. Designator guess to one opponent deck
 

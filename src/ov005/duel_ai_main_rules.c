@@ -4,6 +4,12 @@
 
 #include "ov005/duel_ai_rules.h"
 
+#if AI_PLAY_DD_DESIGNATOR > 1
+#define DD_DESIGNATOR_RULE DuelAI_CheckDesignatorDeck
+#else
+#define DD_DESIGNATOR_RULE func_ov005_023107c1_unk
+#endif
+
 extern DuelAIRuleCallback func_ov005_023107c1_unk;
 extern DuelAIRuleCallback func_ov005_023107c5_unk;
 extern DuelAIRuleCallback func_ov005_023107d9_unk;
@@ -1700,6 +1706,6 @@ const DuelAIRule gDuelAIMainRules[] = {
     { 0x1FD3, 0xF, 0, func_ov005_0232f06d_unk },
     { 0x228F, 0xF, 0, func_ov005_02333525_unk },
 #if AI_PLAY_DD_DESIGNATOR
-    { 0x16D3, 0xF, 0, func_ov005_023107c1_unk }, // D.D. Designator
+    { 0x16D3, 0xF, 0, DD_DESIGNATOR_RULE }, // D.D. Designator
 #endif
 };

@@ -2,6 +2,7 @@
 #pragma thumb on
 
 #include "ov003/duel_target_list.h"
+#include "ov005/duel_ai_rules.h"
 #include "ov005/duel_ai_target.h"
 
 #include "variables.h"
@@ -31,6 +32,11 @@
 #if AI_OATH_PREFERRED_CID < 0 || AI_OATH_PREFERRED_CID > 0x3FFF
 #error AI_OATH_PREFERRED_CID must fit in a 14-bit card ID
 #endif
+
+// The play rule and the declaration can select different decks.
+#define MATCHES_OPPONENT_DECK(side, row) \
+    ((side) == 1 && gDuelSetup.mode == 0 && !gDuelSetup.fourPlayers && gDuelSetup.playerSlot == 0 \
+     && gDuelSetup.participantIds[0] == 0 && gDuelSetup.participantIds[1] == (row))
 
 // Exact-count modes can relax the requested count on their second pass.
 #define AI_ALLOW_SHORT_RETRY 1
@@ -113,9 +119,7 @@ s32 DuelAI_SearchEffectTargets(s32 side, s32 mode, s32 cid, s32 argument, s32 re
             // Keep the original draw even when we override its answer.
             status = DuelAI_ChooseEffectCid(side, mode, cid, retry) > 0;
             if (AI_DESIGNATOR_GUESS && status && mode == 77 && cid == DD_DESIGNATOR
-                && (!AI_DESIGNATOR_DECK_ROW
-                    || (side == 1 && gDuelSetup.mode == 0 && !gDuelSetup.fourPlayers && gDuelSetup.playerSlot == 0
-                        && gDuelSetup.participantIds[0] == 0 && gDuelSetup.participantIds[1] == AI_DESIGNATOR_DECK_ROW))) {
+                && (!AI_DESIGNATOR_DECK_ROW || MATCHES_OPPONENT_DECK(side, AI_DESIGNATOR_DECK_ROW))) {
                 gDuelState.queryAnswer = AI_DESIGNATOR_GUESS;
             }
             if (AI_OATH_PREFERRED_CID && status && mode == 77 && cid == ARCHFIENDS_OATH) {
@@ -138,3 +142,11 @@ s32 DuelAI_SearchEffectTargets(s32 side, s32 mode, s32 cid, s32 argument, s32 re
     }
     return status;
 }
+
+#if AI_PLAY_DD_DESIGNATOR > 1
+// Only the extra Designator rule calls this. The effect's legality is unchanged.
+s32 DuelAI_CheckDesignatorDeck(DuelAICandidate *card, const DuelAICandidate *other, u16 param)
+{
+    return MATCHES_OPPONENT_DECK(card->side, AI_PLAY_DD_DESIGNATOR);
+}
+#endif

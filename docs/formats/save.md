@@ -722,6 +722,52 @@ The verifier counts ten additional copies, including duplicates, and
 checks coverage against the whole collection. The deck selection byte
 at +0x2815 returns to 1 while stock at +0x3326 stays zero.
 
+## Reprice a booster after a pack edit
+
+Moving an acquired card out of a pack can remove a collection discount
+even though the player still owns the card. The shop recalculates
+coverage from the current pack table when it builds the rows. The
+percentage in the existing save can be out of date.
+
+Try the [9% discount](#discount-a-booster-as-the-collection-grows) with
+the [Harpie Girl edit](#move-a-card-out-of-an-unlocked-list). Leave the
+Card List threshold at 80. Start with the original build and a fresh CSV.
+
+```sh
+ninja sha1
+python tools/card_prop.py export --table pack extract/eur_pac/Data_arc_pac/bin2/card_pack.bin ../packs.csv
+# In shop_list.c set SHOP_PACK_6_PRICE to 100 and SHOP_PACK_6_MIN_PERCENT to 9.
+# In the CSV change only pack_0 for internal ID 1636 from 6 to 5.
+python tools/configure.py eur --card-packs ../packs.csv
+ninja mod pac
+python tools/check_shop_reprice.py build/eur/mod build/eur/pac/yugioh2011_eur.nds --melonds C:/tools/melonDS.exe
+# Restore price 150, minimum 0 and pack_0 = 6.
+ninja sha1 mod pac-sha1
+# Restore any previous configure options.
+python tools/configure.py eur
+ninja sha1
+```
+
+The [check](../../tools/check_shop_reprice.py) uses the same prepared
+English save twice. RISE is already open and its profile row at +0x2278
+stores 9% in byte 2. The collection contains one copy each of internal
+IDs 634, 1635, 1636, 1638 and 1641.
+
+| Harpie Girl belongs to | Saved before opening | RISE in Get Cards | One booster | Balance after purchase |
+| --- | ---: | ---: | ---: | ---: |
+| RISE OF DESTINY (6) | 9% | 5/53 (9%) | 100 DP | 400 DP |
+| SOUL OF THE DUELIST (5) | 9% | 4/52 (7%) | 150 DP | 350 DP |
+
+Both ROMs use the same price rule. Only one byte of `card_pack.bin`
+changes. The ARM check runs the row builder with allocation and icon
+drawing intercepted. It checks the percentage in memory and keeps
+Synchro Awaken!! at 0% and 150 DP. In melonDS, Continue saves the old
+9% before entering the shop. Get Cards shows the new percentage and
+charges the corresponding price. The purchase saves coverage again
+after adding the five drawn cards. The ARM loader checks that value
+against the resulting collection, including duplicate draws. The
+percentage after purchase varies with the draw.
+
 ## Change the price of RISE OF DESTINY
 
 In [shop_list.c](../../src/ov010/shop_list.c), change `SHOP_PACK_6_PRICE`

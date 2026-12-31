@@ -92,6 +92,42 @@ def test_bad_cartridge(purchase, offset, message):
         check_purchase(cart, output, packs, 150)
 
 
+def test_existing_box_uses_current_pool_after_checkout(purchase):
+    cart, output, packs = purchase
+    first, second = PROFILES
+    # Five owned cards used to give 9%. Card 53 has moved out of the box.
+    packs[8 * 53 + 3] = 5
+    output[first + 0x2278:first + 0x227C] = bytes([1, 0, 9, 0])
+    for base in PROFILES:
+        start = base + COLLECTION
+        for index in (1, 2, 3, 4, 53):
+            output[start + index // 2] += 1 << (4 * (index % 2))
+            output[start + FLAGS + index] = 0x19
+    size = shop.COLLECTION_SIZE
+    cart.backup[second + COLLECTION:second + COLLECTION + size] = output[first + COLLECTION:first + COLLECTION + size]
+
+    def run():
+        for offset in PROFILES:
+            end = offset + PROFILE_SIZE - 4
+            struct.pack_into("<I", output, end, zlib.crc32(output[offset:end]))
+        cart.cpu.mem_read.return_value = output[second:second + PROFILE_SIZE]
+        return check_purchase(cart, output, packs, 150, existing_rise=True)
+
+    output[first + 0x227A] = 7
+    with pytest.raises(SystemExit, match="saved coverage"):
+        run()
+    output[first + 0x227A] = 9
+    output[second + 0x227A] = 9
+    with pytest.raises(SystemExit, match="pack 6 after purchase"):
+        run()
+    output[second + 0x227A] = 7
+    output[second + COLLECTION + 26] = 0
+    with pytest.raises(SystemExit, match="retained copies 53"):
+        run()
+    output[second + COLLECTION + 26] = 0x10
+    assert run() == {1: 2, 2: 1, 3: 1, 4: 1}
+
+
 def test_wrong_price_or_pack(purchase):
     cart, output, packs = purchase
     with pytest.raises(SystemExit, match="payment"):

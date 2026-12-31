@@ -12,7 +12,7 @@ from card_ids import TABLE
 from card_prop import CID_FIRST, CID_MASK, INDEX_MASK
 from check_deck_index import expected_deck
 from check_display_cells import expect
-from check_exchange_menu import COLLECTION, FLAGS, RECORD_COUNT
+from check_exchange_menu import COLLECTION, COLLECTION_SIZE, FLAGS, RECORD_COUNT
 from check_melonds_exchange import KEYS, NOTICE, STEPS, STORY, field_session, press
 from check_melonds_menu_save import check_save
 from check_melonds_shop import start
@@ -45,7 +45,8 @@ def check_amount(crc, x, y, amount):
         x += 11
 
 
-def play(root, price, deck_price=None, boosters=1, *, starter=False, split=False, reopen=False, boxes=(6, 32)):
+def play(root, price, deck_price=None, boosters=1, *, starter=False, split=False, reopen=False, boxes=(6, 32),
+         rise_percent=None):
     beginning = boxes[0] == 1
     worms = boxes[1] == 33
     first_title = BEGINNING if beginning else RISE
@@ -74,6 +75,9 @@ def play(root, price, deck_price=None, boosters=1, *, starter=False, split=False
         ("pack 4", TITLE, 0x40901F13, "Right"),
         ("pack 6", TITLE, RISE, "Right" if beginning else "A"),
     ]
+    if rise_percent is not None:
+        # RISE has already been opened. Only the structure deck notice remains.
+        del steps[1]
     if not beginning:
         steps.extend(through_rise)
     steps.extend([
@@ -197,6 +201,10 @@ def play(root, price, deck_price=None, boosters=1, *, starter=False, split=False
             return
         if name == "Story" and crc((55, 197, 196, 211)) != 0x515D3645:
             return
+        if rise_percent is not None and name == "pack 6":
+            coverage = {7: 0x26E67B8F, 9: 0xFA474109}
+            expect(f"{rise_percent}% collected", crc((171, 176, 248, 190)), coverage[rise_percent])
+            expect("empty cart", crc(TOTAL), EMPTY)
         if reopen and not split and name == "pack 6":
             expect("reopened balance", crc(BALANCE), 0xA2E840EB)
             expect("98% collected", crc((171, 176, 248, 190)), 0x27C727EB)
@@ -355,7 +363,7 @@ def check_cards(before, after, packs, deck=None, boosters=1, *, split=False, rep
 
 
 def check_purchase(cart, output, packs, price, *, deck=None, deck_price=0, boosters=1,
-                   starter=False, split=False, counters=None, overlap=None, boxes=(6, 33)):
+                   starter=False, split=False, counters=None, overlap=None, boxes=(6, 33), existing_rise=False):
     balance = 3000 if deck else 500
     remaining = balance - boosters * price - deck_price
     # Continue writes copy 0. The purchase replaces copy 1 without a story write.
@@ -367,7 +375,13 @@ def check_purchase(cart, output, packs, price, *, deck=None, deck_price=0, boost
     expect("purchase generation and slots", (word >> 20 & 15, word >> 24 & 1, word >> 27 & 1), (3, 1, 1))
     before, after = (output[p:p + PROFILE_SIZE] for p in PROFILES)
     expect("starting balance", struct.unpack_from("<I", before, DUEL_POINTS)[0], balance)
-    expect("new pack 6", before[0x2278:0x227C], bytes([4, COUNTERS[6] if counters else 0, 0, 1]))
+    if existing_rise:
+        expect("saved coverage before entering shop", before[0x2278:0x227C], bytes([1, 0, 9, 0]))
+        start = PROFILES[1] + COLLECTION
+        expect("collection before entering shop", before[COLLECTION:COLLECTION + COLLECTION_SIZE] ==
+               cart.backup[start:start + COLLECTION_SIZE], True)
+    else:
+        expect("new pack 6", before[0x2278:0x227C], bytes([4, COUNTERS[6] if counters else 0, 0, 1]))
     if counters:
         expect("pack 5 locked", before[0x2274], 0)
         expect("pack 32 control", before[0x22E1], COUNTERS[32])
@@ -388,7 +402,7 @@ def check_purchase(cart, output, packs, price, *, deck=None, deck_price=0, boost
         expect("structure selection cleared", after[0x2815], 0)
         expect("rotation, age and stock", after[0x3324:0x3327], bytes([21 if starter else 1, 0, 0]))
     received = check_cards(before, after, packs, deck, boosters, split=split, counters=counters,
-                           overlap=overlap, boxes=boxes)
+                           repeat=existing_rise, overlap=overlap, boxes=boxes)
     cart.backup[:] = output
     cart.load_copy(1, remaining, False, language=1)
     loaded = cart.cpu.mem_read(cart.profile, PROFILE_SIZE)
@@ -396,7 +410,7 @@ def check_purchase(cart, output, packs, price, *, deck=None, deck_price=0, boost
         for offset, size in ((row, 4), (0x2815, 1), (0x3324, 3)):
             expect(f"reloaded deck state {offset:#x}", loaded[offset:offset + size], after[offset:offset + size])
     reloaded = check_cards(before, loaded, packs, deck, boosters, split=split, counters=counters,
-                           overlap=overlap, boxes=boxes)
+                           repeat=existing_rise, overlap=overlap, boxes=boxes)
     expect("reloaded cards", reloaded, received)
     return received
 

@@ -1062,6 +1062,12 @@ use `build/eur/mod --minimum 79` and repeat with
 `--melonds C:/tools/melonDS.exe` to check the selector, percentage and
 first displayed card against the same collection.
 
+For a [pack edit with an existing collection](formats/save.md#reprice-a-booster-after-a-pack-edit),
+run `python tools/check_shop_reprice.py build/eur/mod build/eur/pac/yugioh2011_eur.nds`
+with the same 9% discount in both builds. Add `--melonds C:/tools/melonDS.exe`
+to compare the visible percentages, prices and purchases from identical
+starting saves, then verify both updated profiles through the ARM loader.
+
 For the [collection discount](formats/save.md#discount-a-booster-as-the-collection-grows),
 run `python tools/check_shop_list.py build/eur/mod --price 100 --min-percent 9`
 and `python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod --split --reopen-price 100`.

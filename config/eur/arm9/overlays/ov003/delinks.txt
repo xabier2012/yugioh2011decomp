@@ -74,6 +74,10 @@ src/ov003/duel_monster_count.c:
     complete
     .text       start:0x021ad334 end:0x021ad410
 
+src/ov003/duel_gemini_summon.c:
+    complete
+    .text       start:0x021af0a8 end:0x021af1e8
+
 src/ov003/duel_field_effect_check.c:
     complete
     .text       start:0x021b0828 end:0x021b088c

@@ -12,8 +12,6 @@
 
 #define CID_DNA_TRANSPLANT 0x171F
 
-s32 func_ov003_021a3320(s32 side, s32 zone);
-
 #define FIELD(s, z) gDuelState.players[(s) & 1].field[z]
 #define NODE(i) data_ov003_0229d33c[i]
 

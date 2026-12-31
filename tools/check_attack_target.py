@@ -22,7 +22,7 @@ BRONTO = 7339
 COORDINATOR = "DuelAI_StepSummonSearch"
 GEMINI = "DuelAI_StepGeminiSummonSearch"
 HAND = "DuelAI_StepHandSummonSearch"
-BRONTO_CASES = ("bronto", "skip-bronto", "hand-only")
+BRONTO_CASES = ("bronto", "skip-bronto", "hand-only", "block-bronto")
 SEED = 44967
 DECK = Slot.deck(([SKULL] * 20 + [GILA] * 20, [], []))
 ATTACKER = "DuelAI_ChooseAttacker"
@@ -665,7 +665,65 @@ def summon_stage_controls(m):
         expect("restore best", bytes(m.cpu.mem_read(output, len(snapshot))), snapshot if index >= 0 else bytes(0xFC))
 
 
-def gemini_controls(root, skip):
+def gemini_calls(m):
+    """Check all external callers when the mod link moves the two predicates."""
+    for target, sites in (
+        ("Duel_CheckGeminiSummonZone", (
+            ("func_ov003_021f2bfd_unk", 0x9A), ("func_ov003_021fcde9_unk", 0x8E),
+            ("func_ov003_02200be1_unk", 0xC4), ("func_ov003_0220d80d_unk", 0xE0),
+            ("func_ov003_0224bc40", 0x556),
+        )),
+        ("Duel_CanGeminiSummon", (
+            ("func_ov003_0224bc40", 0x178), ("func_ov003_0226be00", 0x48),
+            ("func_ov005_0230a3c0", 0x40), ("func_ov005_0230a4ac", 0x6CA),
+            ("func_ov005_0230b590", 0x1D0), ("func_ov005_0237fdfc", 0x15C),
+            ("func_ov005_02387315_unk", 0xE4),
+        )),
+    ):
+        for caller, offset in sites:
+            site = m.addr[caller] + offset
+            pair = m.word(site)
+            expect(f"Gemini BL at {site:#x}", pair & 0xF800F800, 0xF800F000)
+            expect(f"{target} at {site:#x}", destination("thumb_call", site, pair), m.addr[target])
+
+
+def gemini_action_controls(m, block):
+    """Check legal actions separately from the AI's two candidate searches."""
+    modes = m.addr["gDuelControlModes"]
+    for side in (0, 1):
+        field = slot(m, side, 4)
+        control = modes + side * 4
+        saved = m.word(control)
+        m.store(field + 8, 1)
+        for controller in (0, 1, 2, 4):
+            m.store(control, controller)
+            for cid, flags, valid in (
+                (BRONTO, 0, True), (8465, 0, True), (GUAIBA, 0, False),
+                (BRONTO, 0x40, False), (BRONTO, 0x1000, False),
+            ):
+                m.store(field, cid)
+                m.store(field + 16, flags)
+                case = f"side {side}, controller {controller}, CID {cid}, flags {flags:#x}"
+                expect(f"zone {case}", m.call("Duel_CheckGeminiSummonZone", side, 4), int(valid))
+                excluded = block and controller == 1 and cid == BRONTO
+                expect(f"action {case}", m.call("Duel_CanGeminiSummon", side, 4), int(valid and not excluded))
+        # A legal Crusader zone still needs an unused Normal Summon.
+        m.store(control, 1)
+        m.store(field, 8465)
+        m.store(field + 16, 0)
+        status = m.players + side * 0xB3C + 0x120
+        flags = m.word(status)
+        m.store(status, flags | (1 << 20))
+        expect("Crusader zone", m.call("Duel_CheckGeminiSummonZone", side, 4), 1)
+        expect("summon spent", m.call("Duel_CanGeminiSummon", side, 4), 0)
+        m.store(status, flags)
+        m.store(control, saved)
+        m.store(field, 0)
+        m.store(field + 8, 0)
+        m.store(field + 16, 0)
+
+
+def gemini_controls(root, summon):
     """Stop at simulation entry to isolate the field eligibility checks."""
     from check_duel_opening import read_opening
     from check_speed_spells import open_ai
@@ -673,6 +731,9 @@ def gemini_controls(root, skip):
 
     _, cards, _ = read_opening(root / "yugioh2011_eur.nds")
     m = open_ai(root, cards)
+    gemini_calls(m)
+    gemini_action_controls(m, summon == "block-bronto")
+    skip = summon == "skip-bronto"
     work = m.addr["data_ov003_0229deac"] + 0x25674
     simulate = m.addr["func_ov005_0230c15c"]
     callback = RETURN - 0x100
@@ -726,6 +787,7 @@ def check_gemini(m, root, summon):
     """Distinguish the hand summon from the second summon of the same instance."""
     proposals = []
     steps = []
+    block = summon == "block-bronto"
     skip = summon != "bronto"
     field_mode = int(summon == "hand-only")
     start = m.addr[COORDINATOR]
@@ -760,7 +822,7 @@ def check_gemini(m, root, summon):
     finally:
         for hook in hooks:
             m.cpu.hook_del(hook)
-    # Only the stepped caller changes. The synchronous search uses the same helpers.
+    # Check the stepped caller independently of the synchronous search.
     expect("automatic actions", dispatch[init][0], (190, 0xFFFF, 0))
     expect("first field step", dispatch[field][0], (190, 0, field_mode))
     expect("first hand step", dispatch[hand][0], (191, 0, 0))
@@ -769,25 +831,35 @@ def check_gemini(m, root, summon):
     if not skip:
         expected.append((574, BRONTO, 2, True))
     expect("hand and field proposals", proposals, expected)
-    expect("Gemini simulation", steps, [] if skip else [(t, 1, 2) for t in (572, 573, 574)])
+    # A rejected action ends the simulation on entry. The AI retries after combat.
+    updates = () if skip else (572, 573, 574)
+    if block:
+        updates = (572, 596, 743)
+    expect("Gemini simulation", steps, [(t, 1, 2) for t in updates])
     expect("same attacker", card(m.word(slot(m, 1, 2))), (BRONTO, 73))
     damage = 1200 if skip else 2000
     expect("second attack", [e for _, e in battle if e[0] in (13, 32)], [(13, damage, 0, 6), (32, 0, 3, 24)])
     expect("LP after Skull Servant", m.word(m.players), 7900 - damage)
     # Another rule can still summon Bronto in Main Phase 2, without a field proposal.
-    second = 751 if skip else 601
+    if block:
+        second, main_two = None, 742
+    elif skip:
+        second, main_two = 751, 740
+    else:
+        second, main_two = 601, 780
     expect("second summon of instance 73", [(t, e) for t, e in battle if e[0] == 56],
-           [(second, (56, 16389, 73, 2))])
-    expect("Main Phase 2", (740 if skip else 780, (5, 1, 4, 0)) in battle, True)
+           [] if block else [(second, (56, 16389, 73, 2))])
+    expect("Main Phase 2", (main_two, (5, 1, 4, 0)) in battle, True)
     expect("turn five draw", battle[-1][1], (4, 1, 0, 0xFFFFFFFF))
+    expect("Bronto flag at next draw", bool(m.word(slot(m, 1, 2) + 16) & 0x1000), not block)
     print(f"{root} OK: Bronto, proposals={len(proposals)}, {damage} damage, {7900 - damage} LP, "
-          f"second summon at {second}")
+          f"second summon: {second}")
 
 
 def check(root, prefer, fixed, passes, salida, attack_order=None, target_damage=False, summon=None, deck_rom=None):
     bronto = summon in BRONTO_CASES
     if bronto:
-        gemini_controls(root, summon == "skip-bronto")
+        gemini_controls(root, summon)
     elif summon and summon != "dino":
         summon_controls(root, summon == "local-dino")
     m = deal(root, fixed, SALIDA if salida else NARUMI, bronto=bronto, deck_rom=deck_rom)
@@ -920,7 +992,7 @@ def main():
     parser.add_argument("--save", type=Path, help="also create a new private shop save for a manual emulator check")
     args = parser.parse_args()
     if args.deck_rom and args.summon not in BRONTO_CASES:
-        parser.error("--deck-rom requires --summon bronto, skip-bronto or hand-only")
+        parser.error(f"--deck-rom requires --summon with one of {', '.join(BRONTO_CASES)}")
     check(args.link, args.prefer_skull, args.fixed_deal, args.pass_guaiba, args.salida, args.attack_order,
           args.target_damage, args.summon, args.deck_rom)
     if args.save:

@@ -36,6 +36,8 @@ BOOL Duel_HasSlotEffect(s32 side, s32 slot, s32 key);
 s32 Duel_GetSlotEffectIndex(s32 side, s32 slot, s32 key, s32 value);
 BOOL Duel_HasSlotEffectValue(s32 side, s32 slot, s32 key, s32 value);
 
+s32 func_ov003_021a3320(s32 side, s32 zone);
+s32 func_ov003_021afbdc(s32 side, s32 zone);
 s32 func_ov003_021af7a4(s32 side, s32 zone);
 s32 func_ov003_021afa20(s32 side, s32 zone);
 s32 func_ov003_021a0df8(s32 side, s32 zone);

@@ -1633,20 +1633,34 @@ Use `--summon bronto` for the unmodified search and `--summon skip-bronto`
 for the CID exclusion. Use `--summon hand-only` for the
 [turn update switch](shift.md#limit-the-turn-search-to-the-hand).
 Supply `--deck-rom` to verify the packed NitroFS against
-the in-memory deck change. All three propose Bronto from hand slot 3
+the in-memory deck change. All four cases propose Bronto from hand slot 3
 at update 198 and summon instance 73 on turn two. Only the original
-visits the field simulation for zone 2 on updates 572 through 574.
+continues the same zone 2 simulation across updates 572 through 574.
 The proposal at 574 has bit 0x40 in plan byte 3. Check damage and LP
 after the attack on Skull Servant. The test drives the player's inputs
 through the next draw. Event 56 for instance 73 arrives at 601 in
-the original, before combat. With either edit, Main Phase 2 starts
+the original, before combat. With either search edit, Main Phase 2 starts
 at 740 and the same summon occurs at 751 without a field proposal.
 Checking only the damage would miss this later summon.
+
+For the [action edit](shift.md#block-an-ai-gemini-summon), use
+`--summon block-bronto` with both search edits disabled. The AI
+starts simulations at 572, 596 and 743. None proposes a second summon.
+Main Phase 2 starts at 742. No event 56 occurs through the next draw.
+The same monster occupies zone 2 and its flags lack bit 12, which
+is set in the other three runs. Bit 6 alone cannot distinguish them.
+
+Separate ARM calls use both sides and controller modes 0, 1, 2 and 4.
+Only mode 1 rejects an otherwise legal Bronto action with this edit.
+The underlying zone check still accepts it. Crusader remains eligible
+with a summon available. Setting the spent summon flag blocks the action
+while leaving the zone eligible. These controller checks use prepared
+state, without a network session or replay.
 
 Separate ARM controls intercept the filter and simulation entry on
 both sides of the field. They check zone 4 with Bronto, Crusader of
 Endymion and Guaiba. With mode zero, action mask 0x02 and a filter that
-returns 0x10, Crusader still qualifies in all three cases. A filter
+returns 0x10, Crusader still qualifies in all four cases. A filter
 returning 0x0F rejects it. A resumed simulation skips that filter.
 The controls supply a pending simulation result. The four-turn duel
 runs the real simulation.

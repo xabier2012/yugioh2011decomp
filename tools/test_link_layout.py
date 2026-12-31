@@ -7,6 +7,7 @@ LAYOUT = """        OV003_TEXT_START = .;
         duel_race_resolver.o(.text)
         duel_field_race.o(.text)
         duel_attribute_resolver.o(.text)
+        duel_gemini_summon.o(.text)
         duel_field_attribute.o(.text)
         duel_slot_effect.o(.text)
         duel_field_transfer.o(.text)

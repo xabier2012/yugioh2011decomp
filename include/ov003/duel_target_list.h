@@ -50,6 +50,11 @@ DuelTargetCallback Duel_ListGraveyardArchetype;
 DuelTargetCallback Duel_ListBanishableTargets;
 DuelTargetCallback Duel_ListBanishableArchetype;
 
+enum {
+    DUEL_CONTROL_AI = 1,
+    DUEL_CONTROL_REPLAY = 4
+};
+
 extern s32 gDuelControlModes[];
 extern DuelTargetListHeader gDuelTargetList;
 extern const DuelTargetRule gDuelTargetRules[1389];

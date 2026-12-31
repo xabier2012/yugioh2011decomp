@@ -3544,6 +3544,31 @@ The [shift check](../tools/check_shift.py) counts three incoming calls.
 The [ARM test](../tools/check_attack_target.py) checks their destinations
 and the calls to the two tie helpers after the comparator grows.
 
+## Gemini summon actions
+
+```sh
+python tools/rename_symbol.py func_ov003_021af0a8 Duel_CheckGeminiSummonZone
+python tools/rename_symbol.py func_ov003_021af1cc Duel_CanGeminiSummon
+python tools/rename_symbol.py func_ov003_021b9514 Duel_CountRemainingNormalSummons
+python tools/rename_symbol.py func_ov003_021a14e8 Duel_HasSlotEffectKind
+python tools/rename_symbol.py func_ov003_021b8064 Duel_GetFieldLevel
+python tools/rename_symbol.py func_ov003_021acb94 Duel_CountActiveFieldCopiesWithValue
+```
+
+The [action edit](shift.md#block-an-ai-gemini-summon) grows the
+28-byte predicate to 92 bytes. The mod link reserves the original
+320 bytes and places the resized unit at the end of overlay 3 text.
+The zone and action checks move to 0x0226C210 and 0x0226C334.
+Overlay 5 starts 384 bytes later in this build.
+
+Scanning original Thumb calls in both text sections found five external
+calls to the zone check and seven to the action check. One internal
+call connects them. The existing relocation records cover all 13.
+`gemini_calls` in [check_attack_target.py](../tools/check_attack_target.py)
+checks the external destinations relative to their linked callers.
+The ARM controls exercise the internal call with a legal zone and
+with a spent Normal Summon.
+
 ## Summon search during turn updates
 
 ```sh

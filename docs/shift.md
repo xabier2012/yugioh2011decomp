@@ -6153,6 +6153,50 @@ With two draws, it stops at the prompt unless you also supply the
 The resolver calculates the discard request separately. Other cards
 in hand can affect it.
 
+#### Block an AI Gemini summon
+
+To let the AI summon Phantom Dragonray Bronto from the hand but
+prevent its second Normal Summon, set `DUEL_AI_SKIP_GEMINI_CID`
+to `0x1CAB` in [duel_gemini_summon.c](../src/ov003/duel_gemini_summon.c).
+Leave the overlay 5 settings at their defaults. Zero restores the
+original rule.
+
+`Duel_CanGeminiSummon` checks the remaining Normal Summon count.
+The edit then rejects the physical CID only for an AI controller.
+Other controllers and direct queries to `Duel_CheckGeminiSummonZone`
+keep the original rules. This matters because the AI has another
+chance to summon after combat.
+
+Use the [Bronto duel](#skip-a-second-gemini-summon) below. Run the
+original controls and use the same test deck, first turn and seed.
+In step 2 use only the edit above. After building, run this check
+instead of the one for the search exclusion.
+
+```sh
+python tools/check_attack_target.py build/eur/mod --fixed-deal --summon block-bronto --deck-rom build/eur/pac/yugioh2011_eur.nds --save ../block-bronto.sav
+```
+
+Open the PAC ROM with a private copy of that save. After the second
+hit, check Bronto again at the player's next draw. The two search
+edits and this action edit produce the same damage.
+
+| Setting | Second summon | Player LP | Bronto ATK at turn five |
+| --- | --- | ---: | ---: |
+| Original | Before combat | 5900 | 2300 |
+| Either overlay 5 search edit | After combat | 6700 | 2300 |
+| Overlay 3 action edit | None through the next draw | 6700 | 1500 |
+
+The edited PAC ROM in melonDS 1.1 showed 7900 LP after the first
+hit, then 6700 LP and 1500 ATK at the turn five draw. The other
+rows are ARM controls for this change. The deck and deal are
+prepared for this example.
+
+See [ARM controls](testing.md#gemini-summon-search) for the controller
+and field cases, and [the link checks](dsd_fixes.md#gemini-summon-actions)
+for the moved code. Set the CID back to zero and restore the deck
+row and both story assignments. Run `ninja mod sha1 pac-sha1` before
+restoring your configure options.
+
 #### Limit the turn search to the hand
 
 Set `AI_SUMMON_HAND_ONLY` to `TRUE` in

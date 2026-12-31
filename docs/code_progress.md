@@ -95,6 +95,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x02235604–0x02235700 | Game | [Single-target selection](#single-target-selection). The 252-byte callback links from C. |
 | Overlay 3 | 0x021C750C–0x021C7536, 0x0223473C–0x022347B0, 0x02234880–0x022348C0 | Game | [Instance targets](#instance-targets). Three functions in 222 code bytes. |
 | Overlay 3 | 0x022345F4–0x02234634, 0x02236618–0x022366A8, 0x0225BE1C–0x0225BE2C | Game | [Store choices](../src/ov003/duel_effect_choice.c), [select a type](../src/ov003/duel_effect_race.c) and [request the prompt](../src/ov003/duel_race_request.c). Three units with ten relocations. |
+| Overlay 3 | 0x021AF0A8–0x021AF1E8 | Game | [Gemini summon checks](shift.md#block-an-ai-gemini-summon). Two functions, 320 bytes. The field check is independent of the remaining Normal Summon count. |
 | Overlay 3 | 0x021B88F0–0x021B8D78 | Game | [Resolve monster types](../src/ov003/duel_race_resolver.c) in one linked function of 1,160 bytes. |
 | Overlay 3 | 0x022078FC–0x02207A06, 0x022087B4–0x02208848 | Game | [Filter choices or scan both fields](../src/ov003/duel_choice_queue.c) and [resolve the effect value](../src/ov003/duel_choice_effect.c). |
 | Overlay 3 | 0x021B8E48–0x021B92A4 | Game | [Resolve field attributes](../src/ov003/duel_attribute_resolver.c) in one linked function of 1,116 bytes. |

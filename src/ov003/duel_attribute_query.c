@@ -7,8 +7,6 @@
 #include "variables.h"
 
 enum {
-    DUEL_CONTROL_AI = 1,
-    DUEL_CONTROL_REPLAY = 4,
     DUEL_QUERY_ATTRIBUTES = 7
 };
 

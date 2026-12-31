@@ -3,10 +3,6 @@
 
 #include "ov003/duel_target_list.h"
 
-enum {
-    DUEL_CONTROL_AI = 1
-};
-
 extern s32 Duel_FindTargetRule(u16 cid, s32 argument);
 extern BOOL func_ov003_0226b6c0(s32 side);
 extern void func_ov003_0226b914(s32 side, s32 cid, s32 argument, s32 previous, BOOL active);

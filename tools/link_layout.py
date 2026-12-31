@@ -84,6 +84,7 @@ MOVABLE_TEXT = {
     "duel_race_resolver.o": ("OV003", 0x488),
     "duel_field_race.o": ("OV003", 0xD0),
     "duel_attribute_resolver.o": ("OV003", 0x45C),
+    "duel_gemini_summon.o": ("OV003", 0x140),
     "duel_field_attribute.o": ("OV003", 0x100),
     "duel_slot_effect.o": ("OV003", 0x78),
     "duel_field_transfer.o": ("OV003", 0x5C),

@@ -128,6 +128,7 @@ RANGES = {
         (0x021ABFA8, 0x021AC004, "game"),
         (0x021AC620, 0x021AC798, "game"),
         (0x021AD334, 0x021AD410, "game"),
+        (0x021AF0A8, 0x021AF1E8, "game"),
         (0x021B0828, 0x021B088C, "game"),
         (0x021B104C, 0x021B109C, "game"),
         (0x021B1EE8, 0x021B1F7C, "game"),

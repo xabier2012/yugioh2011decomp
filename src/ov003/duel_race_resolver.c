@@ -12,8 +12,6 @@
 #define CID_DNA_SURGERY 0x1357
 #define CID_SYMPHONIC_WARRIOR_PIAANO 0x246E
 
-s32 func_ov003_021afbdc(s32 side, s32 zone);
-
 #define FIELD(s, z) gDuelState.players[(s) & 1].field[z]
 #define ENABLED(s, z) (Duel_IsFieldEffectEnabled(s, z) && !((FIELD(s, z).flags >> 26) & 1))
 #define NODE(i) data_ov003_0229d33c[i]

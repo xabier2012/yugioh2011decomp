@@ -192,7 +192,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x023139D0–0x02313C98 | Game | [Fusion checks](#ai-fusion-checks) with three linked callbacks and helpers. The inner evaluator still uses the original object. |
 | Overlay 5 | 0x0235AAE4–0x0235AB04, 0x023909A4–0x02390A70 | Game | [AI attribute votes](#ai-attribute-votes), two linked functions in 236 bytes. |
 | Overlay 5 | 0x023512D4–0x02351450, 0x02352638–0x023526C4 | Game | [AI attack targets](#ai-battle-predictions). The target mask and both cache readers link from C, 520 bytes. |
-| Overlay 5 | 0x022DC804–0x022DC870, 0x022F0524–0x022F05C0, 0x022F28D0–0x022F2948, 0x022F3430–0x022F3840, 0x022F3B78–0x022F3B94, 0x02307A60–0x02307A88 | Game | [AI battle predictions](#ai-battle-predictions). Five result helpers, battle preview, two attack search functions, attacker ordering and adjustment, plan update and attacker selection link from C, 1,486 bytes plus six alignment bytes. |
+| Overlay 5 | 0x022DC804–0x022DC870, 0x022F0524–0x022F05C0, 0x022F28D0–0x022F2948, 0x022F3430–0x022F3B94, 0x02307A60–0x02307A88 | Game | [AI battle predictions](#ai-battle-predictions). Five result helpers, battle preview, two attack search functions, attacker ordering and adjustment, the plan step and update, and attacker selection link from C, 2,308 bytes plus eight alignment bytes. |
 | Overlay 5 | 0x02351484–0x02351508 | Game | [AI revival preview](#ai-revival-preview). Two functions in 132 bytes including alignment. |
 | Overlay 5 | 0x023830F4–0x023832B4 | Game | [Field score refresh](../src/ov005/duel_ai_field_refresh.c). One function in 448 bytes. |
 | Overlay 5 | 0x0232AF40–0x0232AFD0, 0x02358008–0x02358040 | Game | [Prime Material rule and candidate masks](#ai-field-scores). Two functions in 200 bytes. |
@@ -2298,7 +2298,17 @@ the halfword at +6 and the result of 0x022DA664.
 cursor at offset 0x60 while the step returns a negative value. It
 clears the cursor when the step finishes. The count at 0x61 and up to
 five zones at 0x62 precede the search at 0x68. The step at 0x022F3840
-and the scoring routine at 0x022F2948 still use the original objects.
+and the update at 0x022F3B78 now share one C unit.
+
+The first pass compares the candidate with the current 48-byte result
+at 0x022C34B0. A nonzero mask at +0x2C ends the pass on acceptance.
+Otherwise bit 0 of +0x67 controls [early selection](shift.md#compare-all-attackers-before-choosing).
+When set, the planner keeps comparing even after accepting a candidate.
+Bit 1 records that acceptance. Bit 2 saves the low bit of the battle
+context byte at +6. If the first pass finds no usable result, a positive
+option and the check at 0x02356C94 can enable a forced search in list
+order. A final pass uses reverse indexing. The scoring routine at
+0x022F2948 and the comparison at 0x022F1C44 still use original objects.
 
 [The attacker selector](../src/ov005/duel_ai_attacker.c) calls
 0x02307994 and converts the low three bits at 0x022C349C from a

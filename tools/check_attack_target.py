@@ -116,14 +116,14 @@ def controls(m, before, prefer):
         expect(f"pair {left}, {right}", (result, m.call("DuelAI_GetBattleZone", out, 0)), (1, expected))
 
 
-def plan_controls(m, snapshot, passes):
+def plan_controls(m, snapshot, passes, *, compare=False):
     """Query copies of the position just before Narumi selects an attacker."""
     plans = []
 
     def observe(cpu, pc, size, data):
         sp = cpu.reg_read(UC_ARM_REG_SP)
         plan = m.word(sp + 4)
-        plans.append(bytes(cpu.mem_read(plan + 0x60, 4)))
+        plans.append(bytes(cpu.mem_read(plan + 0x60, 8)))
 
     hook = m.cpu.hook_add(UC_HOOK_CODE, observe, begin=m.addr[PLAN], end=m.addr[PLAN])
     for cid, second, mode, option in (
@@ -140,7 +140,12 @@ def plan_controls(m, snapshot, passes):
         plans.clear()
         zone = m.call(ATTACKER, 1, mode, option, limit=48000000)
         expect("planned zone plus one", m.word(m.addr["data_ov003_022c346c"] + 0x30) & 7, 3)
-        expect("planner cursor, count and zones", plans[1], bytes((0, 2, 2, 3) if second else (0, 1, 2, 0)))
+        # The synthetic second attacker forces a resume even though Guaiba still wins.
+        cursor = 2 if second and compare else 0
+        expected = (cursor, 2, 2, 3) if second else (0, 1, 2, 0)
+        expect("planner cursor, count and zones", plans[1][:4], bytes(expected))
+        if second:
+            expect("compare and accepted flags", plans[1][7] & 3, 3 if compare else 0)
         decline = passes and cid == GUAIBA and mode == 0 and option == 0
         expect(f"attacker {cid}, second {second}, mode {mode}, option {option}", zone, 0xFFFFFFFF if decline else 2)
     m.cpu.hook_del(hook)
@@ -159,7 +164,7 @@ def check_pass(m, events, salida):
     expect("opposing card", card(m.word(slot(m, 1, 2))), (5503, 31) if salida else (GUAIBA, 63))
 
 
-def priority_controls(m, snapshot, priority):
+def priority_controls(m, snapshot, policy):
     """Use disposable copies of the pre-selection field for the slot-effect cases."""
     out = RETURN - 0xA00
     pool = m.addr["data_ov003_0229d33c"]
@@ -184,11 +189,21 @@ def priority_controls(m, snapshot, priority):
         m.cpu.mem_write(out, bytes((0xBD, *zones, 0xBD)))
         result = m.call("DuelAI_AdjustAttackers", 1, len(zones), out + 1)
         expected = original
-        if priority and not disabled and 2 in zones:
+        if policy == "guaiba" and not disabled and 2 in zones:
             expected = (2, *(z for z in zones if z != 2))
         expect(f"priority {zones}, effects {marked}, kind {kind}, value {value}, disabled {disabled}",
                m.cpu.mem_read(out, len(zones) + 2), bytes((0xBD, *expected, 0xBD)))
-        expect("planner flag", result, int(len(zones) == 1))
+        compare_all = len(zones) == 1 or (policy == "compare" and len(zones) > 1)
+        expect("planner flag", result, int(compare_all))
+
+    # Change only the active side or phase on copies of the three-attacker position.
+    state = m.addr["gDuelState"]
+    for active, phase in ((0, 3), (1, 2)):
+        m.cpu.mem_write(0x02000000, snapshot)
+        m.store(state + 0x30B4, active)
+        m.store(state + 0x30C8, phase)
+        m.cpu.mem_write(out, bytes((1, 2, 3)))
+        expect("ordinary comparison outside the active battle", m.call("DuelAI_AdjustAttackers", 1, 3, out), 0)
 
 
 def check_order(m, policy):
@@ -197,25 +212,34 @@ def check_order(m, policy):
     m.call(ANSWER, 0, 13, 0, 12)
     expect("third turn main", advance(m, 608)[-1], (608, (4, 2, 0, 0)))
     m.call("func_ov003_0224c4cc", 5)
-    expect("fourth turn battle", (828, (5, 1, 3, 0)) in advance(m, 837), True)
+    # Extra comparisons in the active side's simulated battles cost nine updates.
+    delay = 9 if policy == "compare" else 0
+    expect("fourth turn battle", (828 + delay, (5, 1, 3, 0)) in advance(m, 837 + delay), True)
     snapshot = bytes(m.cpu.mem_read(0x02000000, 0x400000))
     monsters = [(8563, 69), (GUAIBA, 63), (8096, 35)]
     expect("three attackers", [card(m.word(slot(m, 1, z))) for z in range(1, 4)], monsters)
-    plans = []
+    searches = []
 
     def observe(cpu, pc, size, data):
-        plan = m.word(cpu.reg_read(UC_ARM_REG_SP) + 4)
-        if cpu.mem_read(plan + 0x61, 1)[0] == 3:
-            plans.append(tuple(cpu.mem_read(plan + 0x62, 3)))
+        # The seventh argument points to the search at queue + 8. Record the
+        # first plan only, before any simulated attacker leaves the list.
+        queue = m.word(cpu.reg_read(UC_ARM_REG_SP) + 8) - 8
+        cursor, count, *zones, flags = cpu.mem_read(queue, 8)
+        if count == 3:
+            searches.append((tuple(zones[:count]), cursor, cpu.reg_read(ARGS[1]), flags & 3))
 
-    hook = m.cpu.hook_add(UC_HOOK_CODE, observe, begin=m.addr[PLAN], end=m.addr[PLAN])
-    events = advance(m, 839)
+    hook = m.cpu.hook_add(UC_HOOK_CODE, observe, begin=m.addr[ADVANCE], end=m.addr[ADVANCE])
+    events = advance(m, 839 + delay)
     m.cpu.hook_del(hook)
     extra = policy != "first"
-    expect("first plan", plans[0], (2, 1, 3) if extra else (1, 2, 3))
-    order = {"first": (1, 2, 3), "last": (2, 3, 1), "guaiba": (2, 1, 3)}[policy]
+    ranked = (2, 1, 3) if policy in ("last", "guaiba") else (1, 2, 3)
+    expected = [(ranked, 1, ranked[0], 0)]
+    if policy == "compare":
+        expected = [(ranked, 1, 1, 1), (ranked, 2, 2, 3), (ranked, 3, 3, 3)]
+    expect("initial list, cursor, evaluated attacker and flags", searches, expected)
+    order = {"first": (1, 2, 3), "last": (2, 3, 1), "guaiba": (2, 1, 3), "compare": (2, 1, 3)}[policy]
     expect("selected zone plus one", m.word(m.addr["data_ov003_022c346c"] + 0x30) & 7, order[0] + 1)
-    events += advance(m, 1126 if extra else 1078)
+    events += advance(m, (1126 if extra else 1078) + delay)
     expect("end of battle", events[-1], (m.updates, (5, 1, 4, 0)))
     attacks = [(e[1], e[3]) for _, e in events if e[0] == 12]
     expect("declarations and targets", attacks, [
@@ -227,8 +251,8 @@ def check_order(m, policy):
     expect("both LP", (m.word(m.players), m.word(m.players + 0xB3C)), (2900, 8000))
     expect("attackers and extra Dino", [card(m.word(slot(m, 1, z))) for z in range(1, 5)],
            [*monsters, (8563, 67) if extra else (0, 0)])
-    priority_controls(m, snapshot, policy == "guaiba")
-    print(f"Turn 4: attacks {order}, 2900 LP, extra Dino: {extra}")
+    priority_controls(m, snapshot, policy)
+    print(f"Turn 4: first plan {ranked}, {len(searches)} evaluated, attacks {order}, 2900 LP, extra Dino: {extra}")
 
 
 def check(root, prefer, fixed, passes, salida, attack_order=None):
@@ -314,7 +338,7 @@ def check(root, prefer, fixed, passes, salida, attack_order=None):
     if attack_order:
         check_order(m, attack_order)
     controls(m, before, prefer)
-    plan_controls(m, snapshot, passes)
+    plan_controls(m, snapshot, passes, compare=attack_order == "compare")
     print(f"{root} OK: Guaiba attacked zone {target}, {damage} damage, {8000 - damage} LP")
 
 
@@ -324,7 +348,8 @@ def main():
     choice = parser.add_mutually_exclusive_group()
     choice.add_argument("--prefer-skull", action="store_true")
     choice.add_argument("--pass-guaiba", action="store_true", help="expect Narumi to decline Guaiba's attack")
-    choice.add_argument("--attack-order", choices=("first", "last", "guaiba"), help="check turn four priority")
+    choice.add_argument("--attack-order", choices=("first", "last", "guaiba", "compare"),
+                        help="check turn four attack planning")
     choice.add_argument("--salida", action="store_true", help="check the other shop opponent with the same deck")
     parser.add_argument("--fixed-deal", action="store_true", help="require the first turn and seed from story code")
     parser.add_argument("--save", type=Path, help="also create a new private shop save for a manual emulator check")

@@ -1,7 +1,7 @@
 #ifndef OV005_DUEL_AI_FIELD_SCORE_H
 #define OV005_DUEL_AI_FIELD_SCORE_H
 
-#include "types.h"
+#include "ov005/duel_ai_battle.h"
 
 enum {
     FIELD_SCORES_READY = 12,
@@ -24,7 +24,9 @@ typedef struct {
 } DuelAIFieldScores;
 
 typedef struct {
-    u8 unk_00000[0x25F24];
+    u8 unk_00000[0x25604];
+    DuelAIBattleResult currentAttack;
+    u8 unk_25634[0x25F24 - 0x25634];
     DuelAIFieldScores sides[2];
     u8 unk_26264[0x262E4 - 0x26264];
     u32 combinedMask;

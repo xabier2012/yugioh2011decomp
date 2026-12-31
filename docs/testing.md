@@ -476,6 +476,12 @@ both player records after the simulation. Monster Reborn leaves
 0x148012EA in the unused slot at +0x560, after the one active
 graveyard entry. The test checks that word separately.
 
+For [full attacker comparison](shift.md#compare-all-attackers-before-choosing),
+run `python tools/check_attack_target.py build/eur/shift-ov005 --attack-order first`
+and `python tools/check_attack_target.py build/eur/mod --fixed-deal --attack-order compare`.
+Check the evaluated zones as well as the actual attacks. Moving Guaiba
+to the front produces the same visible result with a different plan.
+
 For [active monster priority](shift.md#give-an-active-monster-attack-priority),
 run the turn four test with `--attack-order first` on the unmodified
 link and `--fixed-deal --attack-order guaiba` on the priority edit

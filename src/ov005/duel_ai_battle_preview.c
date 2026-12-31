@@ -7,19 +7,7 @@
 // Zero disables the preference. Use a physical CID, independent of copied effects.
 #define DUEL_AI_DIRECT_ATTACK_CID 0
 
-typedef struct {
-    /* 0x00 */ u8 attacker;
-    /* 0x01 */ u8 defender;
-    /* 0x02 */ u8 direct;
-    /* 0x03 */ u8 unk_03[5];
-    /* 0x08 */ s16 attackerZone;
-    /* 0x0A */ s16 defenderZone;
-} DuelAIBattleContext;
-
-extern DuelAIBattleContext gDuelAIBattleContext;
-
 void *func_ov005_022cc958(s32 side, s32 zone);
-void func_ov005_022eaacc(DuelAIBattleResult *result, s32 side, s32 attacker, s32 target);
 void func_ov005_022dc58c(void);
 void func_ov005_022df74c(s32 side, s32 attacker, s32 target, void *source, void *opponent);
 void func_ov005_022dca00(s32 side, s32 mode);
@@ -38,7 +26,7 @@ void DuelAI_PreviewBattle(s32 side, s32 attacker, s32 target, DuelAIBattleResult
     opponent = NULL;
     second = NULL;
 
-    func_ov005_022eaacc(result, side, attacker, target);
+    DuelAI_InitBattleResult(result, side, attacker, target);
     func_ov005_022dc58c();
     gDuelAIBattleContext.attacker = side;
     gDuelAIBattleContext.attackerZone = attacker;

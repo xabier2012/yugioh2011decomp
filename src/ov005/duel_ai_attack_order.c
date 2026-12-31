@@ -10,6 +10,9 @@
 // Zero uses Breakthrough! Otherwise promote the first active monster with this CID.
 #define DUEL_AI_PRIORITY_ATTACKER 0
 
+// Compare every ordinary candidate for the active side in battle, including simulations.
+#define DUEL_AI_COMPARE_ALL_ATTACKERS FALSE
+
 s32 func_ov003_021acf68(s32 side);
 BOOL func_ov003_021ba910(s32 side, s32 option);
 u32 func_ov003_02269b00(s32 side, s32 index);
@@ -216,5 +219,9 @@ BOOL DuelAI_AdjustAttackers(s32 side, s32 count, u8 *attackers)
             return TRUE;
         }
     }
+#if DUEL_AI_COMPARE_ALL_ATTACKERS
+    return count > 1 && gDuelState.activeSide == side && gDuelState.phase == 3;
+#else
     return FALSE;
+#endif
 }

@@ -8728,6 +8728,48 @@ prepared positions. The test stops short of an actual attack or a live
 AI turn. Restore 0, run `ninja sha1 mod` and repeat the check without
 `--prefer-idol`. Each build must reject the other prediction.
 
+#### Compare all attackers before choosing
+
+Set `DUEL_AI_COMPARE_ALL_ATTACKERS` to `TRUE` in
+[duel_ai_attack_order.c](../src/ov005/duel_ai_attack_order.c).
+Keep the priority CID at zero and the tie break strict. This changes
+when the [plan](../src/ov005/duel_ai_attack_plan.c) can stop looking.
+It leaves the ordering and battle comparison rules intact.
+
+The rule applies to multiple candidates for the active side in phase 3,
+including simulated battles. A nonzero plan mask bypasses the adjustment.
+The original special cases still request comparison even with the option
+off. Applying the new rule to both sides also delayed the turn 2 summon
+by three updates in this deal. Checking the active side avoids that change.
+
+```sh
+ninja shift-ov005
+python tools/check_attack_target.py build/eur/shift-ov005 --attack-order first
+# Enable comparison and use first turn 0 and seed 44967 in story_duel.c.
+ninja mod
+python tools/check_attack_target.py build/eur/mod --fixed-deal --attack-order compare --save ../compare.sav
+```
+
+Play the [shop deal](#choose-the-defender-for-an-ai-attack) from a
+fresh copy of the save. Guaiba defeats Gilasaurus for 300 damage on
+turn 2. Draw and end turn 3 without playing a card.
+
+| Turn 4 | Ranked zones | First search evaluates | Actual attack order | Extra Dino |
+| --- | --- | --- | --- | --- |
+| Original | 1, 2, 3 | 1 | 1, 2, 3 | No |
+| Compare all | 1, 2, 3 | 1, 2, 3 | 2, 1, 3 | Yes |
+
+With comparison enabled, Guaiba defeats Skull Servant and summons
+another Dino. The two direct attacks leave 2900 LP in either case.
+In melonDS the edited duel showed Guaiba attacking Skull Servant,
+the extra Dino appearing, then the original Dino and the third attacker
+each dealing 1700 damage. The [ARM test](../tools/check_attack_target.py) distinguishes this
+from [moving Guaiba to the front](#give-an-active-monster-attack-priority).
+It checks the list and the low two bits at plan +0x67 on each search.
+The extra evaluations in simulations delay the fourth battle phase
+by nine updates in this fixture. The adjustment grows by 36 bytes.
+Restore `FALSE` and the story assignments, then run `ninja sha1 mod`.
+
 #### Give an active monster attack priority
 
 Set `DUEL_AI_PRIORITY_ATTACKER` in

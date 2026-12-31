@@ -33,7 +33,7 @@ src/ov005/duel_ai_attack_order.c:
 
 src/ov005/duel_ai_attack_plan.c:
     complete
-    .text       start:0x022f3b78 end:0x022f3b94
+    .text       start:0x022f3840 end:0x022f3b94
 
 src/ov005/duel_ai_attacker.c:
     complete

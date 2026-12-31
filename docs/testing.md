@@ -1615,6 +1615,19 @@ every game system tolerates growth.
 
 ## Speed Spell counters
 
+Use [the AI reserve edit](shift.md#keep-one-speed-counter-in-reserve-for-the-ai)
+with `--ai-reserve 1`. The same test also checks the unchanged engine
+thresholds and payments. The hand query at 0x022DAB80 returns availability
+or a copy count. The scan at 0x02383A78 builds a list read through
+0x0230ACC8. Both paths use prepared hands for each side. Clearing
+bit 2 of the mode flags excludes all three Speed Spells from the list.
+
+The gain check asks whether a spell fails now and passes after gaining
+one counter. Gap Storm needs a difference of at least seven in either
+direction. Accelerator Draw needs twelve counters and an opponent with
+at most five. Compare a supplied opposing balance with a negative input
+that triggers a read from the opponent's field.
+
 Use [the two-card edit](shift.md#edit-speed-spell-requirements-and-costs)
 with `tools/check_speed_spells.py`. The two options set expectations for
 the compiled table. Each accepts 0 through 12.

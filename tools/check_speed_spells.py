@@ -16,6 +16,9 @@ from check_replay_turns import WINDOW
 from check_shift import overlays
 from unicorn.arm_const import UC_ARM_REG_R4
 
+AI_COUNTERS = "DuelAI_HasSpeedSpellCounters"
+ENERGY = 0x0DB3
+LIMITER = 0x0DE1
 WIND = 0x0DAD
 RETURN = 0x0DB2
 KURIBOH = 0x0FE0
@@ -120,7 +123,55 @@ class AI(Opening):
     card_buffers = 0x023A0000, 0x023B0000, 0x023C0000
 
 
-def check_ai(root, cards, wind, minimum):
+def check_ai_hand(m, side, wind, reserve):
+    """Exercise the hand query and the separate candidate list builder."""
+    player = m.players + side * STRIDE
+    flags = m.addr["data_ov003_022c5870"] + 36 * side + 4
+    m.store(m.players + 0x30B4, side)
+    m.store(flags, 4)
+
+    def hand(*cids):
+        m.store(player + 12, len(cids))
+        for i, cid in enumerate(cids):
+            m.store(player + 0x124 + 4 * i, cid | side << 14 | (49 + i) << 23)
+
+    hand(WIND, WIND)
+    for n in range(13):
+        set_counters(m, side, n)
+        available = n >= wind + (reserve if wind else 0)
+        for mode, copies in ((0, 1), (1, 2)):
+            result = m.call("func_ov005_022dab80", side, WIND, mode)
+            expect(f"Vision Wind in hand at {n}, mode {mode}", result, copies if available else 0)
+
+    # Vision Wind is filtered out earlier in this scan. Limiter Removal
+    # reaches the counter check. Speed Energy costs 1 but needs 2.
+    hand(WIND, LIMITER, ENERGY)
+    for n in (1, 2, 5, 6, 7, 12):
+        set_counters(m, side, n)
+        m.call("func_ov005_02383a78", side)
+        expected = [cid for cid, need in ((LIMITER, 6 + reserve), (ENERGY, 2)) if n >= need]
+        actual = [m.call("func_ov005_0230acc8", i) for i in range(3)]
+        expect(f"candidates at {n}", actual, expected + [0] * (3 - len(expected)))
+    m.store(flags, 0)
+    m.call("func_ov005_02383a78", side)
+    expect("Speed Spells disabled", m.call("func_ov005_0230acc8", 0), 0)
+    m.store(player + 12, 0)
+
+
+def check_ai_specials(m, side):
+    # A negative opponent balance asks for the actual counter total.
+    for own, theirs in ((0, 6), (0, 7), (6, 0), (7, 0), (11, 5), (12, 5), (12, 6), (13, 6), (5, 13)):
+        set_counters(m, 1 - side, min(theirs, 12))
+        ours, other = min(own, 12), min(theirs, 12)
+        for supplied in (theirs, -1):
+            gap = m.call(AI_COUNTERS, side, 0x0DAF, own, supplied)
+            draw = m.call(AI_COUNTERS, side, 0x0DBD, own, supplied)
+            expect("Gap Storm", gap, int(abs(ours - other) >= 7))
+            expect("Accelerator Draw", draw, int(ours == 12 and other <= 5))
+    expect("ordinary spell", m.call(AI_COUNTERS, side, 0x12EC, 12, 0), 0)
+
+
+def check_ai(root, cards, wind, minimum, reserve):
     m = AI(root, cards)
     start, length, bss = overlays((root / "yugioh2011_eur.nds").read_bytes())["ov005"][1:4]
     code = (root / "build/arm9_ov005.bin").read_bytes()
@@ -128,13 +179,19 @@ def check_ai(root, cards, wind, minimum):
     expect("card buffers clear of AI", start + length + bss <= m.card_buffers[0], True)
     m.cpu.mem_write(start, code + bytes(bss))
     # Angel Baton and Speed Energy control for a cost alone and a mixed requirement.
-    for cid, need, cost in ((WIND, 0, wind), (RETURN, minimum, 0), (0x0DAE, 0, 4), (0x0DB3, 2, 1)):
+    for cid, need, cost in ((WIND, 0, wind), (RETURN, minimum, 0), (0x0DAE, 0, 4), (ENERGY, 2, 1), (LIMITER, 0, 6)):
         expect("minimum", m.call("Card_GetSpeedSpellMinimumCounters", cid), need)
         expect("cost", m.call("Card_GetSpeedSpellCounterCost", cid), cost)
+        threshold = max(need, cost + (reserve if cost else 0))
         for side in (0, 1):
             for balance in range(13):
-                allowed = m.call("func_ov005_0234719c", side, cid, balance, 0)
-                expect(f"AI {cid:#x} with {balance}", allowed, int(balance >= max(need, cost)))
+                allowed = m.call(AI_COUNTERS, side, cid, balance, 0)
+                expect(f"AI {cid:#x} with {balance}", allowed, int(balance >= threshold))
+                enabled = m.call("DuelAI_GainEnablesSpeedSpell", side, cid, balance, 1, 0)
+                expect("enabled by one counter", enabled, int(balance < threshold <= min(12, balance + 1)))
+    for side in (0, 1):
+        check_ai_specials(m, side)
+        check_ai_hand(m, side, wind, reserve)
 
 
 def main():
@@ -142,17 +199,19 @@ def main():
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--wind-cost", type=int, choices=range(13), default=2)
     parser.add_argument("--return-minimum", type=int, choices=range(13), default=3)
+    parser.add_argument("--ai-reserve", type=int, choices=(0, 1), default=0,
+                        help="expect the AI to keep this many counters after a positive cost")
     args = parser.parse_args()
     _, cards, decks = read_opening(args.links[0] / "yugioh2011_eur.nds")
     for root in args.links:
-        check_ai(root, cards, args.wind_cost, args.return_minimum)
+        check_ai(root, cards, args.wind_cost, args.return_minimum, args.ai_reserve)
         for side in (0, 1):
             m = deal(root, cards, decks, side)
             check_exceptions(m, side)
             check_spell(m, side, WIND, 0, args.wind_cost)
             check_spell(deal(root, cards, decks, side), side, RETURN, args.return_minimum, 0)
         print(f"{root} Speed Spells OK: both sides, 0..12, Vision Wind spends {args.wind_cost}, "
-              f"Synchro Return needs {args.return_minimum}, targets, exemptions and AI")
+              f"Synchro Return needs {args.return_minimum}, targets, exemptions, AI reserve {args.ai_reserve}")
 
 
 if __name__ == "__main__":

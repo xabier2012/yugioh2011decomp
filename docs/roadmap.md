@@ -42,7 +42,9 @@ leaves the main rules intact. The linked multi-target loop can
 [cap optional selections](shift.md#cap-optional-ai-selections).
 The [Speed Spell check](shift.md#edit-speed-spell-requirements-and-costs)
 distinguishes the minimum balance from the amount removed by the
-payment command. A playable Turbo Duel with the same targets remains
+payment command. An [AI reserve](shift.md#keep-one-speed-counter-in-reserve-for-the-ai)
+can change which cards appear in a hand scan without changing their cost.
+A playable Turbo Duel with the same targets remains
 to be checked.
 The [dynamic count and draw resolver](shift.md#refill-to-one-card-with-card-of-sanctity)
 link from C. Card of Sanctity can refill to one card without changing

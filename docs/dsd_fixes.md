@@ -3544,6 +3544,24 @@ The [shift check](../tools/check_shift.py) counts three incoming calls.
 The [ARM test](../tools/check_attack_target.py) checks their destinations
 and the calls to the two tie helpers after the comparator grows.
 
+## AI Speed Counter checks
+
+Run `python tools/rename_symbol.py func_ov005_0234719c DuelAI_HasSpeedSpellCounters`.
+Add the missing 0x3C-byte Thumb function `DuelAI_GainEnablesSpeedSpell`
+at 0x02316978 in overlay 5. It compares the same CID and opposing
+balance before and after the proposed increase. The entry ends at
+0x023169B4. Restore the following `thumb_call` records in overlay 5.
+
+| Sites | Target |
+| --- | --- |
+| 0x02316994, 0x023169A4 | 0x0234719C |
+| 0x02316AD4, 0x02316B3E | 0x02316978 |
+
+The calls at 0x022DABD4 and 0x02383A0E already target 0x0234719C.
+The shift check counts all four calls to that function and both
+calls to the gain comparison. The [reserve edit](shift.md#keep-one-speed-counter-in-reserve-for-the-ai)
+shares the opposing balance lookup to keep the 148-byte unit the same size.
+
 ## Activation cost exemptions
 
 Extend the C unit back to 0x021D2B38 and rename

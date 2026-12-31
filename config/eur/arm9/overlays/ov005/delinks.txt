@@ -67,6 +67,10 @@ src/ov005/duel_ai_fusion.c:
     complete
     .text       start:0x02313bfc end:0x02313c98
 
+src/ov005/duel_ai_speed_gain.c:
+    complete
+    .text       start:0x02316978 end:0x023169b4
+
 src/ov005/duel_ai_rivalry.c:
     complete
     .text       start:0x02320b38 end:0x02320bbc
@@ -90,6 +94,10 @@ src/ov005/duel_ai_rules.c:
 src/ov005/duel_ai_candidate.c:
     complete
     .text       start:0x02346858 end:0x023468e4
+
+src/ov005/duel_ai_speed_counters.c:
+    complete
+    .text       start:0x0234719c end:0x02347230
 
 src/ov005/duel_ai_lists.c:
     complete

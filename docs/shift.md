@@ -6153,6 +6153,44 @@ With two draws, it stops at the prompt unless you also supply the
 The resolver calculates the discard request separately. Other cards
 in hand can affect it.
 
+#### Keep one Speed Counter in reserve for the AI
+
+Set `AI_KEEP_SPEED_COUNTER` to 1 in
+[duel_ai_speed_counters.c](../src/ov005/duel_ai_speed_counters.c).
+The AI now requires one counter left over when a Speed Spell has a
+positive cost. A spell with a minimum and no cost still needs just
+its minimum. The check caps projected balances at 12, so a cost of
+12 can never leave a counter in reserve. The [game rules and
+payment](#edit-speed-spell-requirements-and-costs) stay unchanged.
+
+```sh
+ninja sha1 shift-ov005
+python tools/check_speed_spells.py build/eur build/eur/shift-ov005
+# Set AI_KEEP_SPEED_COUNTER to 1, keeping the original card table.
+ninja mod
+python tools/check_speed_spells.py build/eur/mod --ai-reserve 1
+# Restore AI_KEEP_SPEED_COUNTER to 0.
+ninja sha1 mod
+```
+
+With two copies of Vision Wind in hand, the original AI hand query
+finds both at two counters. With the edit it finds none at two and
+both at three. The effect still requires a valid target. A separate
+AI scan builds the following list from a hand of Vision Wind,
+Limiter Removal and Speed Energy.
+
+| Balance | Original candidates | With reserve |
+| --- | --- | --- |
+| 1 | None | None |
+| 2 or 5 | Speed Energy | Speed Energy |
+| 6 | Limiter Removal, Speed Energy | Speed Energy |
+| 7 or 12 | Limiter Removal, Speed Energy | Limiter Removal, Speed Energy |
+
+Vision Wind is filtered out earlier in that scan. The [ARM
+check](testing.md#speed-spell-counters) observes these lists and
+the effect of gaining a counter. The final choice in a Turbo Duel
+remains unverified.
+
 #### Edit Speed Spell requirements and costs
 
 In [card_lists.c](../src/main/card_lists.c), set `VISION_WIND_COST`

@@ -778,6 +778,34 @@ Changing internal ID 245 (CID `0x0FA7`) from 1,000 to 1,234 changed one
 halfword. The shifted ARM9 reader returned 1,234 and then 1,000 after
 restoring the CSV. The full check covered all 4,306 records including zero.
 
+### Buy a card at the edited price
+
+Start with the [cost CSV](#edit-password-costs) and an unmodified build.
+In the CSV change only `245,0x0FA7,1000` to `245,0x0FA7,1234`. Keep the
+password and pack tables unchanged.
+
+```sh
+ninja pac
+python tools/check_password_purchase.py build/eur build/eur/pac/yugioh2011_eur.nds --melonds C:/tools/melonDS.exe
+```
+
+In **Duelist Menu → Password**, enter `89631139` and touch **OK**.
+Use a test profile with Blue-Eyes White Dragon previously acquired,
+zero copies and 1,234 DP. Check the price before accepting. After the
+purchase, dismiss the message and touch the return arrow to save.
+The [checker](../testing.md#check-a-password-purchase) creates that
+profile, reads the offer and verifies one copy and zero DP on disk.
+
+To follow the decision in overlay 11, start at `02144424`. It converts
+the keypad digits, calls `Card_FindByPassword` and checks access before
+`021445F8` passes the CID to `Card_GetPasswordCost`. The update at
+`02143D74` handles the copy limit. The dialog setup at `02141708`
+checks the balance. Calling the confirmation handler at `02141850`
+alone would bypass that check.
+
+Restore the original row and run `ninja pac-sha1`. To stop using the CSV,
+rerun your original configure command without `--card-password-costs`.
+
 ## Edit pack names and descriptions
 
 Start with the [extracted PAC members](pac.md#build-a-rom-from-the-extracted-members).

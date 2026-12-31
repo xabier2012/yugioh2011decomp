@@ -1644,6 +1644,28 @@ under `tools/` or exercise edits in the separate PAC ROM. Also run the affected 
 link and behavior checks, including negative cases. A green run cannot prove that
 every game system tolerates growth.
 
+## Check a password purchase
+
+For the [1,234 DP example](formats/cards.md#buy-a-card-at-the-edited-price),
+run `python tools/check_password_purchase.py build/eur build/eur/pac/yugioh2011_eur.nds`.
+Use the original link and a data-only variant. The test compares all
+`bin2.pac` members and runs the linked main and overlay 11 code with
+both sets of tables. It substitutes file I/O, audio, touch setup and
+drawing, advances the waiting animation and injects A or B.
+
+With 1,233 DP the original purchase leaves 233 DP. The edited one
+refuses without changing the balance or copy count. Both prices are
+also tested at the exact balance, one DP short, with B and at nine
+copies. Password `15025844` still costs 150 DP with pack 1 available.
+With only pack 32, the dragon remains available and that control is
+inaccessible.
+
+Add `--melonds C:/tools/melonDS.exe` for the English purchase at the
+exact balance on Windows melonDS 1.1. Only the edited ROM runs in
+melonDS. The test checks the displayed price and acquisition message,
+then checks the saved profile CRC, balance and collection after exit.
+The refusal and cancellation cases are ARM checks.
+
 ## Hand simulation flags
 
 Follow the [fixed deal](shift.md#change-the-hand-simulation-flags).

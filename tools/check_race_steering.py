@@ -45,7 +45,19 @@ CASES = (
 )
 
 
-def check_part_tables(cpu, addr, call, quick):
+def controller_table(query, bonus_controllers):
+    """Build the expected eight race records from the separate parts menu copy."""
+    expected = bytearray(query)
+    for controller in range(8):
+        offset = controller * 0x4C + 0x28
+        original, = struct.unpack_from("<I", query, offset)
+        expect(f"controller {controller} query variant", original, max(0, controller - 1))
+        variant = 6 if controller in bonus_controllers else (0 if controller == 7 else original)
+        struct.pack_into("<I", expected, offset, variant)
+    return expected
+
+
+def check_part_tables(cpu, addr, call, quick, bonus_controllers):
     # Race settings and the part queries in overlay 30 use independent records.
     for slot, race, copy, stride in (
         (1, "gDuelRunnerEngines", "data_ov028_0215a24c", 0x30),
@@ -53,6 +65,7 @@ def check_part_tables(cpu, addr, call, quick):
     ):
         expected = cpu.mem_read(addr[copy], 8 * stride)
         if slot == 2:
+            expected = controller_table(expected, bonus_controllers)
             expect("KPC-200 query copy", expected[stride + 0x30:stride + 0x34], struct.pack("<f", 0.015))
             if quick:
                 struct.pack_into("<f", expected, stride + 0x30, 0.03)
@@ -513,7 +526,7 @@ def check_input(cpu, addr, context, driver, call, prepare, mode):
 
 
 def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, pitch_scale=None, driver_cues=None,
-                   controls=None, chip=None, course5_pitch=False, course_steering=None):
+                   controls=None, chip=None, course5_pitch=False, course_steering=None, bonus_controllers=(7,)):
     state = addr["gRaceState"]
     options = addr["data_ov029_02180180"]
     source = addr["data_020b6d90"]
@@ -1157,7 +1170,7 @@ def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, 
         cpu.hook_del(hook)
         return
 
-    check_part_tables(cpu, addr, call, quick)
+    check_part_tables(cpu, addr, call, quick, bonus_controllers)
     if not slow:
         check_curve()
         if not quick:
@@ -1199,6 +1212,8 @@ def main():
                        help="expect stock roads, a boost, a slow road or a slow road with lower effect costs")
     edits.add_argument("--jet", choices=("stock", "disabled"), help="expect Turbo Jet I contact boost of 360 or 0")
     edits.add_argument("--boost", choices=("stock", "strong"), help="check slot 5 with Booster I at 3x or 6x")
+    edits.add_argument("--bonus-controllers", type=int, nargs="*", choices=range(1, 8), default=(7,),
+                       help="slot 2 IDs with the pickup bonus, empty for none")
     edits.add_argument("--quick-start", action="store_true", help="expect KPC-200 first acceleration 0.03")
     edits.add_argument("--raised-capacity", action="store_true", help="expect Beta Frame I load capacity 100")
     edits.add_argument("--slow", action="store_true", help="expect Beta Frame I steering step 0.125")
@@ -1208,7 +1223,8 @@ def main():
         check = partial(check_steering, slow=args.slow, raised=args.raised_capacity,
                         quick=args.quick_start, boost=args.boost, jet=args.jet, surface=args.surface,
                         pitch_scale=args.pitch_scale, driver_cues=args.driver_cues, controls=args.controls,
-                        chip=args.chip, course5_pitch=args.course5_pitch, course_steering=args.course_steering)
+                        chip=args.chip, course5_pitch=args.course5_pitch, course_steering=args.course_steering,
+                        bonus_controllers=args.bonus_controllers)
         check_archive(root, files[race_road.ARCHIVE], first_course=check,
                       surface="slow" if args.surface == "gentle" else args.surface)
         if args.chip in ("rapid", "early", "short"):

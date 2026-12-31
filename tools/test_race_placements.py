@@ -294,7 +294,27 @@ def test_equipment_gauge(own, width):
         driver.check_equipment_gauge(samples, own)
 
 
+@pytest.mark.parametrize("selected,variants", [
+    ((7,), (0, 0, 1, 2, 3, 4, 5, 6)),
+    ((1, 7), (0, 6, 1, 2, 3, 4, 5, 6)),
+    ((), (0, 0, 1, 2, 3, 4, 5, 0)),
+    ((2, 3, 4, 5, 6), (0, 0, 6, 6, 6, 6, 6, 0)),
+])
+def test_controller_table(selected, variants):
+    def records(values):
+        return b"".join(struct.pack("<40sI32s", b"part", value, b"speed steps") for value in values)
+
+    query = bytearray(records((0, 0, 1, 2, 3, 4, 5, 6)))
+    original = bytes(query)
+    assert steering.controller_table(query, selected) == records(variants)
+    assert query == original
+    query[0x74] = 6
+    with pytest.raises(SystemExit, match="controller 1 query variant"):
+        steering.controller_table(query, selected)
+
+
 @pytest.mark.parametrize("option,value", [
+    ("bonus_controllers", [1, 7]), ("bonus_controllers", []),
     ("pitch_scale", 5000), ("pitch_scale", 2696), ("course5_pitch", True),
     ("driver_cues", "stock"), ("driver_cues", "swap"), ("driver_cues", "swap-impact"),
     ("driver_cues", "fade-crash"), ("driver_cues", "fade-alt"), ("driver_cues", "fade-both"),
@@ -310,12 +330,14 @@ def test_rider_link(monkeypatch, tmp_path, option, value):
     monkeypatch.setattr(steering, "check_steering", replay)
     monkeypatch.setattr(steering, "check_archive", lambda root, data, **kw: kw["first_course"]("cpu", "map", "road"))
     flags = ["--" + option.replace("_", "-")]
-    if value is not True:
+    if isinstance(value, list):
+        flags.extend(map(str, value))
+    elif value is not True:
         flags.append(str(value))
     monkeypatch.setattr(sys, "argv", ["check", str(tmp_path), *flags])
     steering.main()
     expected = {"pitch_scale": None, "driver_cues": None, "controls": None, "chip": None,
-                "course5_pitch": False, "course_steering": None}
+                "course5_pitch": False, "course_steering": None, "bonus_controllers": (7,)}
     expected[option] = value
     replay.assert_called_once_with("cpu", "map", "road", slow=False, raised=False, quick=False,
                                    boost=None, jet=None, surface=None, **expected)

@@ -1205,6 +1205,60 @@ ninja sha1 mod
 python tools/check_race_steering.py build/eur/mod --driver-cues stock
 ```
 
+## Choose which controllers multiply race pickups
+
+In [controllers.c](../../src/ov028/controllers.c), select the slot 2
+IDs that receive the [pickup multiplier](#change-the-race-pickup-multiplier).
+Each bit selects the controller with that ID. Bit 0 has no effect
+because an empty slot skips the equipment logic.
+
+The stock mask is `(1u << 7)` for KPC-DG. To include KPC-200 as well,
+change just this definition and leave the multiplier at 3.
+
+```c
+#define PICKUP_BONUS_CONTROLLERS ((1u << 1) | (1u << 7))
+```
+
+```sh
+ninja mod
+python tools/check_race_pattern.py build/eur --edited build/eur/mod --bonus-controllers 1 7
+python tools/check_race_steering.py build/eur/mod --bonus-controllers 1 7
+```
+
+With one pickup each of types 2, 3 and 4, controller 1 now gives 480
+instead of 160. Controller 2 keeps 160 and controller 7 keeps 480.
+The steering test checks the first acceleration increment of 42,
+the next increment of 23 and the speed limit of 40960 on the loaner.
+
+The edit changes one byte at 0x02158CC0 in the default link. At
+0x02152FE8, `DuelRunner_ApplyEquipment` reads the word at +0x28 in a
+0x4C-byte controller record. Value 6 sets bit 9 at settings +0xB8.
+The engine controls bit 8 separately. The [ARM check](../../tools/check_race_pattern.py)
+uses all eight slot values with engines 1 and 7. It starts the bonus
+bit in the opposite state, compares the full 0x2B4-byte settings for
+changed controllers against the original tuning and exports each
+distinct flag word from engine 1 once. The parts menu reads a separate
+copy at 0x0215A3CC. This edit leaves that copy and the part labels intact.
+
+To disable every controller bonus, use `0u` and pass
+`--bonus-controllers` without any IDs at the end of each command.
+This assigns variant 0 to KPC-DG and keeps its acceleration steps.
+
+**Check the loaner in melonDS.** With the [temporary course 5 request](#choose-the-course-5-object-pattern)
+and a fresh test save, follow the [contact procedure](#change-course-5-pickup-values)
+for each build. Leave the bonus bit alone. Check controller 1 at
+`gSaveProfile` +0x30 and compare bit 9 at settings +0xB8. For a
+controlled finish, copy elapsed time to the time limit as in the
+[multiplier check](#change-the-race-pickup-multiplier). The original
+loaner left the bit clear and exported 10 from one pickup worth 10.
+The edit set the bit and exported 60 from two pickups worth 20 in total.
+These runs stop after export. The identical-input comparison and the
+direct story payment use linked ARM checks.
+
+Restore `(1u << 7)` and the original scripts and build options.
+Run `ninja sha1 mod` and `ninja pac-sha1` if you used the temporary
+course request.
+
 ## Change the race pickup multiplier
 
 In [race_result.c](../../src/ov029/race_result.c), change

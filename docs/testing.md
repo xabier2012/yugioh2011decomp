@@ -798,6 +798,18 @@ This checks all five object indices, the equipment flag, result export,
 the direct story return and the DP balance on success and failure.
 The script replay bypasses item presentation and scene handlers.
 
+For the [KPC-200 pickup bonus](formats/race.md#choose-which-controllers-multiply-race-pickups),
+set bits 1 and 7 in `PICKUP_BONUS_CONTROLLERS`, build `ninja mod`
+and run both commands with the same controller list.
+
+```sh
+python tools/check_race_pattern.py build/eur --edited build/eur/mod --bonus-controllers 1 7
+python tools/check_race_steering.py build/eur/mod --bonus-controllers 1 7
+```
+
+In melonDS let the loaner set the flag. Keep the pickup values and
+the multiplier unchanged.
+
 To [change the race pickup multiplier](formats/race.md#change-the-race-pickup-multiplier),
 restore the stock pickup values, set `RACE_PICKUP_MULTIPLIER` to 2,
 run `ninja mod` and use

@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pac
 from check_display_cells import STACK, Machine, expect
+from check_race_steering import controller_table
 from check_rpg_paths import StoryReplay
 from check_shift import overlays
 from check_story_dp import DUEL_POINTS, MAX_DP, balance, signed, transaction
@@ -55,7 +56,47 @@ def race_machine(link, overlay):
     return game
 
 
-def check_objects(link, settings, pattern, values, multiplier):
+def check_controllers(game, settings, bonus_controllers):
+    """Compare every slot 2 ID with its original tuning, including a stale bonus bit."""
+    cpu, addr = game.cpu, game.addr
+    table = addr["gDuelRunnerControllers"]
+    original = bytes(cpu.mem_read(addr["data_ov028_0215a3cc"], 8 * 0x4C))
+    active = bytes(cpu.mem_read(table, len(original)))
+    expect("only selected controller variants", active == controller_table(original, bonus_controllers), True)
+    source = addr["data_020b6d90"]
+
+    def equip(engine, controller):
+        cpu.mem_write(source, settings)
+        # Start with the opposite bit to catch failure to clear a previous bonus.
+        cpu.mem_write(source + 0xB8, struct.pack("<I", 0 if controller in bonus_controllers else 0x200))
+        cpu.mem_write(addr["gSaveProfile"] + 0x2E, bytes((4, engine, controller)) + bytes(7) + b"\xff" * 28)
+        game.call("DuelRunner_ApplyEquipment", thumb=False)
+        return cpu.mem_read(source, len(settings))
+
+    flags = set()
+    for controller in range(8):
+        for engine in (1, 7):
+            label = f"engine {engine}, controller {controller}"
+            actual = equip(engine, controller)
+            word, = struct.unpack_from("<I", actual, 0xB8)
+            bonus = 0x200 if controller in bonus_controllers else 0
+            expect(label, word & 0x300, bonus | (0x100 if engine == 7 else 0))
+            if (controller == 7) != bool(bonus):
+                # Replay only the changed IDs with the original race table in emulated RAM.
+                try:
+                    cpu.mem_write(table, original)
+                    expected = equip(engine, controller)
+                finally:
+                    cpu.mem_write(table, active)
+                expected[0xB9] ^= 2
+                expect(f"{label} unchanged tuning outside bit 9", actual == expected, True)
+            if engine == 1:
+                flags.add(word)
+                print(f"controller {controller}: bonus {bool(bonus)}")
+    return sorted(flags)
+
+
+def check_objects(link, settings, pattern, values, multiplier, bonus_controllers):
     game = race_machine(link, "ov029")
     cpu, addr = game.cpu, game.addr
 
@@ -115,17 +156,12 @@ def check_objects(link, settings, pattern, values, multiplier):
     result = addr["data_020b6d90"]
     effects = addr["data_020b910c"]
     dp = addr["gSaveProfile"] + DUEL_POINTS
-    equipment = {}
-    for controller in (1, 2, 7):
-        cpu.mem_write(result, settings)
-        cpu.mem_write(addr["gSaveProfile"] + 0x2E, bytes((4, 1, controller)) + bytes(7) + b"\xff" * 28)
-        game.call("DuelRunner_ApplyEquipment", thumb=False)
-        equipment[controller] = word(result + 0xB8)
-        expect("equipment multiplier", equipment[controller] & 0x200, 0x200 if controller == 7 else 0)
+    equipment = check_controllers(game, settings, bonus_controllers)
 
     reports = []
     store(options + 4, 5)  # Course 5 overrides the requested mode during setup.
-    cases = [(flags, 0) for flags in equipment.values()]
+    # Export once for each distinct equipment word, even if several controllers share it.
+    cases = [(flags, 0) for flags in equipment]
     cases.extend(((0x100, 0), (0x300, 65535), (0, 0xFFFFFFFF)))
     for flags, initial in cases:
         cpu.mem_write(context, bytes(0x20000))
@@ -160,7 +196,7 @@ def check_objects(link, settings, pattern, values, multiplier):
         expect("course tag", word(result + 0x30), word(options + 0x2AC) | (0x4000 if flags & 0x100 else 0))
         expect("DP after export", word(dp), 1234)
         print(f"flags {flags:#x}, initial {initial}: total {final}, halfword {final & 0xFFFF}")
-        if not initial and flags in equipment.values():
+        if not initial and flags in equipment:
             expect("success", word(effects + 0x34) & 2, 0)
             expect("returned mode and pattern", (word(result + 4), word(result + 0x34)), (5, pattern))
             reports.append((bytes(cpu.mem_read(result, 0x60)), final))
@@ -300,6 +336,8 @@ def main():
     parser.add_argument("--pattern", type=int, choices=range(3), default=0)
     parser.add_argument("--values", type=int, nargs=3, default=(10, 50, 100), metavar=("OBJ2", "OBJ3", "OBJ4"),
                         help="expected values before the export multiplier")
+    parser.add_argument("--bonus-controllers", type=int, nargs="*", choices=range(1, 8), default=(7,),
+                        help="slot 2 IDs with the pickup bonus, empty for none")
     parser.add_argument("--multiplier", type=int, default=3, help="expected bonus factor in Race_ExportResult")
     args = parser.parse_args()
     if not 0 <= args.multiplier <= 0xFFFFFFFF:
@@ -310,7 +348,7 @@ def main():
         parser.error("supply --edited with a nonzero pattern")
     link = args.edited or args.base
     settings = compare(args.base, link, args.pattern)
-    reports = check_objects(link, settings, args.pattern, args.values, args.multiplier)
+    reports = check_objects(link, settings, args.pattern, args.values, args.multiplier, args.bonus_controllers)
     if sum(args.values) * max(1, args.multiplier) > 32767:
         print("Warning: the pickup total exceeds the positive story variable range")
     payout = Payout(link, pac.nitrofs_files((link / ROM).read_bytes()))
@@ -318,7 +356,7 @@ def main():
     payout.story_requests("black01", False)
     expect("script balance checks", payout.checked, len(payout.rewards) * 2)
     print(f"{link} OK: pattern {args.pattern}, seven story requests, seven controls, "
-          f"six pickup exports at factor {args.multiplier}, six result cases and {payout.checked} script balance checks")
+          f"16 equipment checks at factor {args.multiplier}, six result cases and {payout.checked} script balance checks")
 
 
 if __name__ == "__main__":

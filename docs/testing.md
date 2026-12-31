@@ -901,6 +901,13 @@ for the earlier unlock. For the actual notices and profile write, run
 or use `build/eur/mod --pack6 49`. To check the independent story rule
 on the shop mod, use `python tools/check_story_pack.py build/eur/mod --pack6 50`.
 
+For [field card grants](formats/rpg_ws.md#double-a-handcuffs-dragon-pickup),
+run `python tools/check_story_grant.py build/eur`. Add affected links
+to the same command. Use `build/eur/mod --double` for the bonus.
+The separate `--melonds C:/tools/melonDS.exe` route requires the two
+temporary random controls in the guide. It reads a real field save
+with the linked ARM loader.
+
 For [pack availability](formats/rpg_ws.md#unlock-pack-6-earlier-in-story-pickups), run
 `python tools/check_story_pack.py build/eur --pack6 50`. Use
 `build/eur/mod --pack6 49` after lowering the threshold. This path

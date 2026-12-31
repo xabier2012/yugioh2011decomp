@@ -1,0 +1,197 @@
+"""Exercise field card grants and ownership queries through the overlay 31 dispatcher."""
+
+import argparse
+import struct
+import time
+import zlib
+from contextlib import ExitStack
+from pathlib import Path
+
+import pac
+from check_display_cells import expect
+from check_exchange_menu import COLLECTION, COLLECTION_SIZE, FLAGS
+from check_melonds_exchange import STEPS, STORY, YES, field_session, press
+from check_melonds_menu_save import check_save as check_menu_save
+from check_melonds_title import HEIGHT, WIDTH, run_window
+from check_rpg_paths import SOURCE, Replay
+from check_story_dp import DUEL_POINTS
+from check_story_pack import Draw
+from check_story_save import (
+    DIR_SIZE,
+    DIRECTORIES,
+    LOCK,
+    PROFILE_SIZE,
+    PROFILES,
+    STORIES,
+    STORY_SIZE,
+    StorySave,
+)
+
+HANDCUFFS = 0x1E1F
+INDEX = 2852
+
+
+def check_grants(story, double):
+    start = story.addr["gSaveProfile"] + COLLECTION
+    cpu = story.cpu
+
+    def query(cid, count):
+        story.store(SOURCE + 4, cid)
+        story.store(SOURCE + 0x104, 0xFFFFFFFF)
+        story.call("func_ov031_02165678", 0x558, SOURCE + 4)
+        expect("ownership result", story.word(SOURCE + 0x104), count)
+        expect("query table", story.word(story.addr["sCardDb"] + 0x10), story.addr["gStoryCountFiles"])
+
+    # Use both nibbles. No other count or acquisition flag may change.
+    for cid, index in ((HANDCUFFS, INDEX), (0x183A, 1657)):
+        shift = 4 * (index % 2)
+        for initial in (0, 1, 7, 8, 9):
+            for requested in (1, 2, 3):
+                expected = bytearray(COLLECTION_SIZE)
+                expected[index // 2] = initial << shift | 5 << (4 - shift)
+                expected[FLAGS + index] = 0x21 if initial else 0x20
+                cpu.mem_write(start, bytes(expected))
+                query(cid, initial)
+                expect("read-only query", cpu.mem_read(start, COLLECTION_SIZE) == expected, True)
+                cpu.mem_write(SOURCE + 4, struct.pack("<II", cid, requested))
+                story.call("func_ov031_02165678", 0x557, SOURCE + 4)
+                expect("grant table", story.word(story.addr["sCardDb"] + 0x10), story.addr["gStoryGrantFiles"])
+                added = 2 if double and cid == HANDCUFFS and requested == 1 else requested
+                count = min(9, initial + added)
+                expected[index // 2] = count << shift | 5 << (4 - shift)
+                expected[FLAGS + index] |= 1 if initial else 9
+                query(cid, count)
+                expect(f"collection after {cid:#x} {initial}+{added}", cpu.mem_read(start, COLLECTION_SIZE) == expected,
+                       True)
+
+
+def prepare(link):
+    """Put the sparkle ahead of the player and the save point behind them."""
+    with ExitStack() as hooks:
+        cart = StorySave(Replay(link), hooks)
+        cart.store(cart.addr["gSaveLockId"], LOCK)
+        cart.store(cart.profile + 0x2438, 1 << 8)
+        cart.call("Save_ResetDirectory")
+        cart.store(cart.profile + DUEL_POINTS, 100)
+        cart.cpu.mem_write(cart.profile + 0x2E, b"\x01")
+        cart.cpu.mem_write(cart.profile + 0x2A4, struct.pack("<H", 49))
+        cart.cpu.mem_write(cart.story + 4, b"data/bar01.ws\0")
+        for actor, z in ((0, -0x1D000), (7, -0x2D000), (4, -0xD000)):
+            cart.cpu.mem_write(cart.story + 0x390 + 12 * actor, struct.pack("<iii", -0xA000, 0, z))
+        for key, value in ((1, 1), (0x27E0, 1), (15, 7)):
+            cart.call("Save_SetVariable", key, value)
+        before = cart.backup.copy()
+        expect("fixture commit", cart.call("Save_CommitStory"), 0)
+        cart.check_commit(0, 100, before)
+        expect("signature", cart.call("Save_WriteSignature"), 0)
+        return bytes(cart.backup)
+
+
+def play(root):
+    # The lower radar crop excludes the player dot. Mask the scenery behind the dialogue.
+    radar = (154, 62, 245, 94)
+    message = (6, 136, 208, 166)
+    steps = [
+        *STEPS[:5],
+        ("bar", radar, 0xE6761EFD, "Up"),
+        ("on the ground", message, 0x386627D1, "A"),
+        ("a card", message, 0xF48C5A0D, "A"),
+        ("Handcuffs Dragon", message, 0x6D2CFB0C, "A"),
+        ("return to field", radar, 0xE6761EFD, "Down"),
+        STEPS[8],
+        ("Data saved", message, 0x6544DE0B, None),
+    ]
+    step = 0
+
+    def inspect(user, hwnd, image):
+        nonlocal step
+        screen = image.crop((0, image.height - HEIGHT * 2, WIDTH, image.height)).convert("RGB")
+        name, box, expected, key = steps[step]
+
+        def crc(rect):
+            pixels = screen.crop(rect).tobytes()
+            if rect == message:
+                pixels = bytes(channel > 200 for channel in pixels)
+            return zlib.crc32(pixels)
+
+        if crc(box) != expected:
+            return
+        if box == STORY and crc((55, 197, 196, 211)) != 0x515D3645:
+            return
+        if box == YES and crc((43, 198, 193, 210)) != 0xCDD14662:
+            return
+        if name == "Handcuffs Dragon":
+            expect("card picture", crc((88, 38, 166, 123)), 0xCA0C2AD5)
+        if key is None:
+            return True
+        time.sleep(1.5 if step == 0 or box == STORY else 0.9)
+        if box == radar:
+            press(user, hwnd, key, 0.15 if key == "Up" else 0.26)
+            time.sleep(0.5)
+            key = "A"
+        press(user, hwnd, key, 0.13)
+        step += 1
+
+    if not run_window(root, 125, inspect):
+        raise SystemExit(f"timeout waiting for {steps[step][0]}")
+
+
+def check_save(cart, output, copies):
+    # Continue publishes profile 0. The field save publishes profile 1 and story 0.
+    menu = bytearray(output)
+    for offset, size in ((DIRECTORIES[1], DIR_SIZE), (PROFILES[1], PROFILE_SIZE), (STORIES[0], STORY_SIZE)):
+        menu[offset:offset + size] = cart.backup[offset:offset + size]
+    check_menu_save(cart.backup, menu)
+    word, = struct.unpack_from("<I", output, DIRECTORIES[1] + 4)
+    expect("field generation and slots", (word >> 20 & 15, word >> 24 & 1, word >> 27 & 1), (3, 1, 0))
+    start = PROFILES[0] + COLLECTION
+    expect("empty initial collection", not any(output[start:start + COLLECTION_SIZE]), True)
+    expect("sparkle available", output[PROFILES[0] + 0x28AB] & 1, 0)
+    expect("initial sparkle actor", struct.unpack_from("<H", output, STORIES[1] + 0x42)[0], 7)
+    for start, size in ((PROFILES[1], PROFILE_SIZE), (STORIES[0], STORY_SIZE)):
+        data = output[start:start + size]
+        expect("section CRC", int.from_bytes(data[-4:], "little"), zlib.crc32(data[:-4]))
+    cart.backup[:] = output
+    expect("load", cart.call("Save_Load"), 1)
+    expect("load state", cart.word(cart.addr["gSaveLoadState"]), 1)
+    expect("save reads", cart.transfers, [
+        ("read", DIRECTORIES[0], DIR_SIZE), ("read", DIRECTORIES[1], DIR_SIZE),
+        ("read", PROFILES[1], PROFILE_SIZE), ("read", STORIES[0], STORY_SIZE),
+    ])
+    expect("loaded map", bytes(cart.cpu.mem_read(cart.story + 4, 14)), b"data/bar01.ws\0")
+    expect("unchanged DP", cart.word(cart.profile + DUEL_POINTS), 100)
+    for key, value in ((0x4F18, 1), (15, 0), (0x27E0, 1)):
+        expect(f"loaded variable {key:#x}", cart.call("Save_GetVariable", key), value)
+    expected = bytearray(COLLECTION_SIZE)
+    expected[INDEX // 2] = copies
+    expected[FLAGS + INDEX] = 0x0B  # acquired, pictured and new
+    expect("loaded collection", cart.cpu.mem_read(cart.profile + COLLECTION, COLLECTION_SIZE) == expected, True)
+
+
+def pickup(emulator, link, double):
+    with field_session(emulator, link, prepare(link), trade=True, resume=True) as (cart, root, path):
+        play(root)
+        copies = 2 if double else 1
+        check_save(cart, path.read_bytes(), copies)
+        print(f"{link} melonDS OK: Handcuffs Dragon x{copies}, 100 DP, pickup cleared, field save reloaded")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("links", type=Path, nargs="+")
+    parser.add_argument("--double", action="store_true", help="expect the single Handcuffs Dragon bonus")
+    parser.add_argument("--melonds", type=Path, help="run the seed 2 pickup in a controlled Windows build")
+    args = parser.parse_args()
+    if args.melonds:
+        for root in args.links:
+            pickup(args.melonds, root, args.double)
+        return
+    files = pac.nitrofs_files((args.links[0] / "yugioh2011_eur.nds").read_bytes())
+    cards = dict(pac.parse_pac(files["Data_arc_pac/bin2.pac"]))
+    for root in args.links:
+        check_grants(Draw(root, files, cards), args.double)
+        print(f"{root} OK: 30 grants, 60 ownership queries, Handcuffs Dragon bonus {args.double}")
+
+
+if __name__ == "__main__":
+    main()

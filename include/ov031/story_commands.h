@@ -7,6 +7,10 @@ void Story_SetSubBg1Visible(BOOL enabled);
 void Story_SetCommandResult(s32 result);
 
 void StoryCmd_SetSubBg1Visible(const s32 *args);
+void StoryCmd_GrantCard(const s32 *args);
+void StoryCmd_GetCardCount(const s32 *args);
+void Story_GrantCard(s32 cid, s32 count);
+s32 Story_GetCardCount(s32 cid);
 void StoryCmd_SetVariable(const s32 *args);
 void StoryCmd_GetVariable(const s32 *args);
 void StoryCmd_SetMilestone(const s32 *args);

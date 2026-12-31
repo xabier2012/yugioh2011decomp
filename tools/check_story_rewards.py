@@ -346,7 +346,7 @@ def card_tables(story, lang, cid, index, *, grant=False, display=None):
     if (not name) != (cid == 10) or end > len(bin2[f"card_name_{lang}.bin"]):
         raise SystemExit(f"invalid reward name for {cid:#x} in {lang}")
 
-    table = addr["data_ov031_021c992c" if grant else "gCaptionCards"]
+    table = addr["gStoryGrantFiles" if grant else "gCaptionCards"]
     consumer = "Card_AddCopies" if grant else "Card_GetName"
     if display:
         table, consumer = addr["data_ov031_021c98a4"], "Card_GetFrame"

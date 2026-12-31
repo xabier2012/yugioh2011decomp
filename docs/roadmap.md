@@ -989,7 +989,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     verifies one or two boosters with a structure deck through reload.
     [Keep box order](formats/save.md#keep-booster-slots-in-box-order)
     for two boosters. Check orders spanning different booster rows
-    and the extra deck in ID 81. Follow a story pickup through save and reload.
+    and the extra deck in ID 81. The [bar pickup](formats/rpg_ws.md#double-a-handcuffs-dragon-pickup)
+    now reaches a field save in melonDS and a reload in ARM. Follow
+    the DP branch and check the item stays gone on a second boot.
     The [trade menu check](formats/rpg_ws.md#opening-the-trade-menu)
     follows [all 19 direct writes](formats/rpg_ws.md#routes-to-the-black01-roll)
     into the roll using the saved story record. It covers all four flag combinations in

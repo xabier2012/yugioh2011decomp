@@ -32,6 +32,10 @@ src/ov031/story_wait_command.c:
     complete
     .text       start:0x021642b4 end:0x021642dc
 
+src/ov031/story_card_commands.c:
+    complete
+    .text       start:0x02164390 end:0x021643b8
+
 src/ov031/story_choice.c:
     complete
     .text       start:0x02164aec end:0x02164b38
@@ -48,6 +52,11 @@ src/ov031/story_restore.c:
 src/ov031/story_wait.c:
     complete
     .text       start:0x0216c214 end:0x0216c24c
+
+src/ov031/story_cards.c:
+    complete
+    .text       start:0x02173ee0 end:0x02173fa0
+    .bss        start:0x021c98e8 end:0x021c9970
 
 src/ov031/story_clear.c:
     complete

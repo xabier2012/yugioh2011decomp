@@ -287,8 +287,8 @@ func_ov031_0216434c kind:function(arm,size=0x14) addr:0x0216434c
 func_ov031_02164360 kind:function(arm,size=0x18) addr:0x02164360
 func_ov031_02164378 kind:function(arm,size=0x4) addr:0x02164378
 func_ov031_0216437c kind:function(arm,size=0x14) addr:0x0216437c
-func_ov031_02164390 kind:function(arm,size=0x14) addr:0x02164390
-func_ov031_021643a4 kind:function(arm,size=0x14) addr:0x021643a4
+StoryCmd_GrantCard kind:function(arm,size=0x14) addr:0x02164390
+StoryCmd_GetCardCount kind:function(arm,size=0x14) addr:0x021643a4
 func_ov031_021643b8 kind:function(arm,size=0x10) addr:0x021643b8
 func_ov031_021643c8 kind:function(arm,size=0x2c) addr:0x021643c8
 func_ov031_021643f4 kind:function(arm,size=0x18) addr:0x021643f4
@@ -650,8 +650,8 @@ func_ov031_02173980 kind:function(arm,size=0x2e8) addr:0x02173980
 func_ov031_02173c68 kind:function(arm,size=0xac) addr:0x02173c68
 func_ov031_02173d14 kind:function(arm,size=0xb0) addr:0x02173d14
 func_ov031_02173dc4 kind:function(arm,size=0x11c) addr:0x02173dc4
-func_ov031_02173ee0 kind:function(arm,size=0x60) addr:0x02173ee0
-func_ov031_02173f40 kind:function(arm,size=0x60) addr:0x02173f40
+Story_GrantCard kind:function(arm,size=0x60) addr:0x02173ee0
+Story_GetCardCount kind:function(arm,size=0x60) addr:0x02173f40
 func_ov031_02173fa0 kind:function(arm,size=0xc) addr:0x02173fa0
 func_ov031_02173fac kind:function(arm,size=0x88) addr:0x02173fac
 func_ov031_02174034 kind:function(arm,size=0x24c) addr:0x02174034
@@ -1560,8 +1560,8 @@ data_ov031_021c988c kind:bss addr:0x021c988c
 data_ov031_021c9894 kind:bss addr:0x021c9894
 data_ov031_021c989c kind:bss addr:0x021c989c
 data_ov031_021c98a4 kind:bss addr:0x021c98a4
-data_ov031_021c98e8 kind:bss addr:0x021c98e8
-data_ov031_021c992c kind:bss addr:0x021c992c
+gStoryCountFiles kind:bss addr:0x021c98e8
+gStoryGrantFiles kind:bss addr:0x021c992c
 data_ov031_021c9970 kind:bss addr:0x021c9970
 data_ov031_021c9980 kind:bss addr:0x021c9980
 data_ov031_021c9990 kind:bss addr:0x021c9990

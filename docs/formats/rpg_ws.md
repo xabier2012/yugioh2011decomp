@@ -3170,9 +3170,9 @@ Advance the dialogue until the card and its name appear. The original
 list gave **Adhesion Trap Hole** and the extended list gave **Royal
 Knight of the Ice Barrier**. This checks presentation under fixed
 conditions. For profile-based availability, see the
-[pack 6 example](#unlock-pack-6-earlier-in-story-pickups). The saved
-collection after the pickup remains open. Remove all temporary changes and run
-`ninja sha1 mod` to restore the original build.
+[pack 6 example](#unlock-pack-6-earlier-in-story-pickups). Remove all
+temporary changes and run `ninja sha1 mod` to restore the original build.
+For a field save with a different seed, see the [quantity example](#double-a-handcuffs-dragon-pickup).
 
 ##### Unlock pack 6 earlier in story pickups
 
@@ -3239,6 +3239,75 @@ copy of the same save. In melonDS 1.1 the pickup showed **Handcuffs
 Dragon** at 50 and **A-Team: Trap Disposal Unit** at 49. The branch
 override also affects other rolls modulo two. Remove the test changes
 and run `ninja sha1 mod` after the comparison.
+
+##### Double a Handcuffs Dragon pickup
+
+Set `STORY_DOUBLE_HANDCUFFS` to `TRUE` in
+[story_cards.c](../../src/ov031/story_cards.c). A request for one
+Handcuffs Dragon (CID 0x1E1F) through field command 0x557 now grants
+two. This applies to every script using that command for this card.
+The picture and singular caption stay the same. Shop purchases and
+other direct calls to `Card_AddCopies` bypass the bonus.
+
+```sh
+python tools/check_story_grant.py build/eur
+# Set STORY_DOUBLE_HANDCUFFS to TRUE.
+ninja mod
+python tools/check_story_grant.py build/eur/mod --double
+# Restore FALSE.
+ninja sha1 mod
+```
+
+The [ARM check](../../tools/check_story_grant.py) runs the linked
+dispatcher with card tables from the ROM and intercepts file loading
+and release. Command 0x558 returns the count before and after each
+grant. It uses its own table at 0x021C98E8. Command 0x557 uses
+0x021C992C. These are base addresses. With the bonus alone,
+`Story_GrantCard` grows by 20 bytes, `Story_GetCardCount` moves
+from 0x02173F40 to 0x02173F54 and both tables move by 32 bytes.
+The check compares all collection bytes, including the
+other card stored in the same byte. It also requests two and three
+copies and checks A-Team: Trap Disposal Unit (CID 0x183A) as a control.
+
+| Initial count | 0 | 1 | 7 | 8 | 9 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Request one, original | 1 | 2 | 8 | 9 | 9 |
+| Request one, bonus | 2 | 3 | 9 | 9 | 9 |
+
+**Save the pickup in Windows melonDS 1.1.** Keep the original pack
+threshold and exclusions. For both runs, temporarily edit
+[story_commands.c](../../src/ov031/story_commands.c). In
+`StoryCmd_Random`, pass `args[0] == 2 ? 0 : rand() % args[0]` to
+`Story_SetCommandResult`. In the 0xB00 handler, change
+`srand(gGameState.unk_38)` to `srand(2)`. Keep `StoryPack_AddAvailable`.
+These controls affect other rolls with bound two and other story pack
+draws. Remove them when finished.
+
+```sh
+# Both controls on, STORY_DOUBLE_HANDCUFFS still FALSE.
+ninja mod
+python tools/check_story_grant.py build/eur/mod --melonds C:/tools/melonDS.exe
+# Set STORY_DOUBLE_HANDCUFFS to TRUE.
+ninja mod
+python tools/check_story_grant.py build/eur/mod --double --melonds C:/tools/melonDS.exe
+# Restore FALSE and both original random calls.
+ninja sha1 mod
+```
+
+The check prepares a fresh English save with 100 DP, stat 1 at 49
+and an empty collection. It uses the [bar setup](#exclude-a-card-from-story-packs)
+with actor 4, the save point, at (-0xA000, 0, -0xD000). Continue into
+5D's Story, walk up and press A at the sparkle. Advance the dialogue
+through the card picture, then walk down and press A at the save point.
+Choose Yes and wait for “Data saved.”
+
+Continue alone publishes generation 2. Saving at the bar publishes
+generation 3, profile 1 and story 0. The linked ARM `Save_Load` reads
+those slots with cartridge I/O intercepted. Index 2852 holds one or
+two copies with flags 0x0B. The rest of the collection stays empty.
+The balance stays at 100 DP, 0x27E0 stays set, 0x4F18 becomes 1 and
+variable 15 changes from 7 to 0. The script sets 0x4F18 before
+selecting the reward, so that bit alone cannot prove delivery.
 
 ##### Opening the trade menu
 

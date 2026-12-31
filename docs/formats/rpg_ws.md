@@ -4769,7 +4769,9 @@ only the fourth little-endian word. In this example the byte at offset
 The two middle words must be zero for this edit. The effective course
 must be 1–4, including any change in `race_courses.csv`. Overlay 29 at
 0x021666A0 overrides the mode for courses 5 and 6. This excludes `lan03`
-(course 5). The `pss01` record requests mode 3. Their course selectors
+(course 5). To change which objects appear in that race, set the
+[object pattern in C](race.md#choose-the-course-5-object-pattern)
+and keep the original limit. The `pss01` record requests mode 3. Their course selectors
 remain available. A conflicting change to the same word in `data.bin`
 also fails the build.
 

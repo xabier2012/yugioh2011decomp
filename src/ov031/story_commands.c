@@ -21,6 +21,12 @@
 // Set to FALSE to unlock Nico without dating event 266 in either script.
 #define STAMP_WEST TRUE
 
+// Only the 60-second course 5 request returning to black01 uses this override.
+#define LAN03_OBJECT_PATTERN 0
+#if LAN03_OBJECT_PATTERN < 0 || LAN03_OBJECT_PATTERN > 2
+#error LAN03_OBJECT_PATTERN must be between 0 and 2
+#endif
+
 enum {
     WEST_FLAG = 0x27E9,
     MILESTONE_FLAGS = 31,
@@ -315,7 +321,7 @@ void StoryCmd_PrepareRace(const s32 *args)
         u32 courseValues[] = { 0, 0, 1, 0, 2, 3, 0, 4 };
         settings->courseValue = courseValues[settings->course];
     }
-    settings->unk_2B0 = 0;
+    settings->objectPattern = 0;
     settings->elapsed = 0;
     settings->unk_08 = 1;
     seconds = Bytes_ReadLE32(record + 12);
@@ -323,6 +329,12 @@ void StoryCmd_PrepareRace(const s32 *args)
     settings->timeLimit = (u64)(seconds * 1000 + 9) * 0x82EA / 0xFA00;
     settings->lapLimit = 2;
     settings->lineup = Bytes_ReadLE32(record + 8);
+#if LAN03_OBJECT_PATTERN != 0
+    if (settings->course == 5 && settings->mode == 0 && settings->lineup == 0 && seconds == 60
+        && name != NULL && strcmp(name, "data/black01.ws") == 0) {
+        settings->objectPattern = LAN03_OBJECT_PATTERN;
+    }
+#endif
     RequestActivity();
 }
 

@@ -767,6 +767,13 @@ normal path, the alternate path or both. The check covers all four
 low-bit combinations on a crash, both timeout paths, a win, result
 62 and calls changing one mask or the fade. Restore both options to
 1 and run `stock`.
+For the [course 5 object pattern](formats/race.md#choose-the-course-5-object-pattern),
+run `python tools/check_race_pattern.py build/eur` on the original.
+After changing the macro to 2 and running `ninja mod`, add
+`--edited build/eur/mod --pattern 2`. This checks seven story requests,
+seven controls and four isolated pickups. The separate melonDS check
+uses a temporary script to inspect the timing table during a race.
+
 For the [course 5 player](formats/race.md#lower-the-player-pitch-on-course-5),
 use `python tools/check_race_steering.py build/eur/mod --course5-pitch`
 after enabling the matching configure option. Use `--controls stock` on

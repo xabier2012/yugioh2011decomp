@@ -28,7 +28,7 @@ typedef struct {
     /* 0x78 */ s32 lineup;
     /* 0x7C */ RaceDriverSettings drivers[4];
     /* 0x2AC */ u32 courseValue;
-    /* 0x2B0 */ u32 unk_2B0;
+    /* 0x2B0 */ u32 objectPattern; // Course 5 timing and weighted object tables (0..2).
 } RaceSettings;
 
 // Size copied between overlays, excluding any trailing alignment padding.

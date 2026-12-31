@@ -1205,6 +1205,92 @@ ninja sha1 mod
 python tools/check_race_steering.py build/eur/mod --driver-cues stock
 ```
 
+## Choose the course 5 object pattern
+
+Set `LAN03_OBJECT_PATTERN` in [story_commands.c](../../src/ov031/story_commands.c)
+to 1 or 2 to change when objects appear and how the game chooses them.
+Zero restores the original behavior. The compiler rejects values below
+zero or above two. Start with the default build and no script edits.
+
+```sh
+ninja sha1
+python tools/check_race_pattern.py build/eur
+# Set LAN03_OBJECT_PATTERN to 2.
+ninja mod
+python tools/check_race_pattern.py build/eur --edited build/eur/mod --pattern 2
+```
+
+For 1, use the same value in the source and on the command line.
+Restore 0 and run `ninja sha1 mod` when done.
+
+Of the seven direct [story race requests](rpg_ws.md#change-a-story-race),
+only `lan03.lzws` at 0x47BB matches. Its record at data offset 0x24BE
+requests course 5 (stored as 4), mode 0, lineup 0 and 60 seconds.
+The return path must be `data/black01.ws`. A new script with the same
+arguments would also match. Changing any of these inputs disables the
+override. The mode here is the request before overlay 29 adjusts it.
+
+The [ARM check](../../tools/check_race_pattern.py) passes the literal
+arguments to `StoryCmd_PrepareRace`. It compares all 0x2B4 settings
+bytes for each request and seven additional controls, including a
+missing return path and limits of 59 and 61 seconds. Only
+`RaceSettings.objectPattern` at +0x2B0 may change. Both edits added
+76 bytes to the handler and 128 bytes to the aligned overlay 31 image.
+
+**How the pattern works.** The check copies the settings to overlay
+29 and stops setup after it selects a timing table at 0x02166310.
+Each row spans 0x2C bytes. The pointer at `data_ov029_0217dee4`
+advances as the timer at race context +0xE8B0 reaches the row limit.
+The object update at 0x0216F318 also uses the pattern to select weights.
+When the sum at context +4 and +8 reaches five, it adds three to the
+weight group index. Two random draws select a group and an object.
+
+| Pattern | Timing table in base link | First row ticks | Seed 66, sum 4 or 5 | Seed 1, sum 4 | Seed 1, sum 5 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 0 | 0x0217821C | 1020 | 10 | 10 | 10 |
+| 1 | 0x021783D4 | 1 | 50 | 10 | 50 |
+| 2 | 0x021785B8 | 1 | 100 | 50 | 50 |
+
+The last three columns show the increase at context +0xC for one
+pickup. The test starts in phase zero to avoid unrelated random calls.
+It skips the animation and places the object at the rider's position.
+Collecting object 2, 3 or 4 adds 10, 50 or 100 respectively, increments
+the count at +0x10 and sets bit 25 at rider +0x764. These samples
+do not establish a guaranteed outcome or a final DP payout.
+
+**Check in melonDS.** To exercise the same request from an early save,
+use a disposable [Toru script export](rpg_ws.md#change-a-story-race).
+Back it up and make these three temporary changes in `crs01.lzws`.
+
+1. Set the row in `race_courses.csv` to `0x4bd5,0x24f6,1,5`.
+2. In `code.csv` at 0x4BD2, change the immediate from 0x2526 to 0x2832.
+   This points at the existing return path at data offset 0x2826.
+3. At offset 0x2502 in `data.bin`, replace the little-endian word
+   180 with 60. Leave `race_limits.csv` unchanged. The
+   [time limit editor](rpg_ws.md#change-a-story-time-limit) excludes course 5.
+
+Configure with `--rpg-ws` pointing to the export root. Run `ninja mod pac`
+with 0 and then 2. For each build use the PAC ROM, the isolated
+English save from `start(Path("build/eur/mod"))` in the
+[race check](../../tools/check_melonds_race.py) and the
+[debugger procedure](#change-pitch-with-speed). Hold A through the
+start. Read the context pointer at `gRaceState + 12`, then the settings
+pointer at the start of the context. Check the word at settings +0x2B0
+and the current timing row during phase 3. Stop before returning to
+the story.
+
+Both melonDS 1.1 runs reached raw speed 53248 and offset 0xB4000.
+The stock sample had pattern 0, pointer 0x0217821C (row 0) and
+453 elapsed ticks. The edited sample had pattern 2, pointer 0x021785E4
+(row 1) and 452 elapsed ticks. This verifies table selection in a
+running race. The original journey to `lan03` and the controlled
+pickups above have not been replayed in melonDS.
+
+Restore the original export, set the macro to 0 and run
+`ninja sha1 mod pac-sha1`. Restore your previous configure options.
+For the default setup run `python tools/configure.py eur` and
+`ninja sha1 pac-sha1`.
+
 ## Lower the player pitch on course 5
 
 Run the following from the default European build. The optional

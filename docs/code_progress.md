@@ -3133,8 +3133,10 @@ halfwords to 0x020B9148 and 0x020B914A in the base link. Bit 8 at
 settings +0xB8 adds the 0x4000 flag to the first value. The
 [linked check](../tools/check_story_race.py) varies these fields
 separately. They change the report and leave the mode 0 outcome
-unchanged. The word at +0x2B0 also selects tables at 0x02166310
-and 0x0216FC98. Its full meaning is open.
+unchanged. The [course 5 object pattern](formats/race.md#choose-the-course-5-object-pattern)
+at +0x2B0 selects timing and weight tables at 0x02166310 and
+0x0216FC98. The story handler can change it for the 60-second
+request from `lan03`. Both consumers still use original objects.
 
 The clock is unsigned and 64 bits wide. In mode 0, zero life takes
 precedence over timeout, which takes precedence over finishing.

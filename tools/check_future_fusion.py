@@ -30,7 +30,7 @@ def check_registration(duel, spell, target, delay):
 def cancel_registration(duel, spell):
     """Inject command 54 at the first phase choice. Leave the spell itself in play."""
     expect("empty queue", duel.word(duel.queue + 8), 0)
-    duel.call("func_ov003_021c3bc8", 0x8000 | 54, 0x107, SPELL, 1)
+    duel.call("Duel_QueueCommand", 0x8000 | 54, 0x107, SPELL, 1)
     duel.call("func_ov003_021c4028")
     expect("registration cleared", duel.word(spell + 8) >> 16, 0)
     expect("queue drained", duel.word(duel.queue + 8), 0)

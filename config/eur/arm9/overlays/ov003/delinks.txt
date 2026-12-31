@@ -86,6 +86,10 @@ src/ov003/duel_hand_search.c:
     complete
     .text       start:0x021b2424 end:0x021b2538
 
+src/ov003/duel_hand_visibility.c:
+    complete
+    .text       start:0x021b2538 end:0x021b2684
+
 src/ov003/duel_race_resolver.c:
     complete
     .text       start:0x021b88f0 end:0x021b8d78
@@ -154,9 +158,17 @@ src/ov003/duel_deck_return.c:
     complete
     .text       start:0x021cf5bc end:0x021cf614
 
+src/ov003/duel_hand_visibility_queue.c:
+    complete
+    .text       start:0x021d25e4 end:0x021d2624
+
 src/ov003/duel_deck_reveal.c:
     complete
     .text       start:0x021d2624 end:0x021d2660
+
+src/ov003/duel_hand_shuffle.c:
+    complete
+    .text       start:0x021d2738 end:0x021d2768
 
 src/ov003/duel_effect_source.c:
     complete
@@ -302,6 +314,10 @@ src/ov003/duel_target_list.c:
 src/ov003/duel_target_reaction.c:
     complete
     .text       start:0x022460c0 end:0x02246128
+
+src/ov003/duel_hand_visibility_update.c:
+    complete
+    .text       start:0x02247ecc end:0x02247f40
 
 src/ov003/duel_discard_request.c:
     complete

@@ -26,7 +26,7 @@ void Duel_AppendFieldChoice(DuelEffectSource *source, s32 side, s32 slot)
     if (source->choiceCount == 5) {
         source->choices[source->choiceCount] = data_ov003_0229a9fc.unk_58;
     }
-    func_ov003_021c3bc8(40 | (side ? DUEL_COMMAND_SIDE : 0), slot,
+    Duel_QueueCommand(40 | (side ? DUEL_COMMAND_SIDE : 0), slot,
                         FIELD(side, slot).instanceLow + (FIELD(side, slot).instanceHigh << 1), 0xFFFF);
     source->choiceCount++;
 }

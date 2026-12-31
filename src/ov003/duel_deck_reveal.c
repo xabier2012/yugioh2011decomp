@@ -9,6 +9,6 @@
 void Duel_QueueDeckReveal(s32 side)
 {
     if (gDuelState.players[side & 1].deckCount) {
-        func_ov003_021c3bc8(89 | (side ? 0x8000 : 0), 13, 0, 0);
+        Duel_QueueCommand(89 | (side ? 0x8000 : 0), 13, 0, 0);
     }
 }

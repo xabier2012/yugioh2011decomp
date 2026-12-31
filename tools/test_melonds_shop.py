@@ -320,6 +320,25 @@ def test_first_spell_uses_opponent_fixture(tmp_path, monkeypatch, spell, salida,
     assert check.call_args.kwargs.get("fusion_top") == top
 
 
+@pytest.mark.parametrize(("visibility", "cards"), [("hidden", 0x81CB2C3D), ("revealed", 0x59009380)])
+def test_jurassic_hand_waits_for_summon_and_checks_both_hands(visibility, cards):
+    title = (0, 0, 180, 18)
+    fields = {
+        title: 0x5865F895,
+        (68, 193, 188, 208): cards,
+        (68, 362, 187, 383): 0xC5932C4E,
+        (25, 215, 44, 246): 0xFEC341C5,
+    }
+    assert not shop.check_jurassic_hand(fields.get, visibility)
+    fields[title] = 0xCC6D84F7
+    assert shop.check_jurassic_hand(fields.get, visibility)
+    for rect in fields.keys() - {title}:
+        with pytest.raises(SystemExit):
+            shop.check_jurassic_hand((fields | {rect: 0}).get, visibility)
+    with pytest.raises(SystemExit):
+        shop.check_jurassic_hand(fields.get, "hidden" if visibility == "revealed" else "revealed")
+
+
 def test_designator_block_requires_a_summon_without_a_spent_spell():
     fields = {
         (25, 215, 44, 246): 0xFEC341C5,
@@ -388,6 +407,8 @@ def test_oath_checks_payment_and_destination(hit):
 
 
 @pytest.mark.parametrize("flags", [
+    ["--jurassic-hand", "hidden"],
+    ["--first-spell", "fossil", "--jurassic-hand", "revealed"],
     ["--first-spell", "designator-hit"],
     ["--first-spell", "oath-hit", "--designator-rom", "other.nds"],
     ["--first-spell", "oath-hit"],

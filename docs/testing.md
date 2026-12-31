@@ -1239,12 +1239,21 @@ injected zero and nonzero instance values with the opening hand and
 follows the exact third card to the bottom of the deck. That last branch belongs
 to Helping Robo For Combat and Good Goblin Housekeeping.
 
+For [continuous hand visibility](shift.md#change-which-card-reveals-both-hands),
+use `python tools/check_card_preview.py build/eur build/eur/shift-ov003 --hand-visibility bell`.
+Use `build/eur/mod --hand-visibility jurassic` for the replacement.
+The staged ARM check compares both players, the disabled card,
+instance marks, commands 83 and 79, and both hands after each shuffle.
+For the fixed Narumi deal, add `--jurassic-hand hidden` or
+`--jurassic-hand revealed` to `--first-spell jurassic` in
+`check_melonds_shop.py`. This waits for Jurrac Iguanon after the spell.
+
 For [hand selection requests](shift.md#keep-an-open-hand-revealed-after-fengsheng-mirror),
 run `python tools/check_card_preview.py build/eur build/eur/shift-ov003 --hand-requests stock`.
 Use `build/eur/mod --hand-requests keep-revealed` for the edit. This
 runs only the four request wrappers, the no-answer cases and Fengsheng
 Mirror from both sides. Check the packed instance, the discard of one
-of two identical Spirits and the final hand flags. The harness stages
+of two identical Spirits and the flags before and after the next update. The harness stages
 the hands and acknowledges display requests. It does not render them.
 
 For [Helping Robo For Combat](shift.md#return-a-card-on-top-with-helping-robo),

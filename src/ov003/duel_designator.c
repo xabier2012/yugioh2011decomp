@@ -5,6 +5,7 @@
 
 #include "card_lists.h"
 #include "ov003/duel_effect_choice.h"
+#include "ov003/duel_hand_visibility.h"
 #include "ov003/duel_target_list.h"
 #include "variables.h"
 
@@ -21,7 +22,6 @@ enum {
 };
 
 extern BOOL Duel_CheckEffectRowCondition(DuelEffectSource *source, const void *context);
-extern BOOL Duel_QueueHandVisibility(s32 side, BOOL visible);
 extern void Duel_QueueWait(s32 frames);
 extern s32 Duel_CountHandName(s32 side, u16 cid);
 extern void Duel_QueueBanishHandEntry(s32 side, const DuelHandEntry *card, BOOL revealed);

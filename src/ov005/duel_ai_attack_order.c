@@ -1,6 +1,7 @@
 // Gather attackers with a possible target, rank them and apply effect priorities.
 #pragma thumb on
 
+#include "functions.h"
 #include "ov003/duel_field_order.h"
 #include "ov003/duel_field_resolver.h"
 #include "ov005/duel_ai_battle.h"
@@ -30,7 +31,6 @@ void func_ov005_022c5d64(s32 mode, s32 side, s32 zone, s32 option);
 void func_ov005_02347fc0(s32 side, s32 zone, s32 mode, s32 cid, s32 value);
 s32 func_ov005_022dab80(s32 side, s32 cid, s32 mode);
 s32 func_ov003_021a0af8(s32 side, s32 zone);
-BOOL func_ov003_021ac204(s32 cid);
 BOOL func_ov005_022da664(s32 side, s32 zone);
 
 #define TARGET_SIDE(pair) ((u8)(pair))
@@ -183,7 +183,7 @@ BOOL DuelAI_AdjustAttackers(s32 side, s32 count, u8 *attackers)
     // The planner stores this result in bit 0 of its flags at +0x67.
     if (count != 0) {
         // A single candidate or The Dark Door.
-        if (count == 1 || func_ov003_021ac204(0x1469)) {
+        if (count == 1 || Duel_CountActiveCopiesOnBothFields(0x1469)) {
             return TRUE;
         }
         marked = 0;

@@ -47,7 +47,7 @@ def check_commands(duel):
         command(duel, flag | 57, 0x105, 2, 0xFFEE)
         consume(duel, address, 0x12230001)
         # Any nonzero upper byte requests addition.
-        duel.call("func_ov003_021c3bc8", flag | 57, 0x8005, 1, 0)
+        duel.call("Duel_QueueCommand", flag | 57, 0x8005, 1, 0)
         consume(duel, address, 0x12230002)
         for guard in guards:
             expect("untouched slot", duel.word(guard + 12), 0x12345678)

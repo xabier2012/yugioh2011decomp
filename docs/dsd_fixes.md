@@ -1162,6 +1162,37 @@ instructions and destinations before inserting missing rows in
 | 0x02259A38 | 2 | 2 | `DuelSelection_StartOwnHandWithArg` |
 | 0x0225BF24 | 35 | 35 | Tail call to 0x0225BE7C |
 
+For [hand visibility](shift.md#change-which-card-reveals-both-hands),
+run `python tools/dsd_fix.py merge-function ov003 0x02247ecc 0x02247f40`.
+The original entry at 0x02275A50 points to Thumb code at 0x02247ECC.
+The callback ends with three literal words. Its explicit 116-byte
+size replaces an inferred 114 bytes in the report. Keep both loads
+at 0x02247F34 and 0x02247F38. At 0x021B2554 and 0x021B25C4 use
+`to:0x0229ac94 add:0x120` for the flags of slot 11. At 0x021B25C8
+use `to:0x0229ac94 add:0xc` for the hand count. Other uses of
+the original labels remain unchanged.
+
+Scan overlay 3 from 0x02141700 to 0x0226C210 in halfwords as in
+[the draw table scan](#draw-activation-and-count-table). Restore the
+41 missing `thumb_call` records to these overlay 3 targets and check
+the decoded destinations with `check_hand_calls`. Keep the three
+ARM calls to 0x021B2538 and three overlay 5 calls to 0x021B25D4.
+
+| Target | Local Thumb calls | Added | Name |
+| --- | ---: | ---: | --- |
+| 0x021B2538 | 3 | 1 | `Duel_IsHandRevealed` |
+| 0x021B2558 | 14 | 8 | `Duel_IsHandCardRevealed` |
+| 0x021B25D4 | 3 | 2 | `Duel_ShouldRevealHand` |
+| 0x021D25E4 | 27 | 23 | `Duel_QueueHandVisibility` |
+| 0x021D2738 | 8 | 7 | `Duel_QueueHandShuffle` |
+
+Use `tools/rename_symbol.py --map` for the new names above except
+the existing 0x021D25E4. Rename 0x02247ECC to `Duel_UpdateHandVisibility`,
+0x021AC204 to `Duel_CountActiveCopiesOnBothFields`, 0x021ACDB0 to
+`Duel_CountMonstersWithAttribute` and 0x021C3BC8 to `Duel_QueueCommand`.
+Include `--also tools/check_duel_timeout.py --also tools/check_field_value.py --also tools/check_future_fusion.py`
+for the command writer.
+
 The [hand request unit](../src/ov003/duel_hand_request.c) now links
 0x022599F8–0x02259A50. The 11 calls to the penalty wrapper at
 0x022599F8 were recovered separately for D.D. Designator. Together

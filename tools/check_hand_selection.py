@@ -215,6 +215,107 @@ class HandSelection(HandChecks):
         check("selection step", m.read32(self.response + 0x78), step)
         check("selection active", m.read32(self.response + 0x6C), active)
 
+    def visibility(self, active, jurassic):
+        """Check individual marks, continuous reveals and the close/shuffle callback."""
+        m = self.m
+        cards = [0x14FD, 0x14FE, 0x1504, 0xD48, 0x15DC]
+        self.deal(active, (cards, cards))
+        m.store(self.players + 0x30B4, active)
+        player = self.players + active * 0xB3C
+        flags = player + 0x120
+        # The whole-hand bit wins even for an invalid index. Individual marks
+        # must match all nine instance bits, including the owner and high bit.
+        node = m.addr["data_ov003_0229d33c"] + 10
+        self.cpu.mem_write(player + 0x11A, struct.pack("<H", 1))
+        for index in (0, 1):
+            m.store(player + 0x124 + index * 4, 0x15DC | index << 14 | 255 << 23)
+        for key in (0xFE0, 0x1DB9, 0x12A1):
+            for instance in (254, 510, 511):
+                self.cpu.mem_write(node, struct.pack("<5H", key, 0, instance, 0, 0))
+                for opened in (0, 1):
+                    m.store(flags, opened << 1)
+                    check("whole hand", m.call("Duel_IsHandRevealed", active), opened)
+                    for index in (0, 1, 5, 0xFFFFFFFF):
+                        marked = key != 0x12A1 and index < 2 and instance == 510 + index
+                        check("hand entry", m.call("Duel_IsHandCardRevealed", active, index), int(opened or marked))
+        self.cpu.mem_write(player + 0x11A, bytes(2))
+        self.cpu.mem_write(node, bytes(10))
+        m.store(flags, 0)
+        self.cpu.mem_write(player + 0x124, struct.pack("<5I", *self.hands[active]))
+
+        def place(side, zone, cid=0, status=0):
+            slot = self.players + side * 0xB3C + 0x34 + zone * 20
+            self.cpu.mem_write(slot, struct.pack("<5I", cid, int(bool(cid)), int(bool(cid)), 0, status))
+
+        def required(*sides):
+            for side in (0, 1):
+                check("continuous reveal", m.call("Duel_ShouldRevealHand", side), int(side in sides))
+
+        other = active ^ 1
+        for cid, zone in ((0x137B, 5), (0x17E7, 0), (0x1CA6, 0), (0x135E, 5)):
+            place(other, zone, cid)
+            required(active)
+            for status in (2, 1 << 26):
+                place(other, zone, cid, status)
+                required()
+            place(other, zone)
+        # Clear World checks LIGHT on this side and a local Clear Vice Dragon.
+        place(other, 10, 0x215B)
+        required()
+        place(active, 0, 0x15DC)
+        required(active)
+        place(active, 1, 0x215A)
+        required()
+        place(active, 1, 0x215A, 1 << 26)
+        required(active)
+        place(active, 1)
+        place(active, 0, 0x15DC, 1 << 21)
+        required()
+        place(active, 0)
+        place(other, 10)
+
+        # The chosen card and its control occupy different zones.
+        bell, world = (0, 0x1340), (10, 0x1AA7)
+        enabled, disabled = (world, bell) if jurassic else (bell, world)
+        place(other, *disabled)
+        required()
+        check("no change", m.call("Duel_UpdateHandVisibility"), 0)
+        place(other, disabled[0])
+        place(other, *enabled, 1 << 26)
+        required()
+        place(other, *enabled)
+        required(0, 1)
+        for side in (active, other):
+            check("open one hand", m.call("Duel_UpdateHandVisibility"), 1)
+            self.reveal(side, 1)
+            check("continuous effect prevents closing", m.call("Duel_QueueHandVisibility", side, 0), 0)
+        check("both hands open", m.call("Duel_UpdateHandVisibility"), 0)
+        check("no duplicate commands", m.read32(self.queue), 0)
+        place(other, enabled[0])
+        for side in (active, other):
+            check("close one hand", m.call("Duel_UpdateHandVisibility"), 1)
+            self.reveal(side, 0)
+            m.store(self.players + 0x30A8, 0x12345678)
+            check("shuffle one hand", m.call("Duel_UpdateHandVisibility"), 1)
+            self.shuffle(side)
+        check("no further update", m.call("Duel_UpdateHandVisibility"), 0)
+        check("queue empty", m.read32(self.queue), 0)
+
+    def shuffle(self, side):
+        m = self.m
+        check("one shuffle", m.read32(self.queue), 1)
+        expect("shuffle seed", struct.unpack("<4H", self.cpu.mem_read(self.commands, 8)),
+               (79 | side << 15, 0x5678, 0x1234, 0))
+        self.messages.clear()
+        before = self.hands[side]
+        self.hands[side] = [before[i] for i in (0, 3, 1, 4, 2)]
+        for busy in (1, 0):
+            check("shuffle dispatch", m.call("func_ov003_021c4028"), busy)
+            self.zones()
+            check("shuffle flag cleared", m.read32(self.players + side * 0xB3C + 0x120), 0)
+            check("updated seed", m.read32(self.players + 0x30A8), 0xE0A1FCBC)
+        expect("shuffle notification", self.messages, [(18, side, 0, 0)])
+
     def hand_requests(self, side, keep_revealed):
         """Check the halfwords passed by all four wrappers and the no-answer branches."""
         m = self.m
@@ -372,6 +473,13 @@ class HandSelection(HandChecks):
         self.discard(target, 4, instance, 1, revealed=already_open and keep_revealed)
         if not own:
             check("visibility after discard", m.read32(flags), 4 if reveal else 6)
+            # No continuous reveal is active here. Even if Mirror omitted the
+            # close, the next field update closes the hand before shuffling it.
+            if not reveal:
+                check("delayed close", m.call("Duel_UpdateHandVisibility"), 1)
+                self.reveal(target, 0)
+            check("pending shuffle", m.call("Duel_UpdateHandVisibility"), 1)
+            check("shuffle target", m.read32(self.commands) & 0xFFFF, 79 | target << 15)
 
     def cannon(self, viewer, available, payments, language, position=0, slot=None, *,
                buttons=False, playback=None, probe=DEFAULT_PROBE):

@@ -23,7 +23,7 @@ BOOL Duel_SelectEffectRace(DuelEffectSource *source)
         gDuelResponse.selectionStep++;
         return FALSE;
     case 2:
-        func_ov003_021c3bc8(8 | (source->side ? DUEL_COMMAND_SIDE : 0), 3, data_ov003_0229de54.choice, 0);
+        Duel_QueueCommand(8 | (source->side ? DUEL_COMMAND_SIDE : 0), 3, data_ov003_0229de54.choice, 0);
         gDuelResponse.selectionStep++;
         return FALSE;
     default:

@@ -47,7 +47,7 @@ BOOL Duel_SelectEffectName(DuelEffectSource *source)
         gDuelResponse.selectionStep++;
         return FALSE;
     case 3:
-        func_ov003_021c3bc8(8 | (source->side ? DUEL_COMMAND_SIDE : 0), 0, source->choices[0], 0);
+        Duel_QueueCommand(8 | (source->side ? DUEL_COMMAND_SIDE : 0), 0, source->choices[0], 0);
         return TRUE;
     default:
         return TRUE;

@@ -1889,6 +1889,7 @@ def check_main_indices(start: int, original: bytes, shifted: bytes, layout: Layo
 def check_hand_calls(start: int, original: bytes, calls: dict[int, int]) -> None:
     """Find Thumb BLs that still work by accident when the entire text moves together."""
     targets = {
+        0x021B2538, 0x021B2558, 0x021B25D4, 0x021D25E4, 0x021D2738,
         0x0219DA5C, 0x021B104C, 0x021B2010, 0x021B93CC, 0x021BAE30, 0x021BC4B8,
         0x021BE63C, 0x021C1C38, 0x021C6988, 0x021C69D0, 0x021C6B00, 0x021C6D58, 0x021C6D90,
         0x021C6DB4, 0x021C6DD8, 0x021C6E4C, 0x021C6E5C, 0x021C6E74,

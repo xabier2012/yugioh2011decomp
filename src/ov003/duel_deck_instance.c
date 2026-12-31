@@ -7,5 +7,5 @@
 
 void Duel_QueueDeckInstance(s32 side, s32 instance)
 {
-    func_ov003_021c3bc8(40 | (side ? 0x8000 : 0), 13, instance, 0xFFFE);
+    Duel_QueueCommand(40 | (side ? 0x8000 : 0), 13, instance, 0xFFFE);
 }

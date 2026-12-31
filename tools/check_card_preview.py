@@ -501,6 +501,8 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--marker-column", type=int, choices=(2, 3),
                       help="only check hand edits and cursor input with arrows inset by this many tiles")
+    mode.add_argument("--hand-visibility", choices=("bell", "jurassic"),
+                      help="only check which active card reveals both hands, then close and shuffle")
     mode.add_argument("--hand-requests", choices=("stock", "keep-revealed"),
                       help="only check hand selection requests and Fengsheng Mirror")
     mode.add_argument("--all-cards", action="store_true", help="also load every mapped CID in a single-card hand")
@@ -522,6 +524,12 @@ if __name__ == "__main__":
     files.update(duel_fonts(archives))
     pictures = dict(pac.parse_pac(archives["Data_arc_pac/card.pac"]))
     for root in args.links:
+        if args.hand_visibility:
+            for active in (0, 1):
+                hand = HandSelection(Preview(root, bin2, files, pictures))
+                hand.visibility(active, args.hand_visibility == "jurassic")
+            print(f"{root} hand visibility OK: {args.hand_visibility}, marks, continuous effects and both shuffles")
+            continue
         if args.hand_requests:
             check_hand_requests(root, bin2, files, pictures, args.hand_requests == "keep-revealed")
             print(f"{root} hand requests OK: {args.hand_requests}, both viewers, duplicate Spirits and retries")

@@ -23,6 +23,11 @@ MODULES = {
     (0x021F2810, 0xFD78F013, 0x02206304),  # Dynamic draw count.
     (0x0220A292, 0xF991F7FC, 0x022065B8),  # Direct draw resolution.
     (0x021E5D20, 0xF886F7D5, 0x021BAE30),  # Draw permission.
+    (0x02211BDE, 0xFCABF7A0, 0x021B2538),  # Whole hand.
+    (0x021FE076, 0xFA6FF7B4, 0x021B2558),  # Single hand entry.
+    (0x021F42C6, 0xF985F7BE, 0x021B25D4),  # Continuous effects.
+    (0x02247EEA, 0xFB7BF78A, 0x021D25E4),  # Reveal.
+    (0x02247F22, 0xFC09F78A, 0x021D2738),  # Shuffle after closing.
     (0x021C72B2, 0xFB8DF7FF, 0x021C69D0),  # Packed zone transfer.
     (0x0223346C, 0xFA8CF793, 0x021C6988),  # Hand to deck.
     (0x021C6DE6, 0xFA0DF7E5, 0x021AC204),  # Previously unsized hand wrapper.

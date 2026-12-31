@@ -31,10 +31,12 @@ void func_0205ad48(const void *source, u32 *identity);
 BOOL func_0205adb0(const void *left, const void *right);
 // Loads an ARM9 overlay through the file reader at 0x02036C3C.
 BOOL func_02036d28(s32 id);
+s32 Duel_CountActiveFieldCopies(s32 side, s32 cid, s32 excludedSlot);
+s32 Duel_CountActiveCopiesOnBothFields(s32 cid);
 s32 Duel_FindHandInstance(s32 side, u32 instance);
 BOOL Duel_CanBanishFromGraveyard(s32 side, s32 owner);
 BOOL Duel_IsTargetProtectedFromSource(DuelEffectSource *source, s32 side, s32 slot);
-void func_ov003_021c3bc8(u16 command, u16 argument, u16 low, u16 high);
+void Duel_QueueCommand(u16 command, u16 argument, u16 low, u16 high);
 s32 Duel_CheckFieldTargetMask(const DuelEffectSource *source, s32 side, s32 slot, u32 mask);
 BOOL Duel_GetChoiceFieldTarget(DuelEffectSource *source, s32 index, s32 *target);
 BOOL Duel_CheckEffectTarget(DuelEffectSource *source, s32 side, s32 slot);

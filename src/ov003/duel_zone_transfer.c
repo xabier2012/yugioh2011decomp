@@ -21,6 +21,6 @@ void Duel_QueueHandToDeck(s32 side, s32 index, BOOL onTop)
 void Duel_QueueZoneTransfer(s32 side, s32 zone, s32 instance, s32 owner, s32 destination,
                             s32 position, s32 flags)
 {
-    func_ov003_021c3bc8(62, (side & 1) | ((zone & 31) << 1) | ((instance & 1023) << 6),
+    Duel_QueueCommand(62, (side & 1) | ((zone & 31) << 1) | ((instance & 1023) << 6),
                        (owner & 1) | ((destination & 31) << 1) | ((position & 1023) << 6), flags);
 }

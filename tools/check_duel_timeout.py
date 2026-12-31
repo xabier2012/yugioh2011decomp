@@ -212,7 +212,7 @@ class Timeout(Opening):
             after = self.word(cursor)
         else:
             # No local producer established for sudden death. Enter at the command writer.
-            self.call("func_ov003_021c3bc8", *command)
+            self.call("Duel_QueueCommand", *command)
         expect("single pending notice", self.word(self.queue + 8), 1)
         expect("notice command", struct.unpack("<4H", self.cpu.mem_read(self.commands, 8)), command)
         expect("active notice", self.call("func_ov003_021c4028", limit=3000000), 1)

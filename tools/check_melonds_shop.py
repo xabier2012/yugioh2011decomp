@@ -563,6 +563,17 @@ def check_charity_menu(crc, minimum):
     expect("action icons", crc((178, 322, 198, 339)), 0x0A7DBE1C if minimum == 34 else 0xEBEA77DD)
 
 
+def check_jurassic_hand(crc, visibility):
+    """Wait for Jurrac Iguanon after Jurassic World, then compare both hands."""
+    if crc((0, 0, 180, 18)) != 0xCC6D84F7:
+        return False
+    expect("four cards in Narumi's hand", crc((68, 193, 188, 208)),
+           0x59009380 if visibility == "revealed" else 0x81CB2C3D)
+    expect("unchanged player hand", crc((68, 362, 187, 383)), 0xC5932C4E)
+    expect("34 in Narumi's deck", crc((25, 215, 44, 246)), 0xFEC341C5)
+    return True
+
+
 def check_robo_draw(crc, position):
     expect("return prompt", crc((23, 274, 182, 290)), 0xB04F50E9)
     expect("33 in Deck", crc((219, 338, 238, 356)), 0x0CA5DC22)
@@ -599,7 +610,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
          hint_display=None, banish_target=False, summon_turn=None, deal_order=None, take_double=False, triple=False,
          marker_column=None, hand_repeat=None, marker_min=None, charity_draw=None, charity_text=False,
          charity_keep=1, robo_return=None, charity_min=None, sanctity_hand=None, sanctity_empty=False,
-         starter_card=None, campaign=None):
+         starter_card=None, campaign=None, jurassic_hand=None):
     duel_row = 1 if salida else 2
     invitation = 0xC101821A if salida else 0xAC0C5A72
     spells = SALIDA_SPELLS if salida else SPELLS
@@ -1017,6 +1028,9 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                 selected_spell = title
                 if phase == "first spell":
                     expect("unchanged player hand", crc((68, 362, 187, 383)), hand)
+                    if jurassic_hand:
+                        phase = "Jurassic hand"
+                        return
                     if not fossil_target:
                         return True
                     phase = "revealed monster"
@@ -1028,6 +1042,9 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                     phase = "Salida activation"
                 else:
                     phase = "first spell"
+        elif phase == "Jurassic hand":
+            if check_jurassic_hand(crc, jurassic_hand):
+                return True
         elif phase == "revealed monster":
             title = crc((0, 0, 180, 18))
             if title in FOSSIL_TARGETS:
@@ -1250,7 +1267,7 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
           hint_display=None, banish_target=False, summon_turn=None, deal_order=None, save_resumed=False, hint_count=3,
           double_factor=None, triple=False, marker_column=None, hand_repeat=None, marker_min=None, charity_draw=None, charity_text=False,
           charity_keep=1, robo_return=None, charity_min=None, sanctity_hand=None, sanctity_empty=False,
-          starter_card=None):
+          starter_card=None, jurassic_hand=None):
     with duel_session(emulator, rom, save, limit_fps=not after_win or board is not None) as root:
         play(root, count, value, first_spell, fossil_target, ravine_target, salida=salida,
              after_win=after_win, memory_stars=memory_stars, prize_row=prize_row, collect=board is not None,
@@ -1260,7 +1277,8 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
              banish_target=banish_target, take_double=double_factor is not None, triple=triple,
              marker_column=marker_column, hand_repeat=hand_repeat, marker_min=marker_min, charity_draw=charity_draw,
              charity_text=charity_text, charity_keep=charity_keep, robo_return=robo_return, charity_min=charity_min,
-             sanctity_hand=sanctity_hand, sanctity_empty=sanctity_empty, starter_card=starter_card)
+             sanctity_hand=sanctity_hand, sanctity_empty=sanctity_empty, starter_card=starter_card,
+             jurassic_hand=jurassic_hand)
         if starter_card is not None:
             print(f"{link} melonDS OK: Narumi, 35 cards in both decks, first card 0x{starter_card:04X} and four remaining cards")
             return
@@ -1329,7 +1347,9 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
         return
     if first_spell:
         result = f", revealed {fossil_target}, deck 33 and six cards" if fossil_target else ""
-        if first_spell in DESIGNATOR_CHECKS:
+        if jurassic_hand:
+            result = f", four {jurassic_hand} cards after summoning Jurrac Iguanon"
+        elif first_spell in DESIGNATOR_CHECKS:
             result = {
                 "designator-hit": ", player loses Swarm of Locusts",
                 "designator-miss": ", Narumi loses a card",
@@ -1407,6 +1427,8 @@ def main():
     parser.add_argument("--salida", action="store_true", help="choose Salida Noula at the counter (row 23)")
     parser.add_argument("--rom", type=Path, help="redirect the selected row to Rossi or, with --ravine-target, WCS055_Levatein")
     parser.add_argument("--status-rom", type=Path, help="also check a separate row 22 value_02 change to 1333")
+    parser.add_argument("--jurassic-hand", choices=("hidden", "revealed"),
+                        help="follow --first-spell jurassic through Narumi's summon and check her four cards")
     parser.add_argument("--first-spell", choices=(*SPELLS.values(), *SALIDA_SPELLS.values(), *OATH_CHECKS, *DESIGNATOR_CHECKS),
                         help="check side 1 with seed 74 for Oath, 44967 for other Narumi spells or 201 with --salida")
     parser.add_argument("--fossil-target", choices=FOSSIL_TARGETS.values(), help="check the reveal and return to six cards")
@@ -1424,6 +1446,8 @@ def main():
     typhoon.add_argument("--banish-target", action="store_true", help="expect Typhoon to banish the selected spell")
     typhoon.add_argument("--return-target", action="store_true", help="expect Typhoon to return its target to hand")
     args = parser.parse_args()
+    if args.jurassic_hand and args.first_spell != "jurassic":
+        parser.error("--jurassic-hand requires --first-spell jurassic")
     if args.robo_return:
         if any(v for k, v in vars(args).items() if k not in ("emulator", "link", "robo_return")):
             parser.error("--robo-return requires a standalone player-first test link")
@@ -1593,7 +1617,8 @@ def main():
     if args.ravine_target:
         check(args.emulator, args.link, args.rom, save, 15, 1330, ravine_target=args.ravine_target)
         return
-    check(args.emulator, args.link, base, save, 9, 1330, args.first_spell, args.fossil_target)
+    check(args.emulator, args.link, base, save, 9, 1330, args.first_spell, args.fossil_target,
+          jurassic_hand=args.jurassic_hand)
     if args.rom:
         check(args.emulator, args.link, args.rom, save, 0, 1330)
     if args.status_rom:

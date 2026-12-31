@@ -14,6 +14,6 @@ void Duel_AppendEffectChoice(DuelEffectSource *source, u16 choice)
     if (source->choiceCount == 5) {
         source->choices[source->choiceCount] = data_ov003_0229a9fc.unk_58;
     }
-    func_ov003_021c3bc8(40, 0xFFFF, choice, 0xFFFF);
+    Duel_QueueCommand(40, 0xFFFF, choice, 0xFFFF);
     source->choiceCount++;
 }

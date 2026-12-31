@@ -3,6 +3,7 @@
 
 #include "ov003/duel_draw.h"
 
+#include "functions.h"
 #include "ov003/duel_field_transfer.h"
 #include "variables.h"
 
@@ -10,7 +11,6 @@
 #define POWER_BATON 0x0DBF
 #define PENALTY_GAME 0x1885
 
-extern s32 Duel_CountActiveFieldCopies(s32 side, s32 cid, s32 excludedSlot);
 extern BOOL Duel_HasZoneEffect(s32 side, s32 zone, s32 cid);
 extern BOOL Duel_HasZoneEffectValue(s32 side, s32 zone, s32 cid, s32 value);
 

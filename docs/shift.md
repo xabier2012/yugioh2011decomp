@@ -3712,6 +3712,78 @@ query setup, field callbacks, dispatch, scan order and cursor
 initialization per link. The static checker caught changes at 19
 literal sites in each of `shift`, `shift-ov003` and `shift-handoff`.
 
+#### Change which card reveals both hands
+
+In [duel_hand_visibility.c](../src/ov003/duel_hand_visibility.c), change
+`BOTH_HANDS_REVEAL_CID` from Ceremonial Bell (0x1340) to Jurassic World
+(0x1AA7). While that Field Spell is active, both hands are revealed.
+This replaces the check for Ceremonial Bell. It does not change the
+card text or the other reveal rules.
+
+```sh
+ninja sha1 shift-ov003
+python tools/check_card_preview.py build/eur build/eur/shift-ov003 --hand-visibility bell
+# Replace 0x1340 with 0x1AA7.
+ninja mod
+python tools/check_card_preview.py build/eur/mod --hand-visibility jurassic
+# Restore 0x1340.
+ninja sha1 mod
+```
+
+The three visibility checks grow from 332 to 336 bytes together.
+The mod layout keeps their old span free and moves them to 0x0226C210,
+0x0226C230 and 0x0226C2AC. This preserves the following code at
+0x021B2684. All 26 calls to the three functions, including three
+from overlay 5, reach the moved entries.
+
+**In melonDS.** Use the [fixed deal](#confirm-the-first-spell-in-melonds)
+with Narumi first, seed 44967, original decks and original rule order.
+In both builds, set the Fossil Dig minimum to 16. Narumi has 15
+targets and activates Jurassic World. Only change the reveal CID
+between the two runs.
+
+```sh
+# Start with 0x1340 and the fixed story turn and seed.
+python tools/ai_priority.py --minimum 0x20A0 16 --write
+ninja mod
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --first-spell jurassic --jurassic-hand hidden
+# Change BOTH_HANDS_REVEAL_CID to 0x1AA7.
+ninja mod
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --first-spell jurassic --jurassic-hand revealed
+# Restore 0x1340 and the story reads of offsets 0x12 and 0x16.
+python tools/ai_priority.py --minimum 0x20A0 0 --write
+ninja sha1 mod
+```
+
+After Narumi summons Jurrac Iguanon, the top row on the touch screen
+changes from four card backs to four visible faces. Her deck still
+has 34 cards. The player's five cards stay the same. The screen test
+checks what the player can see. The ARM check covers both sides and
+the cleanup after the effect ends.
+
+**How the rule works.** The current state and the desired state are
+separate. Bit 1 of the flags for slot 11 at player +0x120 reveals the
+whole hand. This test precedes the index check. Otherwise only valid
+indices with effect key 0x0FE0 or 0x1DB9 for that exact instance pass.
+The tests distinguish instances 510 and 511 of the same card.
+
+| Active card | Whose hand must stay open |
+| --- | --- |
+| Clear World | A player with a qualifying LIGHT monster and no active Clear Vice Dragon on their field |
+| The Eye of Truth, Mind on Air or Thousand-Eyes Jellyfish | The opponent of the controller |
+| Ceremonial Bell (Jurassic World in the edit) | Both players |
+| Respect Play | The turn player |
+
+The [update](../src/ov003/duel_hand_visibility_update.c) at 0x02247ECC
+checks the turn player first and stops after queuing a command.
+[Command 83](../src/ov003/duel_hand_visibility_queue.c) opens a hand
+or closes it if no continuous effect keeps it open. It skips redundant
+requests. Closing clears bit 1 but leaves bit 2 set. On the next pass,
+[command 79](../src/ov003/duel_hand_shuffle.c) takes the low and high
+halves of the duel seed. In the five-card test, seed 0x12345678 gives
+order 0, 3, 1, 4, 2 and advances to 0xE0A1FCBC. The shuffle clears
+bit 2. A further pass handles the other player.
+
 #### Keep an open hand revealed after Fengsheng Mirror
 
 Set `FENGSHENG_MIRROR_KEEP_REVEALED` to 1 in
@@ -3740,6 +3812,12 @@ Job 6 then uses query value 29, skips both visibility calls and leaves
 flags 6. The Spirit filter still reads the original source CID.
 Notification 26 gains bit 14 in its source location. The other
 argument bits and D.D. Designator's filter are unchanged.
+
+This edit changes the timing of the close. In the staged test,
+calling [the next visibility update](../src/ov003/duel_hand_visibility_update.c)
+after the discard closes the hand and then schedules a shuffle.
+A continuous effect already prevents the original close while active.
+The original and edited jobs can therefore leave the same final flags.
 
 The four request functions grow together from 88 to 128 bytes,
 including alignment. The mod link moves them to 0x0226C210,

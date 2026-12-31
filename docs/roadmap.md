@@ -665,8 +665,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    Mystical Refpanel. Commands 40, 62 and 83 run through hand and
    graveyard updates. Four [hand requests](../src/ov003/duel_hand_request.c)
    link from C. The [Mirror edit](shift.md#keep-an-open-hand-revealed-after-fengsheng-mirror)
-   preserves an existing reveal in a staged ARM test. Finding that
-   starting state in a normal duel remains open.
+   delays closing an open hand until the next update in a staged ARM test.
+   Finding that temporary opening in a normal duel remains open.
+   The [continuous reveal rules](shift.md#change-which-card-reveals-both-hands),
+   visibility commands, update and shuffle request now link from C.
+   The shuffle handler still uses the original object.
    The tests check eight hand costs and follow
    [Machina Cannon](shift.md#paying-for-machina-cannon) through
    one to three payments, position selection with the D-pad and A,

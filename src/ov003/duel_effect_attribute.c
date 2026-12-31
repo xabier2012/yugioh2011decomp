@@ -28,7 +28,7 @@ BOOL Duel_SelectEffectAttribute(DuelEffectSource *source)
             Duel_QueueFieldValue(source->side, source->slot, attribute);
         }
         Duel_AppendEffectChoice(source, attribute);
-        func_ov003_021c3bc8(8 | (source->side ? DUEL_COMMAND_SIDE : 0), 4, attribute, 0);
+        Duel_QueueCommand(8 | (source->side ? DUEL_COMMAND_SIDE : 0), 4, attribute, 0);
         gDuelResponse.selectionStep++;
         return FALSE;
     default:

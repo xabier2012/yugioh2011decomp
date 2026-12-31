@@ -7,7 +7,7 @@
 
 void Duel_QueueSlotEffect(s32 side, s32 slot, u16 key, u16 effect, u16 value)
 {
-    func_ov003_021c3bc8(DUEL_COMMAND_SLOT_EFFECT | (side ? DUEL_COMMAND_SIDE : 0),
+    Duel_QueueCommand(DUEL_COMMAND_SLOT_EFFECT | (side ? DUEL_COMMAND_SIDE : 0),
                        (u16)((u8)slot | ((u8)effect << 8)), key, value);
 }
 

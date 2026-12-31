@@ -1139,6 +1139,12 @@ and checks a completed trade.
 Use the Helio trade in `tools/check_exchange_entry.py --melonds`
 for the return to dialogue after the card award.
 
+For the [cyan underline](formats/nclr.md#recolor-the-speaker-underline),
+pass `--cyan-rom build/eur/pac/yugioh2011_eur.nds` to
+`tools/check_story_speaker.py build/eur/mod`. The two ROMs must
+differ only by the specified palette edit. Add `--melonds C:/tools/melonDS.exe`
+to check the stripe, its endpoints and the unchanged portrait, label and body.
+
 For [frame placement](formats/rpg_text.md#move-the-speaker-frame),
 use `tools/check_story_speaker.py --inset N` with the matching build.
 For [extra width](formats/rpg_text.md#widen-the-speaker-frame), add

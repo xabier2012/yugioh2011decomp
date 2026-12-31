@@ -4,7 +4,7 @@ import struct
 from types import SimpleNamespace
 
 import pytest
-from check_story_speaker import MAP, SpeakerReplay
+from check_story_speaker import MAP, SpeakerReplay, cyan_stripe
 
 
 @pytest.mark.parametrize(("lang", "size", "inset", "padding", "left", "width"), [
@@ -43,3 +43,21 @@ def test_speaker_frame(lang, size, inset, padding, left, width):
         with pytest.raises(SystemExit, match="neighboring cells"):
             SpeakerReplay.check_frame(replay, b"A" * size, lang)
         data[pos] ^= 1
+
+
+@pytest.mark.parametrize(("offset", "width", "last"), [(0, 5, 51), (16, 7, 83)])
+def test_cyan_stripe(offset, width, last):
+    gold = (251, 229, 30)
+    cyan = (40, 235, 239)
+    pixels = {(x, y): gold for x in range(256) for y in (129, 130)}
+    assert not cyan_stripe(pixels, offset, width)
+    for x in range(offset + 3, last + 1):
+        pixels[x, 130] = cyan
+    assert not cyan_stripe(pixels, offset, width)
+    pixels[last + 1, 129] = cyan
+    assert cyan_stripe(pixels, offset, width)
+    for pos in ((offset + 2, 130), (offset + 3, 130), (last - 8, 130), (last, 130), (last + 2, 129)):
+        original = pixels[pos]
+        pixels[pos] = gold if original == cyan else cyan
+        assert not cyan_stripe(pixels, offset, width)
+        pixels[pos] = original

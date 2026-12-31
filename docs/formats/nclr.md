@@ -45,6 +45,45 @@ python tools/nclr.py export source.lznclr source.lznclr.csv
 python tools/nclr.py build source.lznclr source.lznclr.csv build/edited.lznclr
 ```
 
+## Recolor the speaker underline
+
+In `RPG2D/mess_w.lznclr.csv`, change `1,14,31,28,0` to
+`1,14,0,31,31` to turn the lower edge of the nameplate cyan.
+This affects speakers that share these tiles. Leave index 15 alone
+to keep the gold upper edge and the trim around the message body.
+
+Start from the original build and [extracted members](pac.md#build-a-rom-from-the-extracted-members).
+Use a fresh directory for this single palette.
+
+```sh
+python tools/nclr.py export extract/eur_pac/Data_arc_pac/RPG2D/mess_w.lznclr extract/speaker/RPG2D/mess_w.lznclr.csv
+python tools/configure.py eur --palettes extract/speaker
+ninja pac-sha1 mod
+# Edit the row above in extract/speaker/RPG2D/mess_w.lznclr.csv.
+ninja pac
+python tools/check_story_speaker.py build/eur/mod --cyan-rom build/eur/pac/yugioh2011_eur.nds --melonds C:/tools/melonDS.exe
+# Restore the original row and check the rebuilt archive before dropping the override.
+ninja pac-sha1
+python tools/configure.py eur
+ninja sha1
+```
+
+Only three cells of the original [mess_w map](nscr.md#message-layers-on-field-return)
+use bank 1 index 14. They are in the bottom row of the saved
+[frame pieces](rpg_text.md#widen-the-speaker-frame).
+
+| Cell | Position | Pixels using index 14 |
+| --- | --- | ---: |
+| 0x1041 | Left end | 5 |
+| 0x1043 | Each inner column | 8 |
+| 0x1045 | Right end | 5 |
+
+Klaus has five inner columns by default. In the English home scene,
+melonDS shows 49 cyan pixels from x = 3 through 51 at y = 130
+and one at (52, 129). The upper corners remain gold. The test also
+compares the entire PAC ROM with the matching mod ROM after replacing
+just the compressed palette. This edit changes two bytes.
+
 ## Layout
 
 **Verified on BYYP.** All 1,661 `.lznclr` members across 43 archives

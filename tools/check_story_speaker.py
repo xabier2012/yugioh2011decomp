@@ -6,6 +6,7 @@ import zlib
 from pathlib import Path
 
 import lz
+import nclr
 import nscr
 import pac
 from check_display_cells import expect
@@ -153,7 +154,33 @@ def frame_matches(screen, offset, width):
     return True
 
 
-def check_screen(emulator, link, rom, page, offset, width):
+def check_cyan_rom(base, edited):
+    """The example changes one palette word without changing the compressed length."""
+    archive = pac.nitrofs_files(base)["Data_arc_pac/RPG2D.pac"]
+    member = dict(pac.parse_pac(archive))["mess_w.lznclr"]
+    colors = bytearray(lz.decompress(member))
+    pos = nclr.color_offsets(colors)[1, 14]
+    expect("gold stripe", struct.unpack_from("<H", colors, pos)[0], 0x039F)
+    struct.pack_into("<H", colors, pos, 0x7FE0)
+    cyan = lz.compress(bytes(colors), member[0])
+    expect("unique frame palette", base.count(member), 1)
+    expect("only the speaker stripe changed", base.replace(member, cyan) == edited, True)
+
+
+def cyan_stripe(pixels, offset, width):
+    """Check both ends and every repeated tile along the bottom of the nameplate."""
+    edge = (width + 1) * 8
+    for y in (129, 130):
+        for x in range(edge + 8):
+            red, green, blue = pixels[x + offset, y]
+            cyan = red < 100 and green >= 220 and blue >= 220
+            expected = x == edge + 4 if y == 129 else 3 <= x <= edge + 3
+            if cyan != expected:
+                return False
+    return True
+
+
+def check_screen(emulator, link, rom, page, offset, width, cyan):
     from check_melonds_race import REPLIES, check
 
     def matches(screen):
@@ -165,6 +192,8 @@ def check_screen(emulator, link, rom, page, offset, width):
             return False
         colors = {(251, 251, 251): 15, (0, 0, 0): 8}
         pixels, indices = screen.load(), page.load()
+        if cyan and not cyan_stripe(pixels, offset, width):
+            return False
         return all(colors.get(pixels[x, y], 0) == indices[x, y - 112]
                    for y in range(117, 130) for x in range(8 + offset, 39 + offset))
 
@@ -178,9 +207,16 @@ def main():
     parser.add_argument("--padding", type=int, default=0, choices=range(21), help="extra columns at the right")
     parser.add_argument("--hidden", action="store_true", help="expect CAPTION_HIDE_KLAUS_52 enabled")
     parser.add_argument("--melonds", type=Path, help="check the English label, original body and return to the map")
+    parser.add_argument("--cyan-rom", type=Path, help="check the cyan mess_w stripe in the matching PAC ROM")
     args = parser.parse_args()
+    if args.cyan_rom and len(args.links) != 1:
+        parser.error("--cyan-rom requires a single matching link")
     for link in args.links:
         rom = link / "yugioh2011_eur.nds"
+        if args.cyan_rom:
+            check_cyan_rom(rom.read_bytes(), args.cyan_rom.read_bytes())
+            rom = args.cyan_rom
+            print(f"{rom} cyan speaker stripe OK, other ROM bytes unchanged")
         files = pac.nitrofs_files(rom.read_bytes())
         for stem in CASES:
             replay = SpeakerReplay(link, files)
@@ -189,7 +225,7 @@ def main():
             replay.padding = args.padding
             replay.story_requests(stem, False)
             if args.melonds and stem == "hom01":
-                check_screen(args.melonds, link, rom, replay.page, replay.offset, replay.width)
+                check_screen(args.melonds, link, rom, replay.page, replay.offset, replay.width, bool(args.cyan_rom))
         replay.direct()
         print(f"{link} speaker OK: inset={args.inset}, padding={args.padding}, hidden={args.hidden}, "
               "five messages and one staged choice in English and Spanish, profile unchanged")

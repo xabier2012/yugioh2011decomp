@@ -262,6 +262,7 @@ without changing the player's appearance.
 [Speed up story dialogue](formats/rpg_ws.md#speed-up-story-dialogue)
 and compare the updates to confirmation on the same line. The caption update now links from C.
 [Move the speaker and frame together](formats/rpg_text.md#move-the-speaker-frame) in both dialogue initializers.
+[Recolor the bottom edge](formats/nclr.md#recolor-the-speaker-underline) independently of the dialogue box.
 [Extend the right edge](formats/rpg_text.md#widen-the-speaker-frame) independently of the name position.
 [Replace the speaker label](formats/rpg_text.md#hide-one-speaker-label) for a single message without changing its script arguments.
 [Cite a card by ID](formats/rpg_text.md#cite-a-specific-card-in-dialogue) in a field message while retaining the scripted reward.

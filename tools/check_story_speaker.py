@@ -39,6 +39,8 @@ class SpeakerReplay(StoryReplay):
         size = len(label)
         width = size if lang in ("j", "k") or not size else (6 * size + 11) // 8
         offset = self.inset if width and width + self.inset <= 21 else 0
+        if width and width + offset + self.padding <= 21:
+            width += self.padding
         pieces = ([1] + [3] * (offset - 1)) if offset else []
         pieces += [0] + [2] * width + [4] if width else [1]
         pieces += [3] * max(0, 21 - width - offset)
@@ -48,7 +50,7 @@ class SpeakerReplay(StoryReplay):
                 struct.pack_into("<H", expected, (y + 1) * 64 + x * 2, tile)
         expect(f"{lang} frame and neighboring cells for {label!r}",
                self.cpu.mem_read(MAP + 13 * 64, len(expected)) == expected, True)
-        return offset * 8
+        return offset * 8, width
 
     def direct(self):
         """Call the string initializer with staged buffers and the profile font loader intercepted."""
@@ -65,8 +67,9 @@ class SpeakerReplay(StoryReplay):
         pc = self.addr["Font_LoadPairs"]
         hook = cpu.hook_add(UC_HOOK_CODE, loader, begin=pc, end=pc)
         try:
-            for lang, name in (("e", b""), ("e", b"Klaus"), ("e", b"A" * 24), ("e", b"A" * 26),
-                               ("j", b"A" * 30), ("k", b"A" * 20), ("e", b"\\Na0001")):
+            for lang, name in (("e", b""), ("e", b"Klaus"), ("e", b"A" * 24), ("e", b"A" * 25),
+                               ("e", b"A" * 26), ("e", b"A" * 27), ("j", b"A"), ("j", b"A" * 19),
+                               ("j", b"A" * 30), ("k", b"A" * 20), ("k", b"A" * 21), ("e", b"\\Na0001")):
                 self.prepare_frame()
                 self.call("TextPage_Init", box + 0xA4, 32, 24, thumb=True)
                 cpu.mem_write(self.addr["gSaveProfile"] + 0x2438, struct.pack("<I", LANGUAGES.index(lang) << 8))
@@ -108,7 +111,7 @@ class SpeakerReplay(StoryReplay):
                     check_dialogue(b, LANGUAGES.index(lang), caption=(group, name, line), title_id=title)
                     expect("profile name and language", self.cpu.mem_read(profile, 22) == before, True)
                     label = message(self.archives, lang, title)[0]
-                    offset = self.check_frame(label, lang)
+                    offset, width = self.check_frame(label, lang)
                     if name & 0x8000:
                         expect("empty speaker", label, b"")
                     elif title == 204:
@@ -117,9 +120,19 @@ class SpeakerReplay(StoryReplay):
                         expect("ordinary speaker", label, b"Klaus")
                     if call == 0x3BE5 and lang == "e":
                         self.page = caption_image(self.cpu.mem_read(SUB_BG + 14 * 1024, 7 * 1024))
-                        self.offset = offset
+                        self.offset, self.width = offset, width
                         expect("left edge of ink", self.page.getbbox()[0], 9 + offset)
                         expect("speaker ink", self.page.histogram()[15], 39 if self.hidden else 81)
+            if stem == "dae05":
+                # Supply the gor01 choice arguments at the suspended system message.
+                for lang in ("e", "s"):
+                    with self.maps.isolated(), b.case(f"choice frame {lang}", {}):
+                        self.call("func_ov031_0216b044", self.state + 0x500)
+                        self.call("TextPage_Init", self.state + 0x3DC + 0xA4, 32, 24, thumb=True)
+                        self.prepare_frame()
+                        b.expect(call, 0x882, name | 0xFFFF0000, line, 0xFFFFFFFF, 0, 1, start=call - 11)
+                        check_dialogue(b, LANGUAGES.index(lang), alternate=(5160, 5003, 0xFFFFFFFF, 112, 5160))
+                        self.check_frame(message(self.archives, lang, 5160)[0], lang)
 
 
 def frame_matches(screen, offset, width):
@@ -140,13 +153,15 @@ def frame_matches(screen, offset, width):
     return True
 
 
-def check_screen(emulator, link, rom, page, offset, hidden):
+def check_screen(emulator, link, rom, page, offset, width):
     from check_melonds_race import REPLIES, check
 
     def matches(screen):
         if zlib.crc32(screen.crop((6, 136, 188, 183)).tobytes()) != REPLIES["EN"][52]:
             return False
-        if not frame_matches(screen, offset, 3 if hidden else 5):
+        if zlib.crc32(screen.crop((80, 20, 180, 110)).tobytes()) != 0x9723B400:
+            return False
+        if not frame_matches(screen, offset, width):
             return False
         colors = {(251, 251, 251): 15, (0, 0, 0): 8}
         pixels, indices = screen.load(), page.load()
@@ -160,6 +175,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--inset", type=int, default=0, choices=range(22), help="speaker offset in columns")
+    parser.add_argument("--padding", type=int, default=0, choices=range(21), help="extra columns at the right")
     parser.add_argument("--hidden", action="store_true", help="expect CAPTION_HIDE_KLAUS_52 enabled")
     parser.add_argument("--melonds", type=Path, help="check the English label, original body and return to the map")
     args = parser.parse_args()
@@ -170,11 +186,13 @@ def main():
             replay = SpeakerReplay(link, files)
             replay.hidden = args.hidden
             replay.inset = args.inset
+            replay.padding = args.padding
             replay.story_requests(stem, False)
             if args.melonds and stem == "hom01":
-                check_screen(args.melonds, link, rom, replay.page, replay.offset, args.hidden)
+                check_screen(args.melonds, link, rom, replay.page, replay.offset, replay.width)
         replay.direct()
-        print(f"{link} speaker OK: inset={args.inset}, hidden={args.hidden}, five calls in English and Spanish, profile unchanged")
+        print(f"{link} speaker OK: inset={args.inset}, padding={args.padding}, hidden={args.hidden}, "
+              "five messages and one staged choice in English and Spanish, profile unchanged")
 
 
 if __name__ == "__main__":

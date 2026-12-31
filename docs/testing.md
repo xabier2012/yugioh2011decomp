@@ -1141,10 +1141,14 @@ for the return to dialogue after the card award.
 
 For [frame placement](formats/rpg_text.md#move-the-speaker-frame),
 use `tools/check_story_speaker.py --inset N` with the matching build.
+For [extra width](formats/rpg_text.md#widen-the-speaker-frame), add
+`--padding 2` after setting `CAPTION_SPEAKER_PADDING` to 2. Try inset
+0 and 2 separately. The test includes a staged 0x883 choice and
+checks the 19, 20 and 21 column boundaries.
 The ARM checks use the five original frame pieces and compare all
 three rows and their neighbors. Direct string cases supply buffers
 and intercept profile font loads. The English screen check uses
-the original body, frame corner, label pixels and return to the map.
+the original portrait and body, both frame corners, label pixels and return to the map.
 
 For a [speaker override](formats/rpg_text.md#hide-one-speaker-label),
 run `tools/check_story_speaker.py` on the affected links. Add

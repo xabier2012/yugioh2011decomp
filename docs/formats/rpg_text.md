@@ -821,6 +821,47 @@ The message initializer moves to 0x021760B0 and grows from 580 to
 760 bytes. The melonDS check uses an isolated English home save.
 Restore the inset to zero and run `ninja sha1 mod`.
 
+## Widen the speaker frame
+
+Set `CAPTION_SPEAKER_PADDING` to 2 in
+[story_speaker.h](../../include/ov031/story_speaker.h) to extend
+the right edge by 16 pixels. Use 0 for the original width. The
+setting accepts 0 through 20 columns, each eight pixels wide.
+The name starts at the same position. The message and portrait
+keep their original positions.
+
+| Padding | [Inset](#move-the-speaker-frame) | Klaus text origin | Right border column starts at |
+| ---: | ---: | ---: | ---: |
+| 0 | 0 | x = 8 | x = 48 |
+| 2 | 0 | x = 8 | x = 64 |
+| 2 | 2 | x = 24 | x = 80 |
+
+The frame has 21 inner columns. The inset takes priority if it fits.
+The code then adds the full padding if there is space. Otherwise it
+keeps the existing width. With no inset, two extra columns fit after
+24 Latin bytes or 19 Japanese or Korean bytes. At 25 Latin bytes or
+20 Japanese or Korean bytes the width stays unchanged. Empty labels
+keep the original corner of the message box.
+
+```sh
+# Set only CAPTION_SPEAKER_PADDING to 2.
+ninja mod
+python tools/check_story_speaker.py build/eur/mod --padding 2 --melonds C:/tools/melonDS.exe
+# Also set CAPTION_SPEAKER_INSET to 2.
+ninja mod
+python tools/check_story_speaker.py build/eur/mod --padding 2 --inset 2 --melonds C:/tools/melonDS.exe
+# Restore both settings to zero.
+ninja sha1 mod
+```
+
+The ARM check compares the three rows of frame tiles and their
+neighbors, including a profile name with the font loader intercepted.
+It also supplies command 0x883 with the `gor01` choice arguments at
+a suspended `dae05` message. The two labels are “Duel Bot” and
+“Robot duelista”. The English melonDS check uses the home dialogue
+with Klaus and compares both gold corners, the name pixels, portrait
+and body before returning to the map.
+
 ## Hide one speaker label
 
 Set `CAPTION_HIDE_KLAUS_52` to 1 in

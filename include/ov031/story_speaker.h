@@ -14,6 +14,13 @@
 #error CAPTION_SPEAKER_INSET must fit the 21 inner columns
 #endif
 
+// Extend the right edge without moving the name. Keep the requested
+// inset first, and add the full padding only if it still fits.
+#define CAPTION_SPEAKER_PADDING 0
+#if CAPTION_SPEAKER_PADDING < 0 || CAPTION_SPEAKER_PADDING > 20
+#error CAPTION_SPEAKER_PADDING must leave at least one inner column for the name
+#endif
+
 enum {
     FRAME_LEFT,
     FRAME_EMPTY,
@@ -27,7 +34,7 @@ extern const char gCaptionEmptyText[];
 static inline s32 LayoutSpeaker(s32 length)
 {
     StoryCaption_DrawSpeakerFrame(length);
-#if CAPTION_SPEAKER_INSET
+#if CAPTION_SPEAKER_INSET || CAPTION_SPEAKER_PADDING
     // Keep an empty label or a long name at its original position.
     if (length != 0) {
         s32 width = length;
@@ -36,7 +43,10 @@ static inline s32 LayoutSpeaker(s32 length)
         if (data_0212606c.options.language != TEXT_JAPANESE && data_0212606c.options.language != TEXT_KOREAN) {
             width = (length * 6 + 11) >> 3;
         }
-        if (width + CAPTION_SPEAKER_INSET <= 21) {
+        if (CAPTION_SPEAKER_INSET && width + CAPTION_SPEAKER_INSET <= 21) {
+            if (width + CAPTION_SPEAKER_INSET + CAPTION_SPEAKER_PADDING <= 21) {
+                width += CAPTION_SPEAKER_PADDING;
+            }
             // Column zero carries the top left corner of the message body.
             StoryCaption_DrawFrameColumn(FRAME_EMPTY, 0, 14);
             for (i = 1; i < CAPTION_SPEAKER_INSET; i++) {
@@ -48,6 +58,13 @@ static inline s32 LayoutSpeaker(s32 length)
             }
             StoryCaption_DrawFrameColumn(FRAME_RIGHT, i, 14);
             return 8 + CAPTION_SPEAKER_INSET * 8;
+        }
+        if (CAPTION_SPEAKER_PADDING && width + CAPTION_SPEAKER_PADDING <= 21) {
+            // The original left edge and middle are already in place.
+            for (i = 1; i <= CAPTION_SPEAKER_PADDING; i++) {
+                StoryCaption_DrawFrameColumn(FRAME_MIDDLE, width + i, 14);
+            }
+            StoryCaption_DrawFrameColumn(FRAME_RIGHT, width + i, 14);
         }
     }
 #endif

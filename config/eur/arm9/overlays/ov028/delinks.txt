@@ -12,9 +12,36 @@ src/ov028/duel_runner.c:
     complete
     .text       start:0x02152698 end:0x02152750
 
+src/ov028/race_rewards.c:
+    complete
+    .text       start:0x02153ee4 end:0x02154140
+    .rodata     start:0x02156ba8 end:0x02156bc0
+    .bss        start:0x0215c6a8 end:0x0215c6b0
+
+src/ov028/race_reward_lists.c:
+    complete
+    .data       start:0x02156ff0 end:0x02157004
+
+src/ov028/race_prizes_40.c:
+    complete
+    .data       start:0x02157034 end:0x02157074
+
+src/ov028/race_prizes_12.c:
+    complete
+    .data       start:0x02157094 end:0x021570d4
+
+src/ov028/race_prizes_3.c:
+    complete
+    .data       start:0x021570f4 end:0x02157114
+
 src/ov028/engines.c:
     complete
     .data       start:0x02158874 end:0x021589f4
+
+src/ov028/race_common_prizes.c:
+    complete
+    .data       start:0x021589f4 end:0x02158c4c
+    .bss        start:0x0215c8b0 end:0x0215ca40
 
 src/ov028/controllers.c:
     complete

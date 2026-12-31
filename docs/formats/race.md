@@ -1303,6 +1303,78 @@ same-input comparison and the direct story payout were checked in ARM.
 Restore 3, the script and the original configure options. Run
 `ninja sha1 mod` and, if using the temporary script, `ninja pac-sha1`.
 
+## Change race pickup cards
+
+Objects 1 and 0 earn card draws. Objects 2 to 4 add [DP](#change-course-5-pickup-values).
+To change only the local cards on course 5, edit the three pairs in
+[race_prizes_3.c](../../src/ov028/race_prizes_3.c). Each pair holds a
+card ID and a group. Keep the final `{-1, 0}`, use valid card IDs and
+keep at least one entry in each group. The game copies up to 50 per
+group. A roll for an empty group produces no card.
+
+| Course value | Story courses | Group 0, object 1 only | Group 1, either object |
+| ---: | --- | ---: | --- |
+| [0](../../src/ov028/race_prizes_40.c) | 1, 3, 6 | 3542 | 3429, 3444 |
+| [1](../../src/ov028/race_prizes_12.c) | 2 | 3530 | 3531, 3561 |
+| [2](../../src/ov028/race_prizes_12.c) | 4 | 3528 | 3456, 3539 |
+| [3](../../src/ov028/race_prizes_3.c) | 5 | 3527 | 3559, 3543 |
+| [4](../../src/ov028/race_prizes_40.c) | 7 | 3435 | 3570, 3514 |
+
+[Story setup](../../src/ov031/story_commands.c) maps course numbers to
+these values. The low 14 bits of the result tag select the
+[list](../../src/ov028/race_reward_lists.c). In
+[Race_DrawRewardCards](../../src/ov028/race_rewards.c), each pair in
+`limits` gives two cumulative cutoffs for a roll from 0 to 99.
+
+| Pattern | Object 1 draws group 0 | Object 1 draws group 1 | Object 0 draws group 1 |
+| ---: | --- | --- | --- |
+| 0 | 0 | 1–7 | 0–7 |
+| 1 | 0–4 | 5–14 | 0–14 |
+| 2 | 0–11 | 12–29 | 0–29 |
+
+Tag bit 14 adds 30 to both cutoffs. The remaining rolls use the
+[150 shared cards](../../src/ov028/race_common_prizes.c). A second
+random number selects an entry within the chosen group. Some local
+cards also appear in the shared list. Draws can repeat.
+
+**Reproduce a guaranteed local draw.** First run the stock check.
+Replace the first three pairs for course value 3 with
+`{3542, 0}, {3531, 1}, {3561, 1}`. Then change the first two numbers
+in `limits` from `1, 8` to `100, 100`. This second edit affects
+**every course using pattern 0**. Object 1 always draws group 0 and
+object 0 always draws group 1. Leave both other patterns alone.
+
+```sh
+python tools/check_race_rewards.py build/eur
+# Apply both edits.
+ninja mod
+python tools/check_race_rewards.py build/eur/mod --edited
+python tools/check_race_pattern.py build/eur --edited build/eur/mod
+```
+
+On a successful direct return, overlay 34 calls the draw at 0x0215D308.
+The game draws for object 1 first, then object 0, and ends the list
+with −1. Keep the combined count at five or less. The caller fills
+variables 16–20 and clears unused slots to zero. With seed 0, two
+object 1 pickups and three object 0 pickups, the example changes
+`3527 3425 3508 3565 3507` to `3542 3542 3561 3561 3531`.
+The [ARM check](../../tools/check_race_rewards.py) replays the
+`black01` success branch from 0x4225. Each occupied slot grants one
+copy through command 0x557 and clears before the script reads DP from
+variable 21. The check skips scene handlers.
+
+**Controlled check in melonDS.** With both edits active, use the
+[temporary course 5 request](#choose-the-course-5-object-pattern) and
+run `ninja mod pac`. Repeat the [contact setup](#change-course-5-pickup-values)
+with indices 1 and 0 in that order. Check the model pointers at context
++0xEC00 and +0xEBF8 first. The counters at +4 and +8 went from (0, 0)
+to (1, 0) to (1, 1). Copy the eight elapsed bytes at settings +0x10 to
++0x18 to finish. Leave both low bits at 0x020B9140 clear. At 0x0215D37C
+variables 16–21 held `3542 3531 0 0 0 0` in one run. The second card
+can also be 3561. This stops before the story presentation. Restore
+both C edits, the temporary script and the original build options,
+then run `ninja sha1 mod`.
+
 ## Change the results screen award
 
 The mode 5 screen adds a fixed award for the object pattern to the

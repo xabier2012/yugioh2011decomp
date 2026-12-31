@@ -791,6 +791,14 @@ normal path, the alternate path or both. The check covers all four
 low-bit combinations on a crash, both timeout paths, a win, result
 62 and calls changing one mask or the fade. Restore both options to
 1 and run `stock`.
+For [race pickup cards](formats/race.md#change-race-pickup-cards),
+run `python tools/check_race_rewards.py build/eur`. After the two edits
+and `ninja mod`, run `python tools/check_race_rewards.py build/eur/mod --edited`.
+The boundary cases supply random rolls. The direct return uses the
+game's random generator. The script replay checks the whole collection
+after each grant, including repeated cards, and skips picture and text
+handlers. Use the separate pickup check below for DP.
+
 For [course 5 pickup values](formats/race.md#change-course-5-pickup-values),
 edit the first value to 25, run `ninja mod` and use
 `python tools/check_race_pattern.py build/eur --edited build/eur/mod --values 25 50 100`.

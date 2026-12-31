@@ -159,7 +159,7 @@ func_ov028_021529fc kind:function(arm,size=0x10) addr:0x021529fc
 func_ov028_02152a0c kind:function(arm,size=0x10) addr:0x02152a0c
 DuelRunner_ApplyEquipment kind:function(arm,size=0x13b0) addr:0x02152a1c
 DuelRunner_GetFrameFlag kind:function(arm,size=0x118) addr:0x02153dcc
-func_ov028_02153ee4 kind:function(arm,size=0x25c) addr:0x02153ee4
+Race_DrawRewardCards kind:function(arm,size=0x25c) addr:0x02153ee4
 func_ov028_02154140 kind:function(arm,size=0x68) addr:0x02154140
 func_ov028_021541a8 kind:function(arm,size=0x38) addr:0x021541a8
 func_ov028_021541e0 kind:function(arm,size=0x60) addr:0x021541e0
@@ -178,7 +178,7 @@ data_ov028_02156b48 kind:data(any) addr:0x02156b48
 data_ov028_02156b6c kind:data(any) addr:0x02156b6c
 data_ov028_02156b78 kind:data(any) addr:0x02156b78
 data_ov028_02156b88 kind:data(any) addr:0x02156b88
-data_ov028_02156ba8 kind:data(any) addr:0x02156ba8
+@34 kind:data(any) addr:0x02156ba8 local
 data_ov028_02156bc0 kind:data(any) addr:0x02156bc0
 data_ov028_02156bdc kind:data(any) addr:0x02156bdc
 data_ov028_02156bf8 kind:data(any) addr:0x02156bf8
@@ -228,15 +228,15 @@ data_ov028_02156fa8 kind:data(any) addr:0x02156fa8
 data_ov028_02156fb8 kind:data(any) addr:0x02156fb8
 data_ov028_02156fc9 kind:data(any) addr:0x02156fc9
 data_ov028_02156fdb kind:data(any) addr:0x02156fdb
-data_ov028_02156ff0 kind:data(any) addr:0x02156ff0
+gRacePrizeLists kind:data(any) addr:0x02156ff0
 data_ov028_02157004 kind:data(any) addr:0x02157004
-data_ov028_02157034 kind:data(any) addr:0x02157034
-data_ov028_02157054 kind:data(any) addr:0x02157054
+gRacePrizeList4 kind:data(any) addr:0x02157034
+gRacePrizeList0 kind:data(any) addr:0x02157054
 data_ov028_02157074 kind:data(any) addr:0x02157074
-data_ov028_02157094 kind:data(any) addr:0x02157094
-data_ov028_021570b4 kind:data(any) addr:0x021570b4
+gRacePrizeList1 kind:data(any) addr:0x02157094
+gRacePrizeList2 kind:data(any) addr:0x021570b4
 data_ov028_021570d4 kind:data(any) addr:0x021570d4
-data_ov028_021570f4 kind:data(any) addr:0x021570f4
+gRacePrizeList3 kind:data(any) addr:0x021570f4
 data_ov028_02157114 kind:data(any) addr:0x02157114
 data_ov028_02157140 kind:data(any) addr:0x02157140
 data_ov028_02157178 kind:data(any) addr:0x02157178
@@ -405,7 +405,7 @@ data_ov028_02158790 kind:data(any) addr:0x02158790
 data_ov028_02158794 kind:data(any) addr:0x02158794
 data_ov028_02158798 kind:data(any) addr:0x02158798
 gDuelRunnerEngines kind:data(any) addr:0x02158874
-data_ov028_021589f4 kind:data(any) addr:0x021589f4
+gRaceCommonPrizes kind:data(any) addr:0x021589f4
 gDuelRunnerControllers kind:data(any) addr:0x02158c4c
 gDuelRunnerBoosters kind:data(any) addr:0x02158eac
 gDuelRunnerSideParts kind:data(any) addr:0x021591b8
@@ -466,7 +466,7 @@ data_ov028_0215c658 kind:bss addr:0x0215c658
 data_ov028_0215c664 kind:bss addr:0x0215c664
 data_ov028_0215c688 kind:bss addr:0x0215c688
 data_ov028_0215c694 kind:bss addr:0x0215c694
-data_ov028_0215c6a8 kind:bss addr:0x0215c6a8
+gRacePrizeCounts kind:bss addr:0x0215c6a8
 data_ov028_0215c6b0 kind:bss addr:0x0215c6b0
 data_ov028_0215c7b0 kind:bss addr:0x0215c7b0
-data_ov028_0215c8b0 kind:bss addr:0x0215c8b0
+gRacePrizePools kind:bss addr:0x0215c8b0

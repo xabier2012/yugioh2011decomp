@@ -178,6 +178,41 @@ def test_starter_deck_extra_and_pack_coverage(purchase, shared):
         check_purchase(cart, output, packs, 150, deck=deck, deck_price=2000, starter=True)
 
 
+@pytest.mark.parametrize("promoted", [False, True])
+def test_two_shared_draws_keep_separate_box_coverage(purchase, promoted):
+    _, _, packs = purchase
+    for i in range(1, 239):
+        packs[8 * i + 3] = 1
+    for i in [*range(1, 9), *range(239, 281)]:
+        packs[8 * i + 4] = 32
+    # The second shared card replaces an exclusive card in the second booster.
+    draws = {1: 2, 2: 1 + promoted, **dict.fromkeys([9, 10, 11, 239, 240, 241], 1)}
+    if not promoted:
+        draws[242] = 1
+    deck = dict.fromkeys([3, *range(12, 21)], 1)
+    before = bytes(PROFILE_SIZE)
+    after = bytearray(before)
+    for i, count in {**draws, **deck}.items():
+        after[COLLECTION + i // 2] += count << (4 * (i % 2))
+        after[COLLECTION + FLAGS + i] = 0x19
+    after[0x2264:0x2268] = bytes([1, 0, 6, 0])
+    after[0x22E0:0x22E4] = bytes([1, 0, 12 if promoted else 14, 0])
+
+    def check():
+        return shop.check_cards(before, after, packs, deck, 2, overlap=draws, boxes=(1, 32))
+
+    assert check() == draws
+    after[0x22E2] ^= 2
+    with pytest.raises(SystemExit, match="pack 32 after purchase"):
+        check()
+    after[0x22E2] ^= 2
+    # Moving one copy between shared cards preserves both percentages.
+    after[COLLECTION] -= 0x10
+    after[COLLECTION + 1] += 1
+    with pytest.raises(SystemExit, match="combined draws"):
+        check()
+
+
 def test_shared_card_counts_twice_but_adds_one_to_each_box(purchase):
     _, _, packs = purchase
     for i in [1, *range(60, 109)]:

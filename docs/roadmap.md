@@ -1025,8 +1025,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     now links from C. Check the list contents after the unlock and
     the shop display limits. The
     [shared card check](formats/save.md#change-one-rarity-for-a-card-in-two-boxes)
-    covers a single overlapping card in packs 6 and 33. Test a pair
-    with multiple shared cards and different initial rarities.
+    covers a single overlapping card in packs 6 and 33. Packs 1 and 32
+    [share eight cards](formats/save.md#edit-one-of-eight-shared-cards). Changing the second rarity
+    of Blue-Eyes leaves the first draw intact and changes the second
+    box's completion after a profile reload.
     The [bar pickup](formats/rpg_ws.md#double-a-handcuffs-dragon-pickup)
     keeps one or two copies through a second boot and field save in
     melonDS. The linked ARM loader checks both saves. The

@@ -963,6 +963,10 @@ run `python tools/check_shop_overlap.py build/eur` and
 `python tools/check_shop_overlap.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --promoted`.
 Add `--melonds C:/tools/melonDS.exe` only with the temporary seed and
 tier controls in the guide, using the mod link for both runs.
+For [Blue-Eyes and seven other shared cards](formats/save.md#edit-one-of-eight-shared-cards),
+add `--multiple` to both commands and use the pack 1 and 32 controls.
+Check for two copies of Malevolent Nuzzler in both runs and one extra
+Blue-Eyes in the edited save. Pack 32 should fall from 14% to 12%.
 
 For [booster counters](formats/save.md#save-booster-counters-by-pack-id),
 run `python tools/check_shop_list.py build/eur/mod --by-pack` and

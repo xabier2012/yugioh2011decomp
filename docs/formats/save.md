@@ -270,6 +270,81 @@ Restore the CSV value to zero, remove both temporary blocks and reset
 `SHOP_PACK_6_TIER` to zero. Run `ninja sha1 mod pac-sha1`, restore
 your previous configure options and run `ninja sha1 pac-sha1`.
 
+## Edit one of eight shared cards
+
+DARK BEGINNING 1 (pack 1) and Synchro Awaken!! (pack 32) share
+eight cards. Blue-Eyes White Dragon (CID 4007) has rarity 2 in
+the first box and 3 in the second. To move it into the tier 1 pool
+of pack 32, change only `rarity_1` from 3 to 4. Start from the
+original table and keep the previous build options for restoration.
+
+```sh
+python tools/card_prop.py export --table pack extract/eur_pac/Data_arc_pac/bin2/card_pack.bin ../packs.csv
+python tools/configure.py eur --card-packs ../packs.csv
+ninja pac-sha1
+python tools/check_shop_overlap.py build/eur --multiple
+```
+
+Replace the CSV row with `internal_id` 245 with the following line.
+
+```csv
+245,0x0FA7,2,4,0,1,32,0
+```
+
+```sh
+ninja pac
+python tools/check_shop_overlap.py build/eur/mod --multiple --rom build/eur/pac/yugioh2011_eur.nds --promoted
+```
+
+The only changed byte in the unpacked members of `bin2.pac` is at
+offset 1961 in `card_pack.bin`. The [ARM test](../../tools/check_shop_overlap.py)
+checks both rarities of all eight shared cards. It selects the first
+slot of rows 0 and 5 with Dragon's Roar in row 8. Starting at seed
+12630, both runs reach 0x71CA2FD5 after pack 1 and 0x9EE50948 after
+pack 32. The edit changes the pool, so other seeds can give other draws.
+
+| Box | Four commons in draw order | Fifth card before | Fifth card after |
+| --- | --- | --- | --- |
+| 1, tier 3 | 4327, 4078, 4917, 5221 | 4007 | 4007 |
+| 32, tier 1 | 4327, 7555, 4988, 7542 | 7556 (Evolution Burst) | 4007 |
+
+To reproduce these draws in Windows melonDS 1.1, temporarily set
+`SHOP_PACK_32_TIER` to 1 in [shop_draw.c](../../src/ov010/shop_draw.c).
+Insert this block before the `tier == 0` check in `ShopDraw_GetTier`.
+
+```c
+if (list->rows[row].pack == 1) {
+    return 3;
+}
+```
+
+Set the seed only for pack 1, just before the five-card loop in
+`ShopDraw_FillBooster`.
+
+```c
+if (list->rows[row].pack == 1) {
+    list->seed = 12630;
+}
+```
+
+```sh
+ninja mod pac
+python tools/check_shop_overlap.py build/eur/mod --multiple --melonds C:/tools/melonDS.exe
+python tools/check_shop_overlap.py build/eur/mod --multiple --rom build/eur/pac/yugioh2011_eur.nds --promoted --melonds C:/tools/melonDS.exe
+```
+
+One booster from each box and Dragon's Roar leave 700 of 3,000 DP.
+The save and the ARM reload contain two copies of Malevolent Nuzzler
+(4327) in both cases. Blue-Eyes goes from one copy to two. Completion
+counts distinct cards, including those from the deck. Pack 1 stays at
+15/238 (6%). Pack 32 drops from 7/50 (14%) to 6/50 (12%) because the
+second Blue-Eyes replaces a new card. The save records totals across
+both boosters. Use the ARM draw to identify the source of each copy.
+
+Restore `rarity_1` to 3, remove both temporary blocks and reset
+`SHOP_PACK_32_TIER` to zero. Run `ninja sha1 mod pac-sha1`, restore
+your previous configure options and run `ninja sha1 pac-sha1`.
+
 ## Keep booster slots in box order
 
 Set `SHOP_BOOSTER_OFFSETS_ONLY` to `TRUE` in

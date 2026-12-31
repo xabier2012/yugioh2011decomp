@@ -6197,6 +6197,35 @@ for the moved code. Set the CID back to zero and restore the deck
 row and both story assignments. Run `ninja mod sha1 pac-sha1` before
 restoring your configure options.
 
+#### Skip field simulations in immediate searches
+
+Set `AI_IMMEDIATE_HAND_ONLY` to `TRUE` in
+[duel_ai_summon_search.c](../src/ov005/duel_ai_summon_search.c).
+Keep `AI_SUMMON_HAND_ONLY` at `FALSE`. The first switch affects queries
+that return a plan in one call. The second controls the ordinary
+search across turn updates.
+
+```sh
+ninja sha1
+python tools/check_attack_target.py build/eur --summon immediate
+# Enable AI_IMMEDIATE_HAND_ONLY.
+ninja mod
+python tools/check_attack_target.py build/eur/mod --summon immediate-hand
+# Restore FALSE before the matching and shift checks.
+ninja sha1 mod shift-ov005
+```
+
+The [ARM check](testing.md#immediate-summon-search) prepares a shop
+duel with Double Summon and Phantom Dragonray Bronto. Narumi summons
+Bronto from the hand. The original Double Summon rule then simulates
+a second summon in zone 2 twice, rejecting it each time. The edit
+skips both simulations. Narumi still enters battle at the same time.
+
+To see a different decision, the check also calls the automatic
+wrapper directly on a turn-four field. The original returns a plan
+for zone 2. The edit returns no plan. This second call is staged.
+Narumi's regular turn can still summon Bronto again.
+
 #### Limit the turn search to the hand
 
 Set `AI_SUMMON_HAND_ONLY` to `TRUE` in

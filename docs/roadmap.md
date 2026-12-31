@@ -52,9 +52,11 @@ physical card on the field before simulation. The [turn update](shift.md#limit-t
 can disable the field step for every Gemini monster while preserving
 automatic action selection. Narumi can still summon Bronto again
 in Main Phase 2. The [Gemini action check](shift.md#block-an-ai-gemini-summon)
-now links from C and covers both phases. Recover the shared
-initialization and the synchronous caller that runs both searches
-to completion.
+now links from C and covers both phases. The
+[immediate search](shift.md#skip-field-simulations-in-immediate-searches)
+and its automatic wrapper also link from C. Double Summon uses them
+after Narumi summons Bronto. Recover the shared initializer and map
+the two option bits per hand slot.
 The [AI candidate list](shift.md#try-pyramid-energy-first-in-battle-simulations)
 can put Pyramid Energy first. The retained plan changes in a controlled
 tie. Reproducing the tie with game-generated scores remains open.

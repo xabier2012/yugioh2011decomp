@@ -41,6 +41,7 @@ typedef struct {
     /* 0x28 */ DuelAISummonCandidate candidate;
     /* 0x70 */ DuelAISummonPlan plan;
     /* 0x8C */ DuelAIEffectDetails best;
+    /* 0x188 */ u8 unk_188[0x56C - 0x188];
 } DuelAISummonSearch;
 
 typedef struct {
@@ -54,6 +55,8 @@ BOOL DuelAI_TrySaveSummonPlan(s32 side, s32 sourceCid, DuelAISummonCandidate *ca
 
 typedef u32 (*DuelAISummonFilter)(s32 side, s32 index, s32 mode);
 
+BOOL DuelAI_RunSummonSearch(s32 side, u32 actions, DuelAISummonFilter filter, s32 mode, s32 argument);
+BOOL DuelAI_RunAutoSummonSearch(s32 side, DuelAISummonFilter filter, s32 mode, s32 argument);
 s32 DuelAI_StepSummonSearch(s32 side);
 s32 DuelAI_StepGeminiSummonSearch(s32 side, DuelAISummonFilter filter, s32 mode);
 s32 DuelAI_StepHandSummonSearch(s32 side, DuelAISummonFilter filter, s32 mode);

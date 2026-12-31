@@ -3569,6 +3569,29 @@ checks the external destinations relative to their linked callers.
 The ARM controls exercise the internal call with a legal zone and
 with a spent Normal Summon.
 
+## Immediate summon queries
+
+```sh
+python tools/rename_symbol.py func_ov005_0230ea28 DuelAI_RunSummonSearch
+python tools/rename_symbol.py func_ov005_0230eae8 DuelAI_RunAutoSummonSearch
+```
+
+Extend `duel_ai_summon_search.c` back to 0x0230EA28. Decoding the
+original Thumb calls in overlay 5 finds four calls to the immediate
+search and eight to its automatic wrapper. Add the five missing
+`thumb_call` records in `overlay(5)`.
+
+| Target | Missing call sites |
+| --- | --- |
+| 0x0230EA28 | 0x02327584 |
+| 0x0230EAE8 | 0x0231ED60, 0x02327968, 0x02328D44, 0x02361416 |
+
+The [Double Summon test](testing.md#immediate-summon-search) reaches
+0x02328D44 twice before battle. The shift check scans both directions
+across 0x0230EAE8 and 0x0230EB00, finding 4,876 and 4,883 internal
+calls respectively. The sets overlap. A uniform shift alone preserves
+relative distances and would miss these omissions.
+
 ## Summon search during turn updates
 
 ```sh

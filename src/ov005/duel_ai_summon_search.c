@@ -6,6 +6,8 @@
 
 // Keep the automatic action mask even when skipping the field search.
 #define AI_SUMMON_HAND_ONLY FALSE
+// Independent of the update-driven search above. Keep the caller's hand mode.
+#define AI_IMMEDIATE_HAND_ONLY FALSE
 #define AI_SUMMON_AUTO_ACTIONS 0xFFFF
 
 enum {
@@ -31,6 +33,35 @@ extern SummonContext data_ov003_022c40ac;
 
 BOOL DuelAI_CheckSummonAvailability(s32 side, BOOL checkOpponent);
 void DuelAI_InitSummonSearch(s32 side, u32 actions, DuelAISummonFilter filter, s32 mode, s32 argument);
+
+// Run both searches immediately without disturbing the caller's suspended search.
+BOOL DuelAI_RunSummonSearch(s32 side, u32 actions, DuelAISummonFilter filter, s32 mode, s32 argument)
+{
+    DuelAISummonSearch *search = &((DuelAISummonWork *)data_ov003_0229deac)->search;
+    DuelAISummonSearch saved = *search;
+    s32 context = data_ov003_022c40ac.unk_64;
+    BOOL found;
+
+    DuelAI_InitSummonSearch(side, actions, filter, mode, argument);
+    while (DuelAI_StepGeminiSummonSearch(side, filter, AI_IMMEDIATE_HAND_ONLY ? 1 : mode) != -1) {
+    }
+    search->index = -1;
+    while (DuelAI_StepHandSummonSearch(side, filter, mode) != -1) {
+    }
+    data_ov003_022c40ac.unk_64 = context;
+    found = FALSE;
+    if (data_ov003_022a2f8c.plan.index >= 0) {
+        data_ov003_022c33b4 = search->best;
+        found = TRUE;
+    }
+    *search = saved;
+    return found;
+}
+
+BOOL DuelAI_RunAutoSummonSearch(s32 side, DuelAISummonFilter filter, s32 mode, s32 argument)
+{
+    return DuelAI_RunSummonSearch(side, AI_SUMMON_AUTO_ACTIONS, filter, mode, argument);
+}
 
 // Return -1 while searching, 0 without a plan, or 1 after restoring its simulation.
 s32 DuelAI_StepSummonSearch(s32 side)

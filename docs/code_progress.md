@@ -194,6 +194,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x02310888–0x02310918 | Game | [Target counts](#ai-target-counts) and [effect modes](#ai-effect-modes) in four linked Thumb functions. |
 | Overlay 5 | 0x0230C764–0x0230C8D4 | Game | [Gemini summon search](shift.md#skip-a-second-gemini-summon). One function, 368 bytes. A pending simulation resumes in the same monster zone. |
 | Overlay 5 | 0x0230E8CC–0x0230EA28 | Game | [Hand summon search](shift.md#exclude-one-hand-summon). One function, 348 bytes. The two bits per slot select eligibility and an alternate simulation option. |
+| Overlay 5 | 0x0230EA28–0x0230EB00 | Game | [Immediate summon search](shift.md#skip-field-simulations-in-immediate-searches). Two functions, 216 bytes. The automatic wrapper passes 0xFFFF. The search restores 0x56C bytes of work and a separate context word. |
 | Overlay 5 | 0x0230EB00–0x0230EC04 | Game | [Summon search by turn update](shift.md#limit-the-turn-search-to-the-hand). One function, 260 bytes. The field step runs before the hand step. |
 | Overlay 5 | 0x02307A2C–0x02307A60, 0x0230898C–0x02308E18, 0x0230C1EC–0x0230C224, 0x02349FCC–0x0234A0A0, 0x0235A6A8–0x0235A704 | Game | Five [AI call targets](dsd_fixes.md#hand-summon-search-growth) in the original objects. |
 | Overlay 5 | 0x02308478–0x023087D0 | Game | [Summon plan selection](shift.md#ignore-a-value-gain-in-the-summon-search). One function, 856 bytes. |

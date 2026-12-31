@@ -1635,6 +1635,23 @@ under `tools/` or exercise edits in the separate PAC ROM. Also run the affected 
 link and behavior checks, including negative cases. A green run cannot prove that
 every game system tolerates growth.
 
+## Immediate summon search
+
+Use [the two immediate search commands](shift.md#skip-field-simulations-in-immediate-searches).
+The first in-memory deck contains 20 copies each of Double Summon
+(`0x1C33`) and Bronto (`0x1CAB`). The rule at 0x02328CF0 calls
+`DuelAI_RunAutoSummonSearch` at updates 255 and 268. Check that the
+initializer receives 0xFFFF, the hand keeps mode zero and only the
+immediate field step changes mode. Both calls return zero. Compare
+the entire 0x56C-byte search and the context at 0x022C4110 on return.
+
+The second deck uses the [Bronto setup](#gemini-summon-search).
+At update 571 the check asks for an immediate plan before the next
+turn update. A signed index of 2 publishes the winning simulation
+with score 2300. The hand-only result has index -1. The check uses
+linked ARM code with simulated input and file reads. Neither case
+requires a new screen comparison.
+
 ## Gemini summon search
 
 Follow the [Bronto example](shift.md#skip-a-second-gemini-summon).

@@ -286,8 +286,11 @@ now links from C. The player can turn on resume without moving the
 other actors. A [fixed direction in bik01](formats/save.md#set-a-fixed-direction-when-resuming-bik01)
 survives a second save and load in the ARM replay. Check the same
 sequence after moving in the field. The [actor commands and transforms](formats/rpg_ws.md#turn-one-actor-in-bik01)
-now link from C, including the Y rotation in overlay 28. Recover
-the movement update and determine when it replaces a scripted turn.
+now link from C, including the Y rotation in overlay 28. Both fixed
+and random placement link from C. [Moving one actor in bik01](formats/rpg_ws.md#move-one-actor-in-bik01)
+makes a marker appear. Trace which actor is selected when the player
+presses A. Recover the movement update and determine when it replaces
+a scripted turn.
 
 ## Phase 0 — Groundwork (done)
 

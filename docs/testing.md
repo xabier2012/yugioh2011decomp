@@ -1134,11 +1134,18 @@ and `--interval 1` on the faster link. The ARM check counts updates
 to the end of Klaus's line. Use `--confirm-caption tap` in the melonDS
 driver for the final pixels and return to the map.
 
+For [actor placement](formats/rpg_ws.md#move-one-actor-in-bik01),
+set `BIK01_MOVE_ACTOR_3` to 1, run `ninja mod` and use
+`python tools/check_story_actor.py build/eur/mod --move-actor-3`.
+The check covers 16 fixed and 15 random placements, plus the VM calls
+in bik01 and crs04. The player, marker and entrance are visible with
+the disposable save described in the example.
+
 For [scripted actor direction](formats/rpg_ws.md#turn-one-actor-in-bik01),
 run `python tools/check_story_actor.py build/eur`. After enabling
 `BIK01_TURN_ACTOR_3` and running `ninja mod`, use
 `python tools/check_story_actor.py build/eur/mod --turn-actor-3`.
-The check covers twelve cases, including missing models, position
+The same check covers missing models, position
 queries, angle conversion and capture for the next save. When
 changing the link layout, pass the affected build directories together.
 

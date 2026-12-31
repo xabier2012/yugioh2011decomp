@@ -6,6 +6,8 @@
 void Story_SetSubBg1Visible(BOOL enabled);
 void Story_SetCommandResult(s32 result);
 
+void StoryCmd_SetActorPosition(const s32 *args);
+void StoryCmd_SetRandomActorPosition(const s32 *args);
 void StoryCmd_GetActorX(const s32 *args);
 void StoryCmd_GetActorY(const s32 *args);
 void StoryCmd_GetActorZ(const s32 *args);

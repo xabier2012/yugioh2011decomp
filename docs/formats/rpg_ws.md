@@ -1870,6 +1870,59 @@ region is synthetic and distinguishes the word from the stored halfword.
 | 2 | −1 | 1, 0 | 0x400 at call 0x9A2B, `bg00` |
 | 0x12340003 | 32767 | 1, 1 | 0x400 at call 0x9A50, `bg73` |
 
+#### Move one actor in bik01
+
+To move the character in the red cap closer to the player, set
+`BIK01_MOVE_ACTOR_3` to 1 in [story_actor_commands.c](../../src/ov031/story_actor_commands.c).
+Leave the turn option at 0. Start with the unmodified European build.
+
+```sh
+ninja sha1
+python tools/check_story_actor.py build/eur
+# Set BIK01_MOVE_ACTOR_3 to 1.
+ninja mod
+python tools/check_story_actor.py build/eur/mod --move-actor-3
+```
+
+The call at 0x45B5 requests slot 3 at (−20, 0, 40). Command 0x308
+now places it at (−12, 0, 40) and sets the same movement destination.
+Change `-12 * FIELD_UNIT` to choose another X. One unit is 4096 in
+the script. The check expects −12. The filter uses the full path
+`data/bik01.ws`, the slot and all three original coordinates.
+A future call with identical arguments in the same script also moves.
+Other maps, direct movement updates and the random command bypass it.
+
+The [ARM check](../../tools/check_story_actor.py) starts at 0x459C in
+the packed script and follows the original arguments through the VM.
+It also dispatches synthetic cases with one coordinate changed by
+one raw unit, another slot, similar paths and missing models. The
+command leaves the saved coordinates alone. An explicit call to
+`Story_SaveActorPositions` captures the new location in memory.
+
+Use the [same disposable save and entry steps](#turn-one-actor-in-bik01)
+as for the turn below. In melonDS 1.1 the red cap moved from x=15–31
+to x=58–74 on the lower screen across the last 15 samples. A green
+marker appeared above the actor without walking. The player stayed
+centered and both story slots were unchanged. The check stops before
+talking to the actor. The handler grew by 84 bytes and overlay 31 by
+128 bytes. Restore the option to 0 and run `ninja sha1 mod`.
+
+**Random placement.** Command 0x340 takes a slot followed by two XYZ
+triples. For each axis it divides the origin and the difference between
+end and origin separately by 4096, truncating toward zero. It adds
+a random offset to the whole origin and converts back to fixed point.
+For increasing integer bounds, the end is excluded. A fixed axis
+consumes a draw and adds zero. The linked ARM division helper returns
+a zero remainder in this case. When porting, keep the zero check
+after the draw because C leaves remainder by zero undefined.
+
+For example, in `crs04` at 0x3E40, slot 5 ranges from (−116, 0, −32)
+to (−87, 0, 14). The VM check supplies seed 42 before the arguments
+at 0x3E0F. It gets (−88, 0, 11) in both builds. The dispatcher tests
+also check fixed X or Z, fractional inputs and the next random draw.
+The save format stores 20 actors. That count does not bound live
+script slots. Both 0x6016 and 0x6055 in `pit03` request slot 20.
+
 #### Turn one actor in bik01
 
 To turn the character on the left of the shop entrance toward the back

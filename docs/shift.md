@@ -6153,6 +6153,44 @@ With two draws, it stops at the prompt unless you also supply the
 The resolver calculates the discard request separately. Other cards
 in hand can affect it.
 
+#### Change an AI summon on a tied field score
+
+In [duel_ai_compare.c](../src/ov005/duel_ai_compare.c), change
+`AI_VALUE_GAIN_FLAG` from `HIGHER_VALUE` (4) to `MORE_MONSTERS` (2).
+This merges two signals for all 62 calls to the comparator. A higher
+simulation value now sets the same bit as a larger monster count.
+The rule applies whenever the comparison reaches the value check,
+including when the candidate has a higher field score.
+
+For a reproducible duel, use the [fixed deal and shop
+setup](#choose-the-defender-for-an-ai-attack) with the original
+defender preference. Start with the unmodified sources.
+
+```sh
+ninja sha1 shift-ov005
+python tools/check_attack_target.py build/eur --summon guaiba
+python tools/check_attack_target.py build/eur/shift-ov005 --summon guaiba
+# Set the flag to MORE_MONSTERS and fix the first turn and seed to 0 and 44967.
+ninja mod
+python tools/check_attack_target.py build/eur/mod --fixed-deal --summon dino --save ../summon.sav
+python tools/check_ai_candidate_cids.py build/eur/mod
+# Restore the flag and both story assignments.
+ninja sha1 mod
+```
+
+Use a new save path. Before restoring the sources, run the edited ROM
+in melonDS with a private copy of that save. Special Summon Gilasaurus,
+Normal Summon Skull Servant and end the turn. Watch the first summon
+on turn two. Both Jurrac Dino and Jurrac Guaiba have 1700 ATK, so
+check the monster itself. Both destroy Gilasaurus and leave 7700 LP.
+The edited run in melonDS showed Jurrac Dino in the middle zone.
+
+In the [ARM trace](testing.md#ai-summon-comparison) both options score
+1700. The proposed replacement increases the value from 2800 to 4500.
+Narumi's mask accepts bit 4 and ignores bit 2. The original result
+of 6 replaces Dino with Guaiba. The edited result of 2 keeps Dino.
+Other callers may use different masks or weight the flags numerically.
+
 #### Try Pyramid Energy first in battle simulations
 
 Set `AI_PYRAMID_ENERGY_FIRST` to 1 in

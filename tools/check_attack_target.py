@@ -483,7 +483,46 @@ def check_order(m, policy):
           f"{remaining} LP, extra Dino: {extra}")
 
 
-def check(root, prefer, fixed, passes, salida, attack_order=None, target_damage=False):
+def check_summon(m, root, summon):
+    """Observe the engine's simulation inputs and the caller's mask without changing either."""
+    inputs = []
+    results = []
+    compare = m.addr["DuelAI_CompareEffectDetails"]
+    test = m.addr["func_ov005_02308478"] + 0x1D4
+
+    def observe(cpu, pc, size, data):
+        if pc == compare:
+            # Monster counts, simulation value and signed field score.
+            inputs.append((m.updates, *(struct.unpack("<2xH8xi4xh", cpu.mem_read(cpu.reg_read(reg), 22))
+                                        for reg in ARGS[:2])))
+        else:
+            results.append((m.updates, cpu.reg_read(ARGS[0]), cpu.reg_read(ARGS[1])))
+
+    hooks = [m.cpu.hook_add(UC_HOOK_CODE, observe, begin=pc, end=pc) for pc in (compare, test)]
+    events = advance(m, 402)
+    for hook in hooks:
+        m.cpu.hook_del(hook)
+    dino = summon == "dino"
+    incumbent = (0x8209, 2800, 1700)
+    candidate = (0x820A, 4500, 1700)
+    expect("simulated summon options", inputs, [
+        (202, (0x0209, 600, -1400), incumbent),
+        (216, candidate, incumbent),
+        (221, (0x8401, 3400, 1500), incumbent if dino else candidate),
+    ])
+    expect("comparison flags and accepted mask", results, [
+        (202, 0, 0x15C), (216, 2 if dino else 6, 0x15C), (221, 0, 0x15C),
+    ])
+    expect("summon", (253, (26, 65605, 23, 16389) if dino else (26, 65599, 279, 16389)) in events, True)
+    expect("attacker", card(m.word(slot(m, 1, 2))), (8563, 69) if dino else (GUAIBA, 63))
+    expect("target, damage and destruction", [(t, e) for t, e in events if t >= 338 and e[0] in (12, 13, 32)], [
+        (338, (12, 513, 0, 2)), (377, (13, 300, 0, 6)), (400, (32, 0, 2, 48)),
+    ])
+    expect("player LP", m.word(m.players), 7700)
+    print(f"{root} OK: 1700 tie, {summon} summoned, Gilasaurus destroyed, 7700 LP")
+
+
+def check(root, prefer, fixed, passes, salida, attack_order=None, target_damage=False, summon=None):
     m = deal(root, fixed, SALIDA if salida else NARUMI)
     check_calls(m, root)
     expect("draw", m.advance(31), [(31, (4, 1, 0, 0xFFFFFFFF))])
@@ -499,6 +538,9 @@ def check(root, prefer, fixed, passes, salida, attack_order=None, target_damage=
         m.call(ANSWER, 0, *command)
         expect(f"prompt after {command}", advance(m, tick)[-1], (tick, prompt))
     m.call("func_ov003_0224c4cc", 5)
+    if summon:
+        check_summon(m, root, summon)
+        return
     if salida:
         check_pass(m, advance(m, 560), True)
         print(f"{root} OK: Salida reached turn 3 without attacking")
@@ -595,6 +637,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("link", type=Path)
     choice = parser.add_mutually_exclusive_group()
+    choice.add_argument("--summon", choices=("guaiba", "dino"), help="check the tied simulations before turn two combat")
     choice.add_argument("--prefer-skull", action="store_true")
     choice.add_argument("--target-damage", action="store_true", help="compare both targets by immediate damage")
     choice.add_argument("--pass-guaiba", action="store_true", help="expect Narumi to decline Guaiba's attack")
@@ -604,7 +647,8 @@ def main():
     parser.add_argument("--fixed-deal", action="store_true", help="require the first turn and seed from story code")
     parser.add_argument("--save", type=Path, help="also create a new private shop save for a manual emulator check")
     args = parser.parse_args()
-    check(args.link, args.prefer_skull, args.fixed_deal, args.pass_guaiba, args.salida, args.attack_order, args.target_damage)
+    check(args.link, args.prefer_skull, args.fixed_deal, args.pass_guaiba, args.salida, args.attack_order,
+          args.target_damage, args.summon)
     if args.save:
         from check_melonds_shop import start
 

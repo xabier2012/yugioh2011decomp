@@ -3544,6 +3544,29 @@ The [shift check](../tools/check_shift.py) counts three incoming calls.
 The [ARM test](../tools/check_attack_target.py) checks their destinations
 and the calls to the two tie helpers after the comparator grows.
 
+## AI effect comparison
+
+Run `python tools/rename_symbol.py func_ov005_02350cc8 DuelAI_CompareEffectDetails`.
+Overlay 5 contains 62 Thumb calls to 0x02350CC8. The original relocation
+list covered 22. Add the following 40 sites with
+`kind:thumb_call to:0x02350cc8 module:overlay(5)` and keep the records
+in address order. The shift check counts all 62.
+
+```text
+0x023143c8 0x02314712 0x02314742 0x02316c48 0x023187c6
+0x0231a382 0x0231bc1c 0x0231d598 0x02322b6c 0x023238dc
+0x023275be 0x023279a2 0x0232a93a 0x0232bf4a 0x0232cf4e
+0x0232cff4 0x0232e002 0x0232e37c 0x0232eab4 0x02330564
+0x02332102 0x02333ff4 0x0233448a 0x02337bbc 0x02341082
+0x02356836 0x0235e4da 0x02360f0e 0x0236ffa8 0x02370d10
+0x02376d70 0x02378392 0x02378a08 0x02378e5a 0x0237913e
+0x0237a108 0x0237ac1a 0x0238812e 0x0238a48e 0x0238aa14
+```
+
+The [summon test](testing.md#ai-summon-comparison) follows the existing
+call at 0x02308646. The signed field score and the value at offset
+0x0C can contribute different bits to the result.
+
 ## AI candidate list names
 
 Run `python tools/rename_symbol.py --map names.txt` with these pairs.

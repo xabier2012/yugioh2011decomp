@@ -1613,6 +1613,27 @@ under `tools/` or exercise edits in the separate PAC ROM. Also run the affected 
 link and behavior checks, including negative cases. A green run cannot prove that
 every game system tolerates growth.
 
+## AI summon comparison
+
+Run the [summon example](shift.md#change-an-ai-summon-on-a-tied-field-score)
+with `--summon guaiba` or `--summon dino`. The ARM check reads both
+snapshots at `DuelAI_CompareEffectDetails` and the result and mask
+at 0x02308478 + 0x1D4 in the original link. It leaves the simulation
+inputs and registers untouched.
+
+| Update | Candidate score | Original flags | Edited flags |
+| --- | ---: | ---: | ---: |
+| 202 | -1400 | 0 | 0 |
+| 216 | 1700 | 6 | 2 |
+| 221 | 1500 | 0 | 0 |
+
+All three use mask 0x15C. The incumbent on update 221 confirms which
+snapshot survived. Check the summon at 253 and the attacker in zone 2
+(Guaiba instance 63 or Dino instance 69). The target, damage and
+destruction events must agree at 338, 377 and 400. The separate
+[candidate order test](#ai-candidate-order) exercises the same comparator
+with supplied scores and a different mask.
+
 ## AI candidate order
 
 Use `tools/check_ai_candidate_cids.py` with the [Pyramid Energy

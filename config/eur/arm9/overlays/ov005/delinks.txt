@@ -111,6 +111,10 @@ src/ov005/duel_ai_copy_limit.c:
     complete
     .text       start:0x023481bc end:0x023481d4
 
+src/ov005/duel_ai_compare.c:
+    complete
+    .text       start:0x02350cc8 end:0x02350e58
+
 src/ov005/duel_ai_field_score.c:
     complete
     .text       start:0x023511fc end:0x0235125c

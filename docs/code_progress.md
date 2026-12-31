@@ -201,6 +201,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x023830F4–0x023832B4 | Game | [Field score refresh](../src/ov005/duel_ai_field_refresh.c). One function in 448 bytes. |
 | Overlay 5 | 0x0232AF40–0x0232AFD0, 0x02358008–0x02358040 | Game | [Prime Material rule and candidate masks](#ai-field-scores). Two functions in 200 bytes. |
 | Overlay 5 | 0x0235125C–0x02351294 | Game | [Field score difference](../src/ov005/duel_ai_field_delta.c). One function in 56 bytes. |
+| Overlay 5 | 0x02350CC8–0x02350E56 | Game | [AI effect comparison](testing.md#ai-summon-comparison). One function, 398 bytes plus two alignment bytes. |
 | Overlay 5 | 0x023511FC–0x0235125C | Game | [AI field scores](#ai-field-scores). Two signed readers in 96 bytes. |
 | Overlay 5 | 0x0232D878–0x0232D8FA | Game | [Gozen Match and Battle of the Elements](../src/ov005/duel_ai_gozen.c) count distinct attributes on one side. |
 | Overlay 5 | 0x02321F84–0x02321FA8 | Game | [Archfiend's Oath](../src/ov005/duel_ai_oath.c), 36 bytes. Main rule 765 checks the physical side's remaining deck size. |

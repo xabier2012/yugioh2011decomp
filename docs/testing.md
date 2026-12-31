@@ -1635,6 +1635,28 @@ under `tools/` or exercise edits in the separate PAC ROM. Also run the affected 
 link and behavior checks, including negative cases. A green run cannot prove that
 every game system tolerates growth.
 
+## Hand copy selection
+
+Run [the original and edited hand searches](shift.md#choose-the-last-copy-in-hand).
+With the fixed seed, four Garnets occupy zero-based slots 0, 2, 3 and
+4 with instance numbers 69, 71, 73 and 63. Guaiba occupies slot 5.
+The builder sets two bits per slot. The even bit admits the card
+and the odd bit enables an alternate simulation.
+
+| Check | First copy | Last copy |
+| --- | --- | --- |
+| Options at update 190 | 0xC03 | 0xF00 |
+| Hand command | (1, 11, 0, 4) | (1, 11, 4, 4) |
+| Instance summoned at 242 | 69 | 63 |
+| Remaining Garnet queried at 263 | 71 | 73 |
+
+After combat starts, the test supplies a separate hand with duplicates
+at 0 and 16 and distinct cards at 59 and 60. It intercepts the action
+checks to isolate selection across word boundaries. Slot 59 remains
+eligible and 60 stays outside the scan. A filter and explicit requests
+for slots 0 and 16 exercise the original duplicate rule. The reset
+clears five words and leaves a sixth sentinel unchanged.
+
 ## Double Summon activation
 
 Use [the mixed deck](shift.md#preview-a-second-normal-summon) to separate

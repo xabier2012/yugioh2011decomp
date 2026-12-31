@@ -301,7 +301,7 @@ func_ov005_022d10cc kind:function(thumb,size=0x2c60) addr:0x022d10cc
 .L_022d2ff6 kind:label(thumb) addr:0x022d2ff6 local
 .L_022d32ca kind:label(thumb) addr:0x022d32ca
 .L_022d3cf6 kind:label(thumb) addr:0x022d3cf6
-func_ov005_022d3d2c kind:function(thumb,size=0x3c) addr:0x022d3d2c
+DuelAI_CanPayChainEnergy kind:function(thumb,size=0x3c) addr:0x022d3d2c
 func_ov005_022d3d68 kind:function(thumb,size=0x1634) addr:0x022d3d68
 .L_022d401e kind:label(thumb) addr:0x022d401e local
 .L_022d4d94 kind:label(thumb) addr:0x022d4d94
@@ -351,7 +351,7 @@ func_ov005_022d6658 kind:function(thumb,size=0x65c) addr:0x022d6658
 func_ov005_022d6cb4 kind:function(thumb,size=0x6c) addr:0x022d6cb4
 func_ov005_022d6d20 kind:function(thumb,size=0xc) addr:0x022d6d20
 func_ov005_022d6d2c kind:function(thumb,size=0x254) addr:0x022d6d2c
-func_ov005_022d6f80 kind:function(thumb,size=0xfc) addr:0x022d6f80
+DuelAI_EstimateSummonTributes kind:function(thumb,size=0xfc) addr:0x022d6f80
 func_ov005_022d707c kind:function(thumb,size=0x1b4) addr:0x022d707c
 func_ov005_022d7230 kind:function(thumb,size=0x40) addr:0x022d7230
 func_ov005_022d7270 kind:function(thumb,size=0x40) addr:0x022d7270
@@ -505,9 +505,9 @@ func_ov005_022dca3c kind:function(thumb,size=0x38) addr:0x022dca3c
 func_ov005_022dca74 kind:function(thumb,size=0x24) addr:0x022dca74
 func_ov005_022dca98 kind:function(thumb,size=0x24) addr:0x022dca98
 func_ov005_022dcabc kind:function(thumb,size=0x44) addr:0x022dcabc
-func_ov005_022dcb00 kind:function(thumb,size=0x54) addr:0x022dcb00
-func_ov005_022dcb54 kind:function(thumb,size=0x16) addr:0x022dcb54
-func_ov005_022dcb6c kind:function(thumb,size=0x200) addr:0x022dcb6c
+DuelAI_AdjustSummonMode kind:function(thumb,size=0x54) addr:0x022dcb00
+DuelAI_ResetHandSummonOptions kind:function(thumb,size=0x16) addr:0x022dcb54
+DuelAI_BuildHandSummonOptions kind:function(thumb,size=0x200) addr:0x022dcb6c
 func_ov005_022dcd6c kind:function(thumb,size=0x12c) addr:0x022dcd6c
 func_ov005_022dce98 kind:function(thumb,size=0x36) addr:0x022dce98
 func_ov005_022dced0 kind:function(thumb,size=0x13c) addr:0x022dced0

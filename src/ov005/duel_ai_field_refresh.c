@@ -5,14 +5,8 @@
 #include "ov005/duel_ai_rules.h"
 #include "variables.h"
 
-typedef struct {
-    u8 unk_00[0x64];
-    BOOL reevaluate;
-} DuelAIRefreshState;
-
 extern u8 data_ov003_022c3dac[];
 extern u8 data_ov003_022c3f6c[];
-extern DuelAIRefreshState data_ov003_022c412c;
 
 // The copy path uses two different BSS bases for the same fields as FIELD_WORK->sides.
 #define SIDE_0_SCORES ((DuelAIFieldScores *)(data_ov003_022c3dac + 0x24))

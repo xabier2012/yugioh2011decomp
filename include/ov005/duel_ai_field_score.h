@@ -10,6 +10,19 @@ enum {
     FIELD_SCORES_SKIP_REFRESH
 };
 
+typedef struct {
+    /* 0x00 */ u8 unk_00[0xC];
+    /* 0x0C */ s8 instance;
+    /* 0x0D */ u8 unk_0D[2];
+    /* 0x0F */ u8 unk_0F : 6;
+    /* 0x0F */ u8 skip : 1;
+    /* 0x10 */ u8 unk_10[0x64 - 0x10];
+    /* 0x64 */ BOOL reevaluate;
+} DuelAIRefreshState;
+
+extern DuelAIRefreshState data_ov003_022c412c;
+extern DuelAIRefreshState data_ov003_022c412c;
+
 #define FIELD_MASK_COUNT 16
 #define AI_CANDIDATE_CID_COUNT 16
 

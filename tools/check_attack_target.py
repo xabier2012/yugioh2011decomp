@@ -13,7 +13,14 @@ from check_duel_ai import ANSWER, Decision
 from check_field_value import slot
 from check_last_turn import answer_prompt, instance
 from check_replay_decks import Slot
-from check_shift import AUTO_END, GEMINI_END, HAND_END, destination, summon_crossings
+from check_shift import (
+    AUTO_END,
+    GEMINI_END,
+    HAND_END,
+    HAND_OPTIONS_END,
+    destination,
+    summon_crossings,
+)
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_SP
 
@@ -26,7 +33,9 @@ CHAIN = "DuelAI_CheckChainSummoning"
 COORDINATOR = "DuelAI_StepSummonSearch"
 GEMINI = "DuelAI_StepGeminiSummonSearch"
 HAND = "DuelAI_StepHandSummonSearch"
-DOUBLE_CASES = ("double", "preview-double")
+BUILD_OPTIONS = "DuelAI_BuildHandSummonOptions"
+CLEAN_OPTIONS = "func_ov005_022dcd6c"
+DOUBLE_CASES = ("double", "preview-double", "last-copy")
 BRONTO_CASES = ("bronto", "skip-bronto", "hand-only", "block-bronto")
 SEED = 44967
 DECK = Slot.deck(([SKULL] * 20 + [GILA] * 20, [], []))
@@ -95,10 +104,12 @@ def plan_calls(m, target):
 
 
 def check_calls(m, root, *, preview=False):
-    delta = m.addr[STEP] - 0x022F2248
+    options_size = m.addr[CLEAN_OPTIONS] - m.addr[BUILD_OPTIONS]
+    delta = m.addr[STEP] - 0x022F2248 - (options_size - 0x200)
     # The selector has one caller in the duel controller and 65 in the AI overlay.
     records = Path("config/eur/arm9/overlays/ov005/relocs.txt").read_text().splitlines()
     growth = {
+        HAND_OPTIONS_END: options_size - 0x200,
         GEMINI_END: m.addr["func_ov005_0230c8d4"] - m.addr[GEMINI] - 0x170,
         HAND_END: m.addr[IMMEDIATE] - m.addr[HAND] - 0x15C,
         AUTO_END: m.addr[COORDINATOR] - m.addr[AUTO] - 0x18,
@@ -112,7 +123,13 @@ def check_calls(m, root, *, preview=False):
             continue
         start = 0x022C5900
         text = Path("extract/eur/arm9_overlays/ov005.bin").read_bytes()[:0x023914B8 - start]
+        # The builder itself can change size. Compare its outgoing calls
+        # by destination instead of assuming their offsets are fixed.
+        builder_calls = []
         for site, target in summon_crossings(start, text, boundary):
+            if HAND_OPTIONS_END - 0x200 <= site < HAND_OPTIONS_END and growth[HAND_OPTIONS_END]:
+                builder_calls.append(linked(target))
+                continue
             moved, expected = linked(site), linked(target)
             if preview and site == 0x02328D44:
                 expect("original Double Summon call", target, 0x0230EAE8)
@@ -120,6 +137,15 @@ def check_calls(m, root, *, preview=False):
             pair = m.word(moved)
             expect(f"summon BL at {moved:#x}", pair & 0xF800F800, 0xF800F000)
             expect(f"summon destination at {moved:#x}", destination("thumb_call", moved, pair), expected)
+        if builder_calls:
+            actual = []
+            for pc in range(m.addr[BUILD_OPTIONS], m.addr[CLEAN_OPTIONS] - 2, 2):
+                pair = m.word(pc)
+                if pair & 0xF800F800 == 0xF800F000:
+                    target = destination("thumb_call", pc, pair)
+                    if target >= linked(boundary):
+                        actual.append(target)
+            expect("hand option call targets", sorted(actual), sorted(builder_calls))
     sites = set()
     for line in records:
         if line.endswith("kind:thumb_call to:0x02307a60 module:overlay(5)"):
@@ -148,7 +174,7 @@ def check_calls(m, root, *, preview=False):
     for target, sites in ((PLAN, (0x02306A92, 0x02306ABC)),
                           (CHOOSE, (0x02307B4A,))):
         for site in sites:
-            address = site + delta
+            address = linked(site)
             expect(f"{target} at {address:#x}", destination("thumb_call", address, m.word(address)), m.addr[target])
     site = m.addr[ADVANCE] + 0x20
     expect("step call", destination("thumb_call", site, m.word(site)), m.addr[STEP])
@@ -639,13 +665,57 @@ def check_summon(m, root, summon):
     print(f"{root} OK: {summon}, {'Dino' if dino else 'Guaiba'} summoned, Gilasaurus destroyed, 7700 LP")
 
 
-def check_double_summon(m, preview):
+def hand_copy_controls(m, last_copy):
+    """Use a disposable hand to isolate duplicate handling from card legality."""
+    player = m.addr["gDuelState"] + 0xB3C
+    options = RETURN - 0xA00
+    filter_pc = RETURN - 0xB00
+    garnet = 0x22BD
+    hand = [0] * 61
+    hand[0] = hand[16] = garnet
+    hand[59], hand[60] = GUAIBA, SKULL
+    m.store(player + 12, len(hand))
+    m.cpu.mem_write(player + 0x124, struct.pack("<61I", *hand))
+    m.cpu.mem_write(options, b"\xff" * 24)
+    m.call("DuelAI_ResetHandSummonOptions", 1, options)
+    expect("reset five words", bytes(m.cpu.mem_read(options, 24)), bytes(20) + b"\xff" * 4)
+
+    def answer(cpu, pc, size, value):
+        cpu.reg_write(ARGS[0], value)
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    replies = {
+        m.addr["func_ov005_023802b0"]: 0,
+        m.addr["DuelAI_GetSummonActions"]: 0x10,
+        m.addr["func_ov005_022d3d68"]: 0,
+        m.addr["func_ov005_0234e874"]: 0x10,
+        m.addr["func_ov005_022d10cc"]: 0,
+        filter_pc: 0x10,
+    }
+    hooks = [m.cpu.hook_add(UC_HOOK_CODE, answer, value, begin=pc, end=pc) for pc, value in replies.items()]
+    try:
+        # The last in-range slot contributes bits 118 and 119. Slot 60 is out of range.
+        end = 3 << 118
+        for index, callback, mask in (
+            (0xFFFFFFFF, 0, end | (3 << 32 if last_copy else 3)),
+            (0xFFFFFFFF, filter_pc | 1, end | 3),
+            (0, 0, 3),
+            (16, 0, 0),
+        ):
+            m.cpu.mem_write(options, bytes(20))
+            m.call(BUILD_OPTIONS, 1, options, callback, 0, index, 1)
+            expect("hand option pairs", int.from_bytes(m.cpu.mem_read(options, 20), "little"), mask)
+    finally:
+        for hook in hooks:
+            m.cpu.hook_del(hook)
+
+
+def check_double_summon(m, preview, last_copy):
     """Distinguish a preview from activation, resolution and the second Normal Summon."""
     work = m.addr["data_ov003_0229deac"] + 0x25674
     field = m.addr[GEMINI]
     actions = m.addr["DuelAI_GetSummonActions"]
-    caller = m.addr["func_ov005_022dcb6c"]
-    site, = thumb_calls(m, caller, caller + 0x200, "DuelAI_GetSummonActions")
+    site, = thumb_calls(m, m.addr[BUILD_OPTIONS], m.addr[CLEAN_OPTIONS], "DuelAI_GetSummonActions")
     options, queries = [], []
 
     def observe(cpu, pc, size, data):
@@ -660,17 +730,18 @@ def check_double_summon(m, preview):
     finally:
         for hook in hooks:
             m.cpu.hook_del(hook)
-    # The opening hand has Garnet at index 0 and Guaiba at 5. After Garnet
-    # leaves and the spell is under consideration, the next pair is at 0 and 3.
-    expected = [(190, 0xC03, False)]
+    # The first and last Garnets occupy slots 0 and 4. Guaiba stays in slot 5.
+    garnet = 63 if last_copy else 69
+    expect("Garnet hand slot", (ANSWER, (1, 11, 4 if last_copy else 0, 4)) in m.trace, True)
+    expected = [(190, 0xF00 if last_copy else 0xC03, False)]
     expected += [(263, 0xC3, True), (307, 0xC3, False)] if preview else [(263, 0, False), (276, 0, False)]
     expect("hand options and filter", options, expected)
     expect("preview instances", [q for q in queries if q[0] == 263],
-           [(263, 71, int(preview)), (263, 41, int(preview))])
+           [(263, 73 if last_copy else 71, int(preview)), (263, 41, int(preview))])
     expect("ordinary queries", all(not flag for tick, _, flag in queries if tick != 263), True)
     expect("activate from hand", (ANSWER, (1, 11, 0, 3)) in m.trace, preview)
     actions_seen = [(t, e) for t, e in events if e[0] in (34, 51, 56, 72)]
-    resolved = [(239, (72, 1, 0x22BD, 1)), (242, (56, 16389, 69, 0))]
+    resolved = [(239, (72, 1, 0x22BD, 1)), (242, (56, 16389, garnet, 0))]
     if preview:
         resolved += [
             (270, (72, 1, 0x1C33, 1)), (278, (34, 16399, 0x1C33, 31)), (282, (51, 1, 7, 1)),
@@ -678,7 +749,7 @@ def check_double_summon(m, preview):
         ]
     expect("spell and summons", actions_seen, resolved)
     expect("battle", (399 if preview else 308, (5, 1, 3, 0)) in events, True)
-    expect("Garnet", card(m.word(slot(m, 1, 2))), (0x22BD, 69))
+    expect("Garnet", card(m.word(slot(m, 1, 2))), (0x22BD, garnet))
     expect("Guaiba", card(m.word(slot(m, 1, 3))), (GUAIBA, 41) if preview else (0, 0))
     expect("spent Normal Summon", m.call("Duel_CountRemainingNormalSummons", 1), 0)
     expect("no third summon", m.call("Duel_GetAvailableSummonActions", 1, 71, 1, 0), 0)
@@ -1081,8 +1152,11 @@ def check(root, prefer, fixed, passes, salida, attack_order=None, target_damage=
         m = deal(root, fixed, NARUMI, mixed=True, deck_rom=deck_rom)
         check_calls(m, root, preview=preview)
         play_to_opponent(m)
-        check_double_summon(m, preview)
-        print(f"{root} OK: {summon}, {1 + int(preview)} Normal Summon(s) before battle")
+        last_copy = summon == "last-copy"
+        check_double_summon(m, preview, last_copy)
+        hand_copy_controls(m, last_copy)
+        print(f"{root} OK: {summon}, Garnet in slot {4 if last_copy else 0}, "
+              f"{1 + int(preview)} Normal Summon(s) before battle")
         return
     bronto = summon in BRONTO_CASES
     immediate = summon in ("immediate", "immediate-hand", "extra-129")

@@ -126,14 +126,15 @@ def test_target_minimum():
 
 
 @pytest.mark.parametrize("boundary,site,target", [
+    (0x022DCD6C, 0x022DCEBC, 0x022DCB6C),
     (0x0230EAE8, 0x0230EAF6, 0x0230EA28), (0x0230EB00, 0x0230EB20, 0x0230EAE8),
     (0x0230EA28, 0x0230E9D2, 0x0230EA28), (0x0230EA28, 0x0230EBA0, 0x0230E8CC),
     (0x0230C8D4, 0x0230C8A0, 0x0230C8D4), (0x0230C8D4, 0x0230C900, 0x0230C764),
 ])
 def test_missing_summon_crossing(monkeypatch, boundary, site, target):
     monkeypatch.setattr(check_shift, "SUMMON_CROSSINGS", {boundary: 1})
-    start = boundary - 0x170
-    image = bytearray(0x300)
+    start = min(boundary - 0x170, site, target)
+    image = bytearray(max(site, target) - start + 4)
     delta = target - site - 4
     struct.pack_into("<HH", image, site - start, 0xF000 | (delta >> 12 & 2047), 0xF800 | (delta >> 1 & 2047))
     with pytest.raises(SystemExit, match=f"{site:#010x}.*{target:#010x}"):

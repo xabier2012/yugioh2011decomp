@@ -2312,11 +2312,14 @@ def check_thumb_call_counts(start, image, records, counts, owner):
         check(f"{owner} calls to {target:#010x}", seen[target], count)
 
 
+HAND_OPTIONS_END = 0x022DCD6C
 GEMINI_END = 0x0230C8D4
 HAND_END = 0x0230EA28
 IMMEDIATE_END = 0x0230EAE8
 AUTO_END = 0x0230EB00
-SUMMON_CROSSINGS = {GEMINI_END: 4907, HAND_END: 4875, IMMEDIATE_END: 4876, AUTO_END: 4883}
+SUMMON_CROSSINGS = {
+    HAND_OPTIONS_END: 5430, GEMINI_END: 4907, HAND_END: 4875, IMMEDIATE_END: 4876, AUTO_END: 4883,
+}
 
 
 def summon_crossings(start, text, boundary):

@@ -62,6 +62,11 @@ typedef u32 (*DuelAISummonFilter)(s32 side, s32 zone, s32 index);
 #if AI_PREVIEW_DOUBLE_SUMMON
 BOOL DuelAI_PreviewExtraSummon(s32 side, const DuelAICandidate *card, s32 mode, s32 argument);
 #endif
+s32 func_ov005_022d10cc(s32 side, s32 cid, s32 a, s32 b, s32 option);
+s32 DuelAI_AdjustSummonMode(s32 side, s32 instance, s32 arg2, s32 mode);
+BOOL DuelAI_ResetHandSummonOptions(s32 side, u32 *options);
+void DuelAI_BuildHandSummonOptions(s32 side, u32 *options, DuelAISummonFilter filter, s32 mode,
+                                   s32 requestedIndex, BOOL firstPass);
 u32 DuelAI_GetSummonActions(s32 side, s32 instance, s32 mode, s32 argument, BOOL filtered);
 
 BOOL DuelAI_RunSummonSearch(s32 side, u32 actions, DuelAISummonFilter filter, s32 mode, s32 argument);

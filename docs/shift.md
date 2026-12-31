@@ -6197,6 +6197,38 @@ for the moved code. Set the CID back to zero and restore the deck
 row and both story assignments. Run `ninja mod sha1 pac-sha1` before
 restoring your configure options.
 
+#### Choose the last copy in hand
+
+Set `AI_PREFER_LAST_HAND_COPY` to `TRUE` in
+[duel_ai_hand_options.c](../src/ov005/duel_ai_hand_options.c) to make
+the AI consider the last occurrence of each card ID during an
+unrestricted summon search. Leave the other summon settings at their
+defaults. This changes which physical card the AI tries. It still
+evaluates a single copy per ID and can reject that copy.
+
+```sh
+ninja sha1
+python tools/check_attack_target.py build/eur --summon double
+# Change AI_PREFER_LAST_HAND_COPY from FALSE to TRUE.
+ninja mod
+python tools/check_attack_target.py build/eur/mod --summon last-copy
+# Restore FALSE.
+ninja sha1 mod
+```
+
+The [ARM check](testing.md#hand-copy-selection) supplies the same
+mixed deck as the Double Summon test in memory. Narumi takes
+Gem-Knight Garnet from hand slot 4 instead of 0. Both copies have
+the same appearance and stats. Use the recorded hand command and
+instance number to tell them apart. Jurrac Guaiba stays eligible
+and battle begins at update 308 in both runs.
+
+A filter or a nonnegative slot request preserves the first-copy
+check. In particular, asking for a later duplicate does not make
+it eligible. The search examines at most 60 slots. See the
+[relocation checks](dsd_fixes.md#hand-option-builder-growth) before
+changing the size of this code.
+
 #### Preview a second Normal Summon
 
 Set `AI_PREVIEW_DOUBLE_SUMMON` to `TRUE` in

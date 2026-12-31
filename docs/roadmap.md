@@ -59,8 +59,10 @@ after Narumi summons Bronto. The [two extra summon rules](shift.md#raise-the-ext
 now link from C. An optional [Double Summon preview](shift.md#preview-a-second-normal-summon)
 lets Narumi activate the spell and summon Guaiba after Garnet.
 The current action mask and the AI's choice between the two masks
-link from C. Recover the hand option builder at 0x022DCB6C and its
-second-bit cleanup at 0x022DCD6C. The source of the signed threshold
+link from C. The [hand option builder](shift.md#choose-the-last-copy-in-hand)
+can choose a different physical copy of a monster. Recover the
+second-bit cleanup at 0x022DCD6C and the simulation at 0x0230E448.
+The source of the signed threshold
 value and the full initializer remain open.
 The [AI candidate list](shift.md#try-pyramid-energy-first-in-battle-simulations)
 can put Pyramid Energy first. The retained plan changes in a controlled

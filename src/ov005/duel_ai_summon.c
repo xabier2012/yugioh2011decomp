@@ -38,7 +38,6 @@ extern DuelAISummonPlan data_ov003_022a2f90;
 #define HAS_FLAG_400(d) ((d)->flags & 0x400)
 
 BOOL func_ov005_022f0f60(s32 side, s32 index, DuelAISummonCandidate *candidate, s32 mode);
-s32 func_ov005_022d10cc(s32 side, s32 cid, s32 a, s32 b, s32 option);
 void func_ov005_02308264(s32 side, DuelAISummonCandidate *candidate, DuelAISummonPlan *plan);
 BOOL func_ov003_021b9dac(s32 side);
 s32 func_ov003_021b135c(s32 side, s32 cid);

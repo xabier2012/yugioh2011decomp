@@ -19,6 +19,10 @@ src/ov005/duel_ai_battle_result.c:
     complete
     .text       start:0x022dc804 end:0x022dca00
 
+src/ov005/duel_ai_hand_options.c:
+    complete
+    .text       start:0x022dcb00 end:0x022dcd6c
+
 src/ov005/duel_ai_battle_status.c:
     complete
     .text       start:0x022e0050 end:0x022e0080

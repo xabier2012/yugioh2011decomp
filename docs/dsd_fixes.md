@@ -3569,6 +3569,38 @@ checks the external destinations relative to their linked callers.
 The ARM controls exercise the internal call with a legal zone and
 with a spent Normal Summon.
 
+## Hand option builder growth
+
+```sh
+python tools/rename_symbol.py func_ov005_022dcb00 DuelAI_AdjustSummonMode
+python tools/rename_symbol.py func_ov005_022dcb54 DuelAI_ResetHandSummonOptions
+python tools/rename_symbol.py func_ov005_022dcb6c DuelAI_BuildHandSummonOptions
+python tools/rename_symbol.py func_ov005_022d3d2c DuelAI_CanPayChainEnergy
+python tools/rename_symbol.py func_ov005_022d6f80 DuelAI_EstimateSummonTributes
+```
+
+Link the three adjacent functions at 0x022DCB00 through 0x022DCD6C
+in overlay 5. The reset ends at 0x022DCB6A with two bytes of padding
+before the builder. At 0x022DCD5C use `gDuelState + 0xC` for the
+hand count previously labeled 0x0229ACA0. Keep the alias for other
+objects. The two helpers at 0x022D3D2C and 0x022D6F80 remain in
+their original objects.
+
+The [last-copy edit](shift.md#choose-the-last-copy-in-hand) extends
+the builder from 0x200 to 0x238 bytes. The next function moves
+from 0x022DCD6C to 0x022DCDA4. The aligned overlay grows by 64 bytes.
+Decoding the original Thumb instructions finds 5,430 calls across
+the old boundary. Add the 64 missing `thumb_call` records in
+`overlay(5)`. All run backward to known Thumb entries and none
+replace existing records.
+
+`check_shift.py` compares the original destinations against the
+relocation table. In the edited link, `check_attack_target.py`
+checks calls within the resized builder by destination and count.
+It checks each other crossing at its relocated site. The
+[hand controls](testing.md#hand-copy-selection) distinguish the two
+physical instances after the AI makes its selection.
+
 ## Summon action masks
 
 ```sh

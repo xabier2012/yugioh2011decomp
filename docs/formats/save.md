@@ -343,6 +343,69 @@ identical counter inputs on both links to isolate the writeback.
 The edit grows this function from 256 to 288 bytes and moves the
 purchase call from 0x02155770 to 0x02155790.
 
+## Check the fifth card on the next purchase
+
+With pack 5 locked, the choice of counter slot changes which card
+you can get on your **next** visit. The [repeat purchase test](../../tools/check_shop_repeat.py)
+starts with 52 of the 53 RISE cards, all commons acquired, and one
+miss at tier 2 (0x10). CID 6190 is the only missing card. Both draws
+use tier 2 and seed 1. The commons are 6196, 6218, 5803 and 6186.
+The first fifth card is CID 4823, already owned. This advances the
+live counter to two misses (0x20).
+
+| Pack 5 | Counter policy | Saved after first purchase | Next fifth CID | Saved after second purchase | RISE collected |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Locked | Original | 0x10 | 4823 | 0x10 | 98% |
+| Locked | By pack ID | 0x20 | 6190 | 0x00 | 100% |
+| Available | Either | 0x20 | 6190 | 0x00 | 100% |
+
+Run the ARM check with the stock draw code. It builds the global
+shop list twice from the same profile. It sets the selected slot,
+tier and seed each time, leaving the rebuilt counter untouched.
+It calls the linked draw, card delivery, writeback and completion
+functions with heap, clock and icon handling intercepted. The final
+RNG state is 0x2CD60A1E in every draw. At two misses the fifth card
+comes from the missing pool. With a missing common the fourth card
+can change the counter first, so the table is specific to this setup.
+
+```sh
+python tools/check_shop_repeat.py build/eur
+# Enable SHOP_SAVE_COUNTERS_BY_PACK only.
+ninja mod
+python tools/check_shop_repeat.py build/eur/mod --by-pack
+```
+
+**Windows melonDS 1.1.** Keep pack 5 locked. To reproduce the two
+draws, temporarily set `SHOP_PACK_6_TIER` to 2 in
+[shop_draw.c](../../src/ov010/shop_draw.c). In `ShopDraw_FillBooster`
+insert this assignment just before the loop over `SHOP_DRAW_CARDS`.
+
+```c
+if (list->rows[row].pack == 6) {
+    list->seed = 1;
+}
+```
+
+```sh
+# Both controls on, SHOP_SAVE_COUNTERS_BY_PACK set to FALSE.
+ninja mod
+python tools/check_shop_repeat.py build/eur/mod --melonds C:/tools/melonDS.exe
+# Set SHOP_SAVE_COUNTERS_BY_PACK to TRUE and keep both controls.
+ninja mod
+python tools/check_shop_repeat.py build/eur/mod --by-pack --melonds C:/tools/melonDS.exe
+# Remove the seed assignment, restore tier 0 and set the counter option to FALSE.
+ninja sha1 mod
+```
+
+Each run buys one 150 DP booster, restarts on the resulting save
+and buys a second one. The balance falls from 500 to 350 to 200 DP.
+Pack 32 keeps 0xA8. On the second boot, dismiss the new pack list
+notice. The menu publishes generation 4, profile 0. Checkout writes
+generation 5, profile 1. Both keep story 1. The verifier compares
+all copy counts and checks the profile with the linked ARM loader
+after each purchase. The save records quantities. Only the ARM draw
+check reads the five CIDs in order.
+
 ## Discount a booster as the collection grows
 
 In [shop_list.c](../../src/ov010/shop_list.c), set `SHOP_PACK_6_PRICE`

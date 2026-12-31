@@ -922,6 +922,13 @@ On the original link omit `--by-pack` and use `--counters row`.
 The ARM test toggles pack 5 and rebuilds the shop after saving.
 The emulator uses a prepared counter byte and an empty collection.
 
+For [the next purchase](formats/save.md#check-the-fifth-card-on-the-next-purchase),
+run `python tools/check_shop_repeat.py build/eur` or
+`python tools/check_shop_repeat.py build/eur/mod --by-pack` after
+enabling the counter edit. Both test pack 5 locked and available in
+ARM. Use `--melonds C:/tools/melonDS.exe` only with the temporary
+seed and tier controls in the guide. It buys one booster per boot.
+
 For the [collection discount](formats/save.md#discount-a-booster-as-the-collection-grows),
 run `python tools/check_shop_list.py build/eur/mod --price 100 --min-percent 9`
 and `python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod --split --reopen-price 100`.

@@ -67,8 +67,10 @@ def play(root, price, deck_price=None, boosters=1, *, starter=False, split=False
         ("one booster", TOTAL, total, "Right" if boosters == 2 and not split else "B" if deck_price else "X"),
     ]
     if reopen:
-        # The two unlock notices only appeared on the first boot.
+        # The one-box counter fixture unlocks a pack list before the second visit.
         steps = [steps[0], *steps[3:]]
+        if not split:
+            steps.insert(1, ("pack list", NOTICE, 0xB2B9503C, "A"))
     if boosters == 2 and not split:
         steps.extend([
             ("second slot", TOTAL, total, "A"),
@@ -143,6 +145,11 @@ def play(root, price, deck_price=None, boosters=1, *, starter=False, split=False
         elif name == "second slot":
             return
         if crc(box) != expected:
+            # Retry a missed acknowledgement only while the same unlock notice remains.
+            if (name == "Story" and steps[step - 1][1] == NOTICE and time.monotonic() - moved > 2.5
+                    and crc(NOTICE) == steps[step - 1][2]):
+                press(user, hwnd, "A", 0.11, keys=BUTTONS)
+                moved = time.monotonic()
             if (name == "Get Cards" and time.monotonic() - moved > 2.5
                     and crc(TITLE) == 0x790C5A8C and crc(HELP) == 0xB6134BEB):
                 press(user, hwnd, "Down", 0.11, keys=BUTTONS)
@@ -173,7 +180,11 @@ def play(root, price, deck_price=None, boosters=1, *, starter=False, split=False
             return
         if name == "Story" and crc((55, 197, 196, 211)) != 0x515D3645:
             return
-        if reopen and name in ("pack 6", "pack 32", "empty deck row"):
+        if reopen and not split and name == "pack 6":
+            expect("reopened balance", crc(BALANCE), 0xA2E840EB)
+            expect("98% collected", crc((171, 176, 248, 190)), 0x27C727EB)
+            expect("empty cart", crc(TOTAL), EMPTY)
+        if reopen and split and name in ("pack 6", "pack 32", "empty deck row"):
             if name == "empty deck row" and crc((210, 312, 246, 325)) != 0x1101C356:
                 return
             expect("reopened balance", crc(BALANCE), 0xB5C18943)
@@ -191,7 +202,9 @@ def play(root, price, deck_price=None, boosters=1, *, starter=False, split=False
             expect("pack title", crc(TITLE), SYNCHRO if name in ("second box", "split cart") else RISE)
             unit = PRICES[150][0] if name in ("second box", "split cart") else label
             expect("unit price", crc((52, 198, 98, 210)), unit)
-            balance = 0xB5C18943 if reopen else 0xAF48C460 if deck_price else 0x01173829
+            balance = 0xAF48C460 if deck_price else 0x01173829
+            if reopen:
+                balance = 0xB5C18943 if split else 0xA2E840EB
             expect("starting DP", crc(BALANCE), balance)
         if name == "split cart":
             expect("pack 32 check mark", crc((22, 240, 50, 268)), 0x61898A9B)
@@ -209,8 +222,10 @@ def play(root, price, deck_price=None, boosters=1, *, starter=False, split=False
             return
         if key is None:
             if crc(TOTAL) == EMPTY and crc(ACTIONS) == 0xA1CD92BF:
-                if reopen:
+                if reopen and split:
                     expect("balance after two boosters", crc(BALANCE), 0x5C873917 if price == 100 else 0x5F3C9BCB)
+                elif reopen:
+                    expect("200 DP remaining", crc(BALANCE), 0x44214708)
                 if split:
                     expect("49 RISE boosters left", crc((60, 313, 78, 324)), 0x4FBFB696)
                     expect("49 Synchro boosters left", crc((100, 313, 118, 324)), 0x4FBFB696)
@@ -224,7 +239,7 @@ def play(root, price, deck_price=None, boosters=1, *, starter=False, split=False
                   "back to list": 1.5, "leave second box": 1.5}
         time.sleep(delays.get(name, 0.8))
         press(user, hwnd, key, 0.09 if key == "Right" else 0.11, keys=BUTTONS)
-        retry = key in ("Right", "B") or name in ("turbo deck", "Get Cards", "second slot")
+        retry = key in ("Right", "B") or name in ("structure deck", "pack list", "turbo deck", "Get Cards", "second slot")
         moved = time.monotonic() if retry else 0.0
         step += 1
 

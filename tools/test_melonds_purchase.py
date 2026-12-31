@@ -306,8 +306,8 @@ def test_two_boosters_and_deck_reload(purchase):
         check_purchase(cart, output, packs, 150, **options)
 
 
-@pytest.mark.parametrize("price", [100, 150])
-def test_reopen_checks_the_two_visible_boxes_and_empty_cart(monkeypatch, price):
+@pytest.mark.parametrize(("price", "split"), [(100, True), (150, True), (150, False)])
+def test_reopen_checks_the_visible_boxes_and_empty_cart(monkeypatch, price, split):
     press = Mock()
     monkeypatch.setattr(shop, "press", press)
     monkeypatch.setattr(shop, "time", Mock(monotonic=Mock(return_value=10)))
@@ -324,12 +324,23 @@ def test_reopen_checks_the_two_visible_boxes_and_empty_cart(monkeypatch, price):
 
         title = (55, 197, 196, 211)
         assert show({shop.STEPS[0][1]: shop.STEPS[0][2]}) == ["A"]
+        if not split:
+            assert not show({shop.NOTICE: shop.STEPS[2][2]})
+            assert show({shop.NOTICE: 0xB2B9503C}) == ["A"]
         assert show({shop.STORY: shop.STEPS[4][2], title: 0x515D3645}) == ["Down"]
         assert show({title: 0x738047C9}) == ["A"]
         for help_crc, key in ((0x3B6241BA, "Down"), (0xB6134BEB, "Down"), (0x5763B792, "A")):
             assert show({shop.HELP: help_crc}) == [key]
         for value in (0x22EAB1D8, 0x6D565ED5, 0x16DCA50A, 0x40901F13):
             assert show({shop.TITLE: value}) == ["Right"]
+        if not split:
+            rise = {shop.TITLE: shop.RISE, shop.BALANCE: 0xA2E840EB, shop.TOTAL: shop.EMPTY,
+                    (171, 176, 248, 190): 0x27C727EB, (180, 313, 198, 324): 0x9C3B709B}
+            assert show(rise) == ["A"]
+            box = {shop.TITLE: shop.RISE, shop.BALANCE: 0xA2E840EB, (52, 198, 98, 210): shop.PRICES[150][0]}
+            assert show({**box, (15, 229, 60, 243): 0xDB78F314}) == ["A"]
+            assert show({**box, shop.TOTAL: shop.PRICES[150][1]}) == ["X"]
+            return True
         rise = {shop.TITLE: shop.RISE, shop.BALANCE: 0xB5C18943, shop.TOTAL: shop.EMPTY,
                 (171, 176, 248, 190): 0xFA474109, (180, 313, 198, 324): 0x9C3B709B,
                 (220, 313, 238, 324): 0x9C3B709B}
@@ -366,7 +377,10 @@ def test_reopen_checks_the_two_visible_boxes_and_empty_cart(monkeypatch, price):
         return True
 
     monkeypatch.setattr(shop, "run_window", window)
-    shop.play(None, price, 2000, 2, split=True, reopen=True)
+    if split:
+        shop.play(None, price, 2000, 2, split=True, reopen=True)
+    else:
+        shop.play(None, price, reopen=True)
 
 
 @pytest.mark.parametrize(("price", "split"), [(100, False), (150, False), (150, True)])
@@ -387,8 +401,15 @@ def test_retry_only_on_the_same_pack_or_deck_preview(monkeypatch, price, split):
             inspect(None, 1, image)
             return [call.args[2] for call in press.call_args_list]
 
+        clock.monotonic.return_value = 4
         for _, box, crc, _ in shop.STEPS[:3]:
             assert show({box: crc}) == ["A"]
+        notice = {shop.NOTICE: shop.STEPS[2][2]}
+        assert not show(notice)
+        clock.monotonic.return_value = 7
+        assert not show({shop.NOTICE: shop.STEPS[1][2]})
+        assert show(notice) == ["A"]
+        assert not show(notice)
         title = (55, 197, 196, 211)
         assert show({shop.STORY: shop.STEPS[4][2], title: 0x515D3645}) == ["Down"]
         assert show({title: 0x738047C9}) == ["A"]

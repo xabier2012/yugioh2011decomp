@@ -1001,8 +1001,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     cover packs 6 and 32 with Dragon's Roar. The [collection discount](formats/save.md#discount-a-booster-as-the-collection-grows)
     covers a second boot in melonDS. Both boxes refill and the deck
     stays sold out. [Purchase writeback](formats/save.md#save-booster-counters-by-pack-id)
-    now links from C. Check display limits and the effect of saved
-    counters on a later purchase with a partially owned card pool.
+    now links from C. The [next purchase](formats/save.md#check-the-fifth-card-on-the-next-purchase)
+    can finish the RISE collection with 52 cards acquired. Check
+    display limits and boxes with overlapping card pools.
     The [bar pickup](formats/rpg_ws.md#double-a-handcuffs-dragon-pickup)
     keeps one or two copies through a second boot and field save in
     melonDS. The linked ARM loader checks both saves. The

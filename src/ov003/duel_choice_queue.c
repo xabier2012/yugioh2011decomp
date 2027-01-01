@@ -7,7 +7,6 @@
 #include "ov003/duel_field_value.h"
 
 s32 Duel_FindFieldInstance(s32 instance);
-BOOL Duel_CheckFieldEffectSource(DuelEffectSource *source);
 
 BOOL Duel_QueueCheckedChoices(DuelEffectSource *source, s32 effect, s32 value)
 {

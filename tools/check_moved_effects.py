@@ -90,7 +90,7 @@ def check_alien(m, keep):
     row = m.addr["data_ov003_02279d74"] + 269 * 24
     expect("Alien Infiltrator row", m.word(row), alien)
     entry = m.word(row + 4)
-    expect("move resolver", entry, m.addr["func_ov003_022236b1_unk"] | 1)
+    expect("move resolver", entry, m.addr["Duel_ResolveZoneMove"] | 1)
     m.store(SOURCE, alien | side << 16 | 2 << 24)
     for instance, zone in ((6, 5), (7, 3), (7, 5)):
         m.store(SOURCE + 0xC, instance)

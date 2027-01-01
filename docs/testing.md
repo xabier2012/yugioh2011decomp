@@ -1631,6 +1631,15 @@ monster instead of the permanent DEF control. It checks every node and
 the field head after each turn. The reverse case uses
 `--extra-turns 15 --def-extra-turns 0 --boosts 2` to remove the tail before the head.
 
+For [Alien Infiltrator](shift.md#extend-alien-infiltrators-movement), run
+`python tools/check_zone_move.py build/eur`. After extending its range,
+run `python tools/check_zone_move.py build/eur/mod --distance 2`.
+The ARM test covers five origins, occupied destinations, both sides
+and the other two keys sharing the callbacks. It prepares the query
+state, retries an unanswered prompt and dispatches commands 40 and 60.
+For resolver changes also run `python tools/check_moved_effects.py build/eur`
+to check stale instances and occupied destinations.
+
 For the [field move filter](shift.md#keep-pyramid-energy-on-a-field-move), run
 `python tools/check_moved_effects.py build/eur`. For the edited mod
 use `python tools/check_moved_effects.py build/eur/mod --keep-pyramid`.

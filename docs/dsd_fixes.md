@@ -4080,6 +4080,26 @@ moves the function to 0x02391590 and grows it from 0x370 to 0x37C bytes.
 Check both incoming calls, six outgoing calls and nine data references
 after moving the code.
 
+## Field zone moves in overlay 3
+
+Effect rows 266, 267 and 269 at 0x02279D74 share the Thumb pointers
+at offsets 4 and 20. Recover the resolver at 0x022236B0 (0xA8 bytes)
+and the selector at 0x0223872C (0x90). Its literal at 0x022387B0
+points to the filter at 0x022386F0 (0x3A). Leave two bytes of alignment
+before the selector. Add the missing command 40 helper at 0x021C75DC
+(0x24). This adds one function and 36 bytes to the report denominator.
+
+Decode the following missing Thumb calls from the original overlay.
+The four objects match including all 16 relocation sites.
+
+| Call sites | Destination |
+| --- | --- |
+| 0x021C75FA, 0x02223744 | Duel_QueueCommand |
+| 0x0221C7E8, 0x02236E52, 0x02238774, 0x0223887C | Duel_QueueFieldZone |
+| 0x022236F4 | Duel_CheckFieldEffectSource |
+| 0x0223874E | Duel_RequestFieldTarget |
+| 0x0223875C | Duel_HasFieldSelection |
+
 ## Labeled choices and monster stats in overlay 3
 
 The Pyramid Energy row at 0x022808FC contains the Thumb pointers

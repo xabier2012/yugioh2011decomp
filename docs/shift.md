@@ -4028,6 +4028,44 @@ Both DEF nodes expire at the first turn end. ATK stays at 2900 through
 the fifteenth draw and returns to 2500 at the sixteenth.
 Restore the alias, 0 extra turns and 1 boost, then run `ninja sha1 mod`.
 
+#### Extend Alien Infiltrator's movement
+
+In [duel_zone_filter.c](../src/ov003/duel_zone_filter.c), change
+`ALIEN_MOVE_RANGE` from 1 to 2. This adds destinations two slots away
+for Alien Infiltrator (0x1AF1). The destination must be available
+on the same side. The filter does not check the intervening slot.
+
+| Starting zone | Original choices | Extended choices |
+| --- | --- | --- |
+| 0 | 1 | 1, 2 |
+| 2 | 1, 3 | 0, 1, 3, 4 |
+| 4 | 3 | 2, 3 |
+
+These examples assume all other monster zones are available.
+Effect keys 0x1AEF and 0x1AF0 still use the original distance.
+
+```sh
+python tools/check_zone_move.py build/eur
+# Set ALIEN_MOVE_RANGE to 2.
+ninja mod
+python tools/check_zone_move.py build/eur/mod --distance 2
+# Restore 1.
+ninja sha1 mod
+```
+
+[The selector](../src/ov003/duel_zone_select.c) installs the filter
+for query 9. On confirmation it queues command 40 and saves the side
+and zone. [The resolver](../src/ov003/duel_zone_move.c) rechecks
+the source and destination availability before queuing command 60.
+It trusts the supplied distance. The [ARM check](../tools/check_zone_move.py)
+sets up an active query and checks the moved card and its instance.
+Activation conditions, AI decisions and the on-screen menu remain
+unverified.
+
+With this edit alone the filter grows from 58 to 100 bytes and moves
+from 0x022386F0 to 0x0226C210. Overlay 3 grows by 96 bytes. The pointer
+at 0x022387B0 follows the new Thumb entry.
+
 #### Keep Pyramid Energy on a field move
 
 Set `PYRAMID_ENERGY_KEEP_ON_MOVE` from 0 to 1 in
@@ -4062,8 +4100,8 @@ calls the move producer at 0x021C5C04 and runs the dispatcher. It
 also supplies zone 5 to Alien Infiltrator's effect callback. On return
 to zone 2 the monster has 800 ATK originally and 1000 with the edit.
 A stale instance or occupied destination prevents the move. These
-are supplied choices. The normal destination menu and an in-game
-route across this boundary remain unverified.
+are supplied choices. Alien Infiltrator's selector rejects zone 5
+in both builds. A normal route across this boundary remains unverified.
 
 The original filter checks the low nibble of the type and the source
 key. For types below 6, five keys survive unconditionally. Key 0x0FB6

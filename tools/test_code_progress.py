@@ -347,6 +347,7 @@ def test_title_menu_range():
     ("ov003", 0x0221939C, 0x0221943C),
     ("ov003", 0x02219E78, 0x02219FC8),
     ("ov003", 0x022218B8, 0x022219BC),
+    ("ov003", 0x022236B0, 0x02223758),
     ("ov003", 0x02231E08, 0x02231F50),
     ("ov003", 0x022345F4, 0x022348C0),
     ("ov003", 0x02235604, 0x02235700),
@@ -618,7 +619,7 @@ def test_menu_destinations(module, first, end):
     (0x021C6D90, 0x021C6DD6),
     (0x021C6DD8, 0x021C6E96),
     (0x021C6E98, 0x021C6EBA),
-    (0x021C7600, 0x021C7626),
+    (0x021C75DC, 0x021C7626),
     (0x021C7628, 0x021C7654),
     (0x021CF538, 0x021CF582),
     (0x021CF5BC, 0x021CF612),
@@ -626,6 +627,8 @@ def test_menu_destinations(module, first, end):
     (0x02214DC0, 0x02214DE6),
     (0x021D2148, 0x021D2168),
     (0x021D2094, 0x021D2146),
+    (0x022386F0, 0x0223872A),
+    (0x0223872C, 0x022387BC),
 ])
 def test_thumb_ranges_with_halfword_padding(first, end):
     # Only one halfword of alignment separates adjacent Thumb ranges.

@@ -158,6 +158,10 @@ src/ov003/duel_target_command.c:
     complete
     .text       start:0x021c750c end:0x021c7538
 
+src/ov003/duel_zone_queue.c:
+    complete
+    .text       start:0x021c75dc end:0x021c7600
+
 src/ov003/duel_deck_instance.c:
     complete
     .text       start:0x021c7628 end:0x021c7654
@@ -294,6 +298,10 @@ src/ov003/duel_dreadmaster.c:
     complete
     .text       start:0x022218b8 end:0x022219bc
 
+src/ov003/duel_zone_move.c:
+    complete
+    .text       start:0x022236b0 end:0x02223758
+
 src/ov003/duel_fusion.c:
     complete
     .text       start:0x02231e08 end:0x02231f50
@@ -338,6 +346,14 @@ src/ov003/duel_labeled_option.c:
 src/ov003/duel_effect_attribute.c:
     complete
     .text       start:0x022378e4 end:0x022379b8
+
+src/ov003/duel_zone_filter.c:
+    complete
+    .text       start:0x022386f0 end:0x0223872c
+
+src/ov003/duel_zone_select.c:
+    complete
+    .text       start:0x0223872c end:0x022387bc
 
 src/ov003/duel_graveyard_sides.c:
     complete

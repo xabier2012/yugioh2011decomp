@@ -344,7 +344,8 @@ typedef struct {
     /* 0x3138 */ s32 textTokenCount;
     /* 0x313C */ u32 textTokens[4]; // Span before the query kind. Write limit unknown.
     /* 0x314C */ s32 queryKind;
-    /* 0x3150 */ u8 unk_3150[0x317C - 0x3150];
+    /* 0x3150 */ u8 unk_3150[0x3178 - 0x3150];
+    /* 0x3178 */ s32 selectedSide;
     /* 0x317C */ s32 selectedZone;
 } DuelState;
 

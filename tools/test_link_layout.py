@@ -8,6 +8,7 @@ LAYOUT = """        OV003_TEXT_START = .;
         duel_effect_register.o(.text)
         duel_effect_links.o(.text)
         duel_move_effects.o(.text)
+        duel_zone_filter.o(.text)
         duel_apply_slot_effect.o(.text)
         duel_race_resolver.o(.text)
         duel_field_race.o(.text)

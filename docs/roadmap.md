@@ -234,8 +234,11 @@ runs from the generated AI request to the current ATK or DEF in ARM.
 The [two options](shift.md#double-just-one-pyramid-energy-option) can use different
 numbers of applications, including when only one effect record remains.
 The [field move filter](shift.md#keep-pyramid-energy-on-a-field-move) now links from C.
-The ARM check supplies destination choices. Find a normal duel route
-through the same zone boundary and verify the result on screen.
+The [Alien Infiltrator selector](shift.md#extend-alien-infiltrators-movement) only offers
+monster zones 0–4. The ARM test of the field move filter supplies a
+choice outside that range. Identify a normal route across the boundary
+and check the result on screen. Check activation and AI choice separately
+for the extended movement range.
 A [recorded duel](shift.md#replay-a-direct-attack-with-pyramid-energy)
 covers both choices from the hand through direct damage in ARM and
 shows the ATK difference in a melonDS replay.

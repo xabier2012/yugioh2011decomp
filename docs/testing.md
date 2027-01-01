@@ -1999,8 +1999,21 @@ command 57, the announcement and Laquari's field type.
 Separate calls test both sides, eligibility, empty and positive ties,
 majorities, Solidarity and the independent graveyard vote. The test
 supplies the activation and uses the opening harness with intercepted
-services. A recorded duel reuses its saved reply and cannot exercise
-this decision. Live AI activation remains untested.
+services. A recorded duel reuses its saved reply.
+
+Add `--flute` for the [Dragon list edit](shift.md#change-a-dragon-vote).
+In the staged deal this removes three Dragon votes, giving Dinosaur a
+six-to-three majority. The check covers all 24 entries, the changed
+cards' printed types, both resolution modes and the separate graveyard
+lookup. It also checks a multi-type vote and the same-type tribute rule.
+
+For the [live shop duel](shift.md#watch-narumi-declare-a-type), pass
+`--deck-rom` and a single fixed-deal link. This mode checks the packed
+ARM9 and overlay 5 against the link and compares the NitroFS files with
+the expected deck edit. It supplies the player's inputs in ARM and
+checks the trap before and after the draw on turn three. The AI controls the
+opponent. The check reads the resulting type from both the trap and
+Skull Servant. Use `--save` with a new path for a separate melonDS run.
 
 ## Hand simulation flags
 

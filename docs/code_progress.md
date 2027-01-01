@@ -228,7 +228,8 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x02321F84–0x02321FA8 | Game | [Archfiend's Oath](../src/ov005/duel_ai_oath.c), 36 bytes. Main rule 765 checks the physical side's remaining deck size. |
 | Overlay 5 | 0x02320B38–0x02320BBA | Game | [Rivalry of Warlords](../src/ov005/duel_ai_rivalry.c) combines field type masks. |
 | Overlay 5 | 0x022DADC8–0x022DAE08, 0x023464C0–0x02346638, 0x023466C8–0x02346B8C | Game | Hand size check, candidate preparation and evaluation, [two linked helpers](#hand-searches-and-ai-candidates) and their rule loop. |
-| Overlay 5 | 0x0235AB04–0x0235AFC0 | Game | Three Thumb functions in binary objects. The 608 bytes at 0x0235AB04 build the field type preference mask from card lists. The lookup at 0x0235AD64 serves the graveyard path. |
+| Overlay 5 | 0x0235AB04–0x0235AF78 | Game | [Field and graveyard type votes](shift.md#change-a-dragon-vote), two functions and 1,140 bytes linked from C. The Dragon list at 0x02397630 adds 48 bytes of data. |
+| Overlay 5 | 0x0235AF78–0x0235AFC0 | Game | One Thumb function in a binary object. |
 | Overlay 5 | 0x02390604–0x023907B0 | Game | [AI monster type selection](shift.md#break-a-dna-surgery-tie), two functions and 428 bytes linked from C. |
 | Overlay 5 | 0x023901C0–0x02390530 | Game | [Preliminary effect options](shift.md#prefer-the-second-pyramid-energy-option), one function and 880 bytes linked from C. |
 | Overlay 5 | 0x02390178–0x023901C0, 0x02390530–0x02390604 | Game | [Effect option selection and storage](shift.md#choose-a-fallback-effect-option), three functions and 284 bytes linked from C. |

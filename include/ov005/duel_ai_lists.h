@@ -8,6 +8,7 @@ typedef struct {
     /* 0x02 */ s16 value;
 } DuelAICardPair;
 
+extern const s16 gDuelAIFieldDragonVotes[24];
 extern const DuelAICardPair gDuelAIAttributePreferences[133];
 extern const s16 gDuelAIConditionalCids[34];
 extern const s16 gDuelAIExtraPriorityCids[14];

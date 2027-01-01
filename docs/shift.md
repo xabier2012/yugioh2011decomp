@@ -11038,6 +11038,68 @@ The [mod layout](dsd_fixes.md#field-type-readers-and-rivalry) places
 both at the end of overlay 3 code. Remove both edits, repeat the first
 check and run `ninja sha1`.
 
+#### Change a Dragon vote
+
+In [duel_ai_race_preferences.c](../src/ov005/duel_ai_race_preferences.c),
+replace the second entry of `gDuelAIFieldDragonVotes`, Lord of D.
+(`0x128B`), with The Flute of Summoning Dragon (`0x12CA`). Keep 24
+entries in ascending CID order. Both IDs fit between Dragon Seeker
+and Buster Blader. Leave `DUEL_AI_DNA_HIGH_TIE` at `FALSE`.
+
+```sh
+ninja sha1
+python tools/check_ai_races.py build/eur
+# Change 0x128B to 0x12CA in the Dragon list.
+ninja mod
+python tools/check_ai_races.py build/eur/mod --flute
+# Restore 0x128B.
+ninja sha1 mod
+```
+
+With the normal shop settings, the [staged test](testing.md#check-the-dna-surgery-vote)
+changes a six-to-six tie into a Dinosaur majority. The field type
+lookup also serves hand and Synchro checks. Neither of these two CIDs
+is a Synchro Monster. This edit does not change the cards' printed
+types or the separate graveyard vote. The other 41 lists still come
+from binary objects. Each list can contribute a bit to the vote.
+
+#### Watch Narumi declare a type
+
+Use a private copy of the shop save and an artificial deck that exceeds
+the normal copy limit. Start with the original Dragon list and export
+the decks to a new file.
+
+```sh
+python tools/deck.py export extract/eur/files/Data_arc_pac/deck.pac extract/eur_pac/Data_arc_pac/bin2/card_intid.bin ../votes.jsonl
+```
+
+1. In `rpg024_8_narumi.ydc`, set `main` to ten copies of `"0x128B"`,
+   ten of `"0x1AA6"` and twenty of `"0x1357"`, in that order. Empty both
+   `extra` and `side`.
+2. In [story_duel.c](../src/main/story_duel.c), replace the assignments
+   reading offsets 0x12 and 0x16 with `gDuelSetup.firstTurn = 0;` and
+   `gDuelSetup.shuffleSeed = 44967;`. Keep any other configure options.
+
+```sh
+python tools/configure.py eur --decks ../votes.jsonl
+ninja mod pac
+python tools/check_ai_races.py build/eur/mod --deck-rom build/eur/pac/yugioh2011_eur.nds --save ../votes.sav
+# Play the control before changing the Dragon list to 0x12CA.
+ninja mod pac
+python tools/check_ai_races.py build/eur/mod --deck-rom build/eur/pac/yugioh2011_eur.nds --flute
+```
+
+For each run, open the PAC ROM in melonDS with a fresh copy of the
+same save. Continue the story and duel Narumi at the shop. Draw, Normal
+Summon the third card (Skull Servant) in the center and end the turn.
+Narumi sets a trap. Draw on turn three. Narumi activates DNA Surgery
+and declares Dragon with the original list or Dinosaur with the edit.
+The ten Lord of D. votes disappear, leaving ten Dinosaur votes from
+Tail Swipe. Skull Servant still shows Zombie in its printed text.
+
+Restore the Dragon list, both story assignments and the original
+configure options without the test deck. Run `ninja sha1 mod pac-sha1`.
+
 #### Break a DNA Surgery tie
 
 In [duel_ai_race_rank.c](../src/ov005/duel_ai_race_rank.c), set

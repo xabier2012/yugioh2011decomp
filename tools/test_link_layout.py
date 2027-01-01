@@ -62,6 +62,7 @@ LAYOUT = """        OV003_TEXT_START = .;
         duel_ai_attacker.o(.text)
         duel_ai_effect_mode.o(.text)
         duel_ai_prime_material.o(.text)
+        duel_ai_race_preferences.o(.text)
         duel_ai_selection.o(.text)
         duel_ai_effect_targets.o(.text)
         duel_ai_field_score.o(.text)

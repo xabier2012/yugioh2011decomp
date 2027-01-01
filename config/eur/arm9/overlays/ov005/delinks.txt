@@ -219,6 +219,11 @@ src/ov005/duel_ai_attribute_lookup.c:
     complete
     .text       start:0x0235aae4 end:0x0235ab04
 
+src/ov005/duel_ai_race_preferences.c:
+    complete
+    .text       start:0x0235ab04 end:0x0235af78
+    .rodata     start:0x02397630 end:0x02397660
+
 src/ov005/duel_ai_target_rows.c:
     complete
     .text       start:0x0235c2dc end:0x0235c344

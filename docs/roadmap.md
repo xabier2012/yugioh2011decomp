@@ -173,8 +173,10 @@ and [command 57](shift.md#apply-dna-surgery-to-the-graveyard) link
 from C. [DNA Surgery](shift.md#change-the-type-declared-by-dna-surgery)
 now runs from the opening hand through the shared callback and a recorded
 duel. The [AI type ranking](shift.md#break-a-dna-surgery-tie) links from C.
-A staged ARM request reaches the field through command 57. Recover the
-per-card preferences and test a live AI activation with a custom deck.
+The [per-card preferences](shift.md#change-a-dragon-vote) and the Dragon
+list also link from C. With a custom deck, Narumi sets DNA Surgery and
+declares Dragon or Dinosaur in a live duel. Recover the other vote lists
+and the activation rule.
 The [type mask and Rivalry rule](shift.md#let-laquari-count-as-a-machine)
 link from C. [Field attributes](shift.md#change-field-attributes) now
 drive two linked AI rules. [DNA Transplant](shift.md#change-the-attribute-declared-by-dna-transplant)

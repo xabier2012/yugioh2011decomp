@@ -966,6 +966,13 @@ collection before and after the balance write. Add `--restart --melonds
 path/to/melonDS.exe` to check the paid case across two saves. This path
 uses the original card odds and skips the unrelated cutoff sweep.
 
+For the [simulator shortcuts](formats/race.md#swap-the-simulator-shortcuts),
+use `python tools/check_race_menu.py build/eur/mod --swapped`.
+The original link expects X for equipment and L for records. ARM
+checks the changed keys and the shared edge of the two unchanged
+touch targets. The return checks skip resource teardown and equipment
+application, then verify that a second exit cannot reuse the same marker.
+
 For the [simulator menu](formats/race.md#shorten-the-simulator-countdown),
 run `python tools/check_race_menu.py build/eur` and
 `python tools/check_race_menu.py build/eur/mod --frames 15`.

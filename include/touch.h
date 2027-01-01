@@ -14,6 +14,7 @@
 #define KEY_DOWN (1 << 7)
 #define KEY_R (1 << 8)
 #define KEY_L (1 << 9)
+#define KEY_X (1 << 10)
 #define KEY_MASK 0x2FFF
 
 typedef struct {

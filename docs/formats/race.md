@@ -1612,6 +1612,50 @@ must still contain exactly one copy of each card, 125 DP and six
 cleared variables. This skips driving the race and the separate results
 screen. Restore 10 and run `ninja mod sha1`.
 
+## Swap the simulator shortcuts
+
+Set `RACE_MENU_SWAP_SHORTCUTS` to 1 in
+[race_menu_input.c](../../src/ov032/race_menu_input.c). The action
+determines whether a held key repeats. The artwork and on-screen
+button hints stay unchanged.
+
+| Action | Original | Edited | Behavior |
+| --- | --- | --- | --- |
+| Equipment | X | L | A new press opens overlay 30. |
+| Race records | L | X | A press or repeat opens overlay 33. |
+
+```sh
+python tools/check_race_menu.py build/eur
+# Set RACE_MENU_SWAP_SHORTCUTS to 1.
+ninja mod
+python tools/check_race_menu.py build/eur/mod --swapped
+# Restore 0.
+ninja sha1 mod
+```
+
+The shortcuts are available on pages 0 through 3 during normal input.
+Records take priority if both buttons are pressed together. A touch
+blocks these shortcuts. On page 4, A still confirms the first row.
+Keep the [request functions](../../src/ov032/race_menu_requests.c)
+unchanged when remapping keys. All three touch layouts call them too.
+
+The [ARM replay](../../tools/check_race_menu.py) feeds the button
+registers through `Buttons_Update` and skips the confirmation sound.
+It checks page boundaries, simultaneous presses and row wrapping.
+Separate replays start at each touch test with a supplied release at
+y=164. At x=168 equipment wins, and at x=169 records win. The return
+checks start after resource cleanup and equipment application. Each
+destination consumes its own marker and requests the simulator once.
+
+**Controlled melonDS check.** Use the [status 3 return](#shorten-the-simulator-countdown)
+below to reach the simulator. Release A and let the menu finish fading
+in. Leave the menu requests untouched. On the edited build, press L
+to enter equipment, B to return, then X to open records. The debugger
+reaches `RaceMenu_RequestEquipment` and the overlay 30 entry at
+0x0215D730, then `RaceMenu_Update` again with the equipment marker
+cleared. X reaches `RaceMenu_RequestRecords` and the overlay 33 entry
+at 0x02152320. The DP balance stays unchanged.
+
 ## Shorten the simulator countdown
 
 Set `RACE_MENU_START_FRAMES` in [race_menu.c](../../src/ov032/race_menu.c)
@@ -1636,7 +1680,7 @@ are loader indices. The first matching row wins.
 | --- | --- | --- |
 | Start race | 29, 28 | Start the timer on entry to stage 2. At dispatch set story variable 1 to 3 and set bit 0 of the result flags. |
 | Equipment | 7, 30 | Set the 16-bit return marker at 0x020B913C. |
-| Overlay 33 | 33, 7 | Set bit 0 of the result flags. |
+| Race records | 33, 7 | Set bit 0 of the result flags. |
 | None | Depends on the caller | Return 1. If the alternate flag is set, run the post-duel transition. |
 
 The [ARM replay](../../tools/check_race_menu.py) substitutes the overlay

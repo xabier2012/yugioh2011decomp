@@ -3856,6 +3856,42 @@ kept 8000 LP. Use the ARM cases above to distinguish the two samplers.
 
 Restore `FALSE`, `(-1)` and both story reads, then run `ninja sha1 mod`.
 
+#### Choose a hidden type for Ordeal alone
+
+Set `DUEL_AI_ORDEAL_HIDDEN_CALL` in
+[duel_ai_effect.h](../include/ov005/duel_ai_effect.h) to 1 for Spell.
+Use 0 for Monster, 2 for Trap or the default `(-1)` to share the
+[general rule](#guess-hidden-hand-types-without-reading-cards).
+A continuous reveal still wins. The override skips the random draws
+for this guess, which can change subsequent duel randomness.
+
+```sh
+ninja mod
+python tools/check_hand_guess.py build/eur/mod --ordeal 1
+```
+
+With the three-card hand above and seed 6, Ordeal calls Spell
+without sampling. Ominous still calls Trap and advances the seed.
+With The Eye of Truth active, both return Trap for slot 2 without a
+draw. These comparisons use linked Thumb code with prepared hands.
+
+The call at 0x0238F528 belongs to a larger switch in overlay 5.
+The literal at 0x0238F3F4 is 0x144A. Adding 0xF5 selects card
+0x153F and the branch at 0x0238F1CA reaches 0x0238F522.
+It passes the opposite side and the requested slot to
+`DuelAI_GuessHandCardType`. The edit keeps that entry and sends
+Ominous through `DuelAI_GuessOminousType` with the general rule.
+Both entries use the same reveal and sampling code. The surrounding
+switch at 0x0238F0FC still runs from the original object.
+
+For the [shop duel above](#guess-hidden-hand-types-without-reading-cards),
+keep `DUEL_AI_HIDDEN_HAND_CALL` at `(-1)`, use the same first turn
+and seed and replace `--fixed 1` with `--ordeal 1` when creating a
+fresh save. In melonDS, Dino left the field and the player kept
+8000 LP. The original prediction in that deal left 6300 LP.
+Restore `DUEL_AI_ORDEAL_HIDDEN_CALL` to `(-1)` and both story
+reads, then run `ninja sha1 mod`.
+
 #### Extend Pyramid Energy through the next turn
 
 In [duel_stat_effects.c](../src/ov003/duel_stat_effects.c), set

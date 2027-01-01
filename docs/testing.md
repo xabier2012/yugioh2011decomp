@@ -1570,6 +1570,13 @@ high instance bits, invalid indices without a continuous reveal,
 single choices and a mask that excludes the marked type. It compares
 the result and random seed with Ordeal of a Traveler for both players.
 
+For the [Ordeal override](shift.md#choose-a-hidden-type-for-ordeal-alone), run
+`python tools/check_hand_guess.py build/eur/mod --ordeal 1`.
+The test checks the direct call and Ominous callback, both sides,
+the selected slot, hidden reads, random bounds and final seed.
+Use `--fixed` or `--blind` alongside `--ordeal` if you also change
+the general prediction. Continuous reveals still take precedence.
+
 For [continuous hand visibility](shift.md#change-which-card-reveals-both-hands),
 use `python tools/check_card_preview.py build/eur build/eur/shift-ov003 --hand-visibility bell`.
 Use `build/eur/mod --hand-visibility jurassic` for the replacement.

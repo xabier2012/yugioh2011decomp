@@ -43,7 +43,7 @@ def forecast(hand, seed, blind):
     return sorted(categories)[index] if hand else 2, seed, bounds, list(range(known))
 
 
-def check_marks(m, side, enabled, blind, fixed, bounds, requests):
+def check_marks(m, side, enabled, blind, fixed, ordeal, bounds, requests):
     """Only Ominous may use the selected card's instance mark."""
     player = m.players + side * STRIDE
     node = m.addr["data_ov003_0229d33c"] + 10
@@ -84,8 +84,9 @@ def check_marks(m, side, enabled, blind, fixed, bounds, requests):
                 paths.append((ORDEAL, (1 - side, 0x153F, index)))
             for name, args in paths:
                 use_mark = enabled and name == DECLARATION and exact
-                if use_mark or fixed is not None:
-                    answer, final, draws = category if use_mark else fixed, 1, []
+                override = ordeal if name == ORDEAL and ordeal is not None else fixed
+                if use_mark or override is not None:
+                    answer, final, draws = category if use_mark else override, 1, []
                 else:
                     answer, final, draws, _ = forecast(hand, 1, blind)
                 requests.clear()
@@ -266,14 +267,16 @@ def check_declarations(m, preferred):
         m.store(address, value)
 
 
-def check(root, cards, blind, fixed, marks, preferred, second):
+def check(root, cards, blind, fixed, marks, preferred, second, ordeal=None):
     m = open_ai(root, cards)
     check_preliminary(m, second)
     check_declarations(m, preferred)
     row = m.addr["data_ov005_02399f6c"] + 5 * 8
     expect("Ominous row", (m.word(row), m.word(row + 4)), (0x1519, m.addr[OMINOUS] | 1))
+    ominous_guess = "DuelAI_GuessOminousType" if ordeal is not None else GUESS
+    predictors = {m.addr[GUESS], m.addr[ominous_guess]}
     if not marks:
-        expect("Ominous tail call", m.word(m.addr[OMINOUS] + 0x10), m.addr[GUESS] | 1)
+        expect("Ominous tail call", m.word(m.addr[OMINOUS] + 0x10), m.addr[ominous_guess] | 1)
         expect("Ominous dispatch", m.word(m.addr[OMINOUS] + 0x14), m.addr["gDuelEffectDispatch"])
     site = m.addr[ORDEAL] + 0x42C
     expect("Ordeal call", destination("thumb_call", site, m.word(site)), m.addr[GUESS])
@@ -281,7 +284,7 @@ def check(root, cards, blind, fixed, marks, preferred, second):
     bounds, requests, reads = [], [], []
 
     def observe(cpu, pc, size, data):
-        if pc == m.addr[GUESS]:
+        if pc in predictors:
             # The Ominous dispatcher may inspect the hand before asking for a type.
             reads.clear()
             requests.append((cpu.reg_read(UC_ARM_REG_R0), cpu.reg_read(UC_ARM_REG_R1)))
@@ -291,8 +294,8 @@ def check(root, cards, blind, fixed, marks, preferred, second):
     def observe_card(cpu, access, addr, size, value, data):
         reads.append((addr - hand_start) // 4)
 
-    for name in (GUESS, "Duel_RandomBelow"):
-        m.cpu.hook_add(UC_HOOK_CODE, observe, begin=m.addr[name], end=m.addr[name])
+    for address in predictors | {m.addr["Duel_RandomBelow"]}:
+        m.cpu.hook_add(UC_HOOK_CODE, observe, begin=address, end=address)
     for side in (0, 1):
         player = m.players + side * STRIDE
         hand_start = player + 0x124
@@ -328,11 +331,16 @@ def check(root, cards, blind, fixed, marks, preferred, second):
                             result = m.call(name, *args)
                             label = f"{name}, side {side}, {hand}, visible {visible}, index {index}, seed {initial}"
                             expect(label + " request", requests, [(side, index)])
-                            expect(label, (result, m.word(seed_address), bounds, reads), expected)
+                            # The direct empty-hand probe uses Ordeal's entry as well.
+                            answer = expected
+                            if not visible and name in (ORDEAL, GUESS) and ordeal is not None:
+                                answer = ordeal, initial, [], []
+                            expect(label, (result, m.word(seed_address), bounds, reads), answer)
         m.cpu.hook_del(watch)
         m.cpu.mem_write(eye, bytes(20))
-        check_marks(m, side, marks, blind, fixed, bounds, requests)
-    print(f"{root} OK: fallback {preferred}, Pyramid second {second}, blind {blind}, fixed {fixed}, marks {marks}")
+        check_marks(m, side, marks, blind, fixed, ordeal, bounds, requests)
+    print(f"{root} OK: fallback {preferred}, Pyramid second {second}, blind {blind}, fixed {fixed}, "
+          f"marks {marks}, Ordeal {ordeal}")
 
 
 def main():
@@ -343,6 +351,7 @@ def main():
     mode.add_argument("--blind", action="store_true", help="expect no card reads in hidden hands")
     parser.add_argument("--pyramid-second", action="store_true", help="prefer option 1 for Pyramid Energy with mask 3")
     parser.add_argument("--fallback", type=int, choices=range(4), default=0, help="preferred fallback option")
+    parser.add_argument("--ordeal", type=int, choices=range(3), help="override only Ordeal's hidden declaration")
     parser.add_argument("--ominous-marks", action="store_true", help="expect Ominous to use individual reveal marks")
     parser.add_argument("--save", type=Path, help="create a private shop save with Skull Servant and Ordeal of a Traveler")
     args = parser.parse_args()
@@ -350,7 +359,7 @@ def main():
         parser.error("--save needs a single link")
     for root in args.links:
         _, cards, _ = read_opening(root / "yugioh2011_eur.nds")
-        check(root, cards, args.blind, args.fixed, args.ominous_marks, args.fallback, args.pyramid_second)
+        check(root, cards, args.blind, args.fixed, args.ominous_marks, args.fallback, args.pyramid_second, args.ordeal)
     if args.save:
         from check_melonds_shop import start
         from check_replay_decks import Slot

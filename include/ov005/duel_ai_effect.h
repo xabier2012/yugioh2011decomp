@@ -41,7 +41,16 @@ s32 DuelAI_ChoosePreliminaryOption(DuelEffectSource *source, u32 mask);
 s32 DuelAI_SelectEffectOption(DuelEffectSource *source, u32 mask);
 s32 DuelAI_RecordEffectOption(DuelEffectSource *source, u32 mask);
 s32 DuelAI_ChooseDeclaration(DuelEffectSource *source, u32 mask);
+// Override only Ordeal of a Traveler. -1 shares the normal hand predictor with Ominous.
+#define DUEL_AI_ORDEAL_HIDDEN_CALL (-1)
+#if DUEL_AI_ORDEAL_HIDDEN_CALL < -1 || DUEL_AI_ORDEAL_HIDDEN_CALL > 2
+#error DUEL_AI_ORDEAL_HIDDEN_CALL must be -1, 0, 1 or 2
+#endif
+
 s32 DuelAI_GuessHandCardType(s32 side, s32 index);
+#if DUEL_AI_ORDEAL_HIDDEN_CALL >= 0
+s32 DuelAI_GuessOminousType(s32 side, s32 index);
+#endif
 s32 DuelAI_CallOminousType(const DuelEffectSource *source, s32 cid, u32 mask);
 u32 DuelAI_CompareEffectDetails(const DuelAIEffectDetails *next, const DuelAIEffectDetails *best);
 

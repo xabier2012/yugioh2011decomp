@@ -217,7 +217,8 @@ modes populate the signed setup percentage and how tag duels select
 the active participant.
 A [minimum advantage](shift.md#set-a-minimum-damage-advantage)
 lets the full score decide close calls. Both [hand type declarations](shift.md#guess-hidden-hand-types-without-reading-cards)
-now share a C predictor. The Ominous Fortunetelling callback can
+share a C predictor. [Ordeal of a Traveler](shift.md#choose-a-hidden-type-for-ordeal-alone)
+can override the hidden call independently. The Ominous Fortunetelling callback can
 [use an individual reveal mark](shift.md#use-individual-reveal-marks-for-ominous-fortunetelling).
 The [declaration fallback](shift.md#choose-a-fallback-effect-option)
 and the choice stored in the effect request are linked from C.
@@ -231,7 +232,7 @@ registration paths now link from C. The double bonus checks capacity
 per slot at dispatch. The original free-node scan remains unbounded
 for ordinary registrations. Recover the turn cleanup routine in C,
 identify the defended slot field at +6 and reproduce expiration in melonDS.
-Recover the Ordeal branch at 0x0238F0FC and reproduce a live Ominous
+Recover the full switch at 0x0238F0FC and reproduce a live Ominous
 request with an active mark. The [battle status filter](shift.md#adjust-the-battle-status-filter)
 and its cache now link from C. Find a live attack with a positive
 filter value and recover the evaluator at 0x022DFBA8. Identify the 0x18E5 branch

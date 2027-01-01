@@ -27,5 +27,9 @@ s32 DuelAI_CallOminousType(const DuelEffectSource *source, s32 cid, u32 mask)
         }
     }
 #endif
+#if DUEL_AI_ORDEAL_HIDDEN_CALL >= 0
+    return DuelAI_GuessOminousType(side, index);
+#else
     return DuelAI_GuessHandCardType(side, index);
+#endif
 }

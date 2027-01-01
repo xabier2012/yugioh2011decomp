@@ -95,6 +95,7 @@ LAYOUT = """        OV003_TEXT_START = .;
         OV011_TEXT_END = .;
         OV029_TEXT_START = .;
         race_start.o(.text)
+        race_input.o(.text)
         race.o(.text)
         . = ALIGN(4);
         OV029_TEXT_END = .;

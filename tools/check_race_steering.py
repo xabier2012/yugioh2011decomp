@@ -526,7 +526,8 @@ def check_input(cpu, addr, context, driver, call, prepare, mode):
 
 
 def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, pitch_scale=None, driver_cues=None,
-                   controls=None, chip=None, course5_pitch=False, course_steering=None, bonus_controllers=(7,)):
+                   controls=None, chip=None, course5_pitch=False, course_steering=None, bonus_controllers=(7,),
+                   start_cost=1):
     state = addr["gRaceState"]
     options = addr["data_ov029_02180180"]
     source = addr["data_020b6d90"]
@@ -693,17 +694,48 @@ def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, 
             lines = context + 0x5678
             store(lines, 0x80)
             cpu.mem_write(addr["data_ov028_0215b928"] + 4, struct.pack("<H", 1))
-            for elapsed in range(1, duration + 2):
-                remaining = max(0, duration - elapsed)
+
+            def step(read_input=1):
                 store(driver + 0x1C0, 0)
                 cpu.reg_write(UC_ARM_REG_R0, context)
-                cpu.reg_write(UC_ARM_REG_R1, 1)
+                cpu.reg_write(UC_ARM_REG_R1, read_input)
                 cpu.reg_write(UC_ARM_REG_SP, 0x023F0000)
                 cpu.emu_start(block, block + 0x188, count=200000)
                 expect("after player speed", cpu.reg_read(UC_ARM_REG_PC), block + 0x188)
-                expect("remaining start boost", word(driver + 0x54C), remaining)
+                return word(driver + 0x54C)
+
+            for elapsed in range(1, (duration + start_cost - 1) // start_cost + 2):
+                remaining = max(0, duration - elapsed * start_cost)
+                expect("remaining start boost", step(), remaining)
                 expect("speed lines", word(lines), 0xA0 if remaining > 0 else 0x80)
                 expect("first increment", word(driver + 0x1C0), 528 if remaining > 0 else 33)
+
+            # The native decrement clears the line bit even on a partial final step.
+            for timer in sorted({-1, 0, 1, start_cost - 1, start_cost, min(start_cost + 1, 0x7FFFFFFF), 0x7FFFFFFF}):
+                store(driver + 0x54C, timer & 0xFFFFFFFF)
+                store(lines, 0xA0 if timer > 0 else 0x80)
+                remaining = max(0, timer - start_cost) if timer > 0 else timer
+                expect(f"timer from {timer}", step(), remaining)
+                expect("unrelated line flags preserved", word(lines), 0xA0 if remaining > 0 else 0x80)
+
+            # Input suppression and AI control skip the player reader but still spend the native tick.
+            flags = word(driver + 0x56C)
+            for read_input, bits, control in ((0, 0, -1), (1, 4, -1), (1, 8, -1), (1, 0, 1)):
+                store(driver + 0x54C, 3)
+                store(driver + 0x56C, (flags | bits) & 0xFFFFFFFF)
+                store(driver + 0x570, control & 0xFFFFFFFF)
+                expect("native cost without player input", step(read_input), 2)
+                expect("lines remain active", word(lines), 0xA0)
+            store(driver + 0x56C, flags & 0xFFFFFFFF)
+            store(driver + 0x570, 0xFFFFFFFF)
+            store(lines, 0x80)
+
+            # A second player reader must not charge the first rider or its own timer.
+            other = driver + 0x1000
+            store(context + 0x17C, other)
+            store(other + 0x54C, 3)
+            call("Race_ReadPlayerKeys", context, 1)
+            expect("second rider", (word(other + 0x54C), word(driver + 0x54C)), (3, 2))
 
             # Isolate the index guard with a synthetic timer on driver 1.
             store(driver + 0x54C, 1)
@@ -715,7 +747,8 @@ def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, 
             cpu.emu_start(block + 0x130, block + 0x188, count=200000)
             expect("after rival speed", cpu.reg_read(UC_ARM_REG_PC), block + 0x188)
             expect("rival skips decrement", (word(driver + 0x54C), word(lines), word(driver + 0x1C0)), (1, 0x80, 528))
-            print(f"Start boost: {duration} ticks, normal acceleration on 1 -> 0, rival timer unchanged")
+            print(f"Start boost: {duration} ticks, player cost {start_cost}, normal acceleration at zero, "
+                  "rival timer unchanged")
 
     def check_chips():
         strong = chip == "strong"
@@ -1217,14 +1250,17 @@ def main():
     edits.add_argument("--quick-start", action="store_true", help="expect KPC-200 first acceleration 0.03")
     edits.add_argument("--raised-capacity", action="store_true", help="expect Beta Frame I load capacity 100")
     edits.add_argument("--slow", action="store_true", help="expect Beta Frame I steering step 0.125")
+    parser.add_argument("--start-cost", type=int, help="expected player cost per input update with --chip early or short")
     args = parser.parse_args()
+    if args.start_cost is not None and (args.chip not in ("early", "short") or not 1 <= args.start_cost <= 0x7FFFFFFF):
+        parser.error("--start-cost requires --chip early or short and a positive signed 32-bit value")
     for root in args.links:
         files = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
         check = partial(check_steering, slow=args.slow, raised=args.raised_capacity,
                         quick=args.quick_start, boost=args.boost, jet=args.jet, surface=args.surface,
                         pitch_scale=args.pitch_scale, driver_cues=args.driver_cues, controls=args.controls,
                         chip=args.chip, course5_pitch=args.course5_pitch, course_steering=args.course_steering,
-                        bonus_controllers=args.bonus_controllers)
+                        bonus_controllers=args.bonus_controllers, start_cost=args.start_cost or 1)
         check_archive(root, files[race_road.ARCHIVE], first_course=check,
                       surface="slow" if args.surface == "gentle" else args.surface)
         if args.chip in ("rapid", "early", "short"):

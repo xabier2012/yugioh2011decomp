@@ -3487,6 +3487,18 @@ signed words in 0x021793E8–0x021793F8. In the [early start mod](formats/race.m
 the resized function moves to the end of overlay 29 text. The
 original slot stays reserved to keep neighboring code in place.
 
+### Overlay 29 race input growth
+
+The [player start boost cost](formats/race.md#change-the-start-boost-cost-during-player-input)
+can grow `race_input.o`. Keep its original 0x8C-byte slot at
+0x0217327C–0x02173308 reserved when moving the three functions.
+The ARM calls at 0x02171038 and 0x02171048 must reach the player
+and opponent readers respectively. Within the unit, check the
+calls originally at 0x02173298 and 0x021732DC and the pointers
+to the course and held buttons at 0x021732E4 and 0x02173304.
+With the early start and a cost of 100 the input unit follows
+`race_start.o` at 0x02177818. No relocation changes were needed.
+
 ## Overlay 5 attacker selection
 
 The stock linker layout masks 46 missing Thumb calls to 0x02307A60.

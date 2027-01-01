@@ -661,6 +661,53 @@ Restore the chip ID and the early start option to 0. Run
 `ninja sha1 mod` and
 `python tools/check_race_steering.py build/eur/mod --chip stock`.
 
+### Change the start boost cost during player input
+
+Set `RACE_PLAYER_START_BOOST_COST` in
+[race_input.c](../../src/ov029/race_input.c) to the number of ticks
+to spend when the race reads driver 0's controls. The default is 1.
+Use a positive signed 32-bit integer. This setting applies on every
+such read, even with no button held. It does not change the initial
+timer, countdown, input window or manual booster.
+
+With 360 ticks and a cost of 100, four consecutive player updates
+give the following results. The ARM check resets speed to zero
+before each sample on Toru's Rapid Chip I loaner.
+
+| Remaining before | Remaining after | Speed lines | First speed increment |
+| ---: | ---: | --- | ---: |
+| 360 | 260 | On | 528 |
+| 260 | 160 | On | 528 |
+| 160 | 60 | On | 528 |
+| 60 | 0 | Off | 33 |
+
+The reader spends up to 99 extra ticks and leaves at least one
+for the [original decrement](#shorten-the-start-boost). That last
+tick turns off the speed lines before the speed calculation. A
+missed start stays at −1. When input is suppressed or driver 0
+uses the opponent reader, a positive timer still loses one tick.
+Other drivers skip the player cost and the native decrement.
+
+For a comparison, equip chip 13 and enable
+[early starts](#hold-a-from-the-starting-line) on both links.
+Leave `RACE_START_BOOST_TICKS` at 360 and start with cost 1.
+
+```sh
+ninja mod
+python tools/check_race_steering.py build/eur/mod --chip early
+# Copy the ROM, arm9.o.xMAP and build subdirectory from build/eur/mod
+# to a new private directory named ../normal-cost.
+# Change only RACE_PLAYER_START_BOOST_COST to 100.
+ninja mod
+python tools/check_race_steering.py build/eur/mod --chip early --start-cost 100
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur/mod --start-boost-link ../normal-cost
+```
+
+Check the timer on Toru's first straight. At one and two seconds
+the lines should be gone at cost 100 and visible at cost 1.
+Restore cost 1, chip 0 and early start 0. Run `ninja sha1 mod`
+and `python tools/check_race_steering.py build/eur/mod --chip stock`.
+
 ### Shorten the start boost
 
 Set `RACE_START_BOOST_TICKS` in [race_start.c](../../src/ov029/race_start.c)

@@ -155,6 +155,7 @@ MOVABLE_TEXT = {
     "trade_rewards.o": ("OV008", 0x2C),
     "password_access.o": ("OV011", 0xD8),
     "race_start.o": ("OV029", 0xF4),
+    "race_input.o": ("OV029", 0x8C),
 }
 
 

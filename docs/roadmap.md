@@ -1322,8 +1322,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     The [Rapid Chip countdown](formats/race.md#change-the-rapid-chip-start-window)
     and its four deadlines link from C. The [start boost timer](formats/race.md#shorten-the-start-boost)
     returns to ordinary acceleration on the update that clears
-    the speed lines. The decrement and speed calculation still
-    reside in original objects.
+    the speed lines. The [cost during player input](formats/race.md#change-the-start-boost-cost-during-player-input)
+    can now vary independently of the starting duration. Recover the
+    native decrement for updates that skip input and the speed calculation.
     [Road effects](formats/race.md#boost-the-opening-road)
     now link from C. Trace the route choices on courses 3 and 4.
     Three [course steering factors](formats/race.md#change-steering-by-course)

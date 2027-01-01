@@ -6,6 +6,13 @@
 
 #define RACE_AUTO_ACCELERATE 0
 
+// Total cost on updates that read driver zero's controls, including the native tick.
+#define RACE_PLAYER_START_BOOST_COST 1
+
+#if RACE_PLAYER_START_BOOST_COST < 1 || RACE_PLAYER_START_BOOST_COST > 0x7FFFFFFF
+#error RACE_PLAYER_START_BOOST_COST must be a positive signed 32-bit value
+#endif
+
 extern s32 data_ov029_0217ded4;
 u16 func_ov029_02172abc(RaceContext *context, s32 index);
 
@@ -38,4 +45,17 @@ void Race_ReadPlayerKeys(RaceContext *context, s32 index)
     }
 #endif
     context->drivers[index]->keys = keys;
+
+#if RACE_PLAYER_START_BOOST_COST > 1
+    // Leave the last tick to the race update so it also clears the speed lines.
+    if (index == 0) {
+        RaceDriver *driver = context->drivers[index];
+
+        if (driver->startBoost > RACE_PLAYER_START_BOOST_COST) {
+            driver->startBoost -= RACE_PLAYER_START_BOOST_COST - 1;
+        } else if (driver->startBoost > 1) {
+            driver->startBoost = 1;
+        }
+    }
+#endif
 }

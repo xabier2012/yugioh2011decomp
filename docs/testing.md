@@ -999,6 +999,14 @@ the countdown, keys, settings and save flags. It checks all 16
 rank selections, the first and last accepted updates, cancellation,
 the course 5 bypass and the first speed increment.
 
+For the [player input cost](formats/race.md#change-the-start-boost-cost-during-player-input),
+use `python tools/check_race_steering.py build/eur/mod --chip early --start-cost 100`
+with chip 13, early start and a 360-tick timer. The cost option also
+accepts `--chip short` for the four-tick setup. The ARM check covers
+a partial final step, the line bit, normal acceleration on expiry,
+input suppression, AI control and a second rider. Compare against
+the same link at cost 1 with the faster expiry first in melonDS.
+
 To [shorten the start boost](formats/race.md#shorten-the-start-boost), keep chip 13 and early
 starts enabled in both builds. Use `--chip early` for 360 ticks and
 `--chip short` for 4. Run `python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur/mod --start-boost-link ../long-start`

@@ -319,7 +319,7 @@ def test_controller_table(selected, variants):
     ("driver_cues", "stock"), ("driver_cues", "swap"), ("driver_cues", "swap-impact"),
     ("driver_cues", "fade-crash"), ("driver_cues", "fade-alt"), ("driver_cues", "fade-both"),
     ("chip", "stock"), ("chip", "loaner"), ("chip", "strong"),
-    ("chip", "rapid"), ("chip", "early"), ("chip", "short"),
+    ("chip", "rapid"), ("chip", "early"), ("chip", "short"), ("start_cost", 100),
     ("course_steering", "stock"), ("course_steering", "slow"),
     ("controls", "stock"), ("controls", "brake"), ("controls", "drag"),
 ])
@@ -330,6 +330,8 @@ def test_rider_link(monkeypatch, tmp_path, option, value):
     monkeypatch.setattr(steering, "check_steering", replay)
     monkeypatch.setattr(steering, "check_archive", lambda root, data, **kw: kw["first_course"]("cpu", "map", "road"))
     flags = ["--" + option.replace("_", "-")]
+    if option == "start_cost":
+        flags[:0] = ["--chip", "early"]
     if isinstance(value, list):
         flags.extend(map(str, value))
     elif value is not True:
@@ -337,11 +339,21 @@ def test_rider_link(monkeypatch, tmp_path, option, value):
     monkeypatch.setattr(sys, "argv", ["check", str(tmp_path), *flags])
     steering.main()
     expected = {"pitch_scale": None, "driver_cues": None, "controls": None, "chip": None,
-                "course5_pitch": False, "course_steering": None, "bonus_controllers": (7,)}
+                "course5_pitch": False, "course_steering": None, "bonus_controllers": (7,), "start_cost": 1}
+    if option == "start_cost":
+        expected["chip"] = "early"
     expected[option] = value
     replay.assert_called_once_with("cpu", "map", "road", slow=False, raised=False, quick=False,
                                    boost=None, jet=None, surface=None, **expected)
     monkeypatch.setattr(sys, "argv", [*sys.argv, "--quick-start"])
+    with pytest.raises(SystemExit) as exc:
+        steering.main()
+    assert exc.value.code == 2
+
+
+@pytest.mark.parametrize("chip,cost", [("stock", 2), ("early", 0), ("short", -1), ("early", 0x80000000)])
+def test_invalid_start_cost(monkeypatch, chip, cost):
+    monkeypatch.setattr(sys, "argv", ["check", "link", "--chip", chip, "--start-cost", str(cost)])
     with pytest.raises(SystemExit) as exc:
         steering.main()
     assert exc.value.code == 2

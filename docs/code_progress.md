@@ -281,6 +281,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 29 | 0x0217AB9C–0x0217ABF0 | Game | Three [steering tables](../src/ov029/steering_factors.c) link 84 bytes from C. [Change steering by course](formats/race.md#change-steering-by-course) without changing the frame. |
 | Overlay 29 | 0x0217327C–0x02173308, 0x0217AC30–0x0217AC80 | Game | [Player and opponent input](../src/ov029/race_input.c) and [speed factors](../src/ov029/speed_factors.c) link from C. Three functions in 140 bytes and 80 bytes of data. |
 | Overlay 29 | 0x0217772C–0x0217775C, 0x021778F0–0x02177908 | Game | The [entry costs](../src/ov029/contact_entry.c) and [repeat costs and intervals](../src/ov029/contact_repeat.c) link from C. The [contact test](formats/race.md#change-contact-costs) runs the original loops at 0x02171620 and 0x021628D8 with prepared registers. |
+| Overlay 29 | 0x02170F2C–0x02171D48 | Game | The [race update](#race-input-and-relative-motion) selects the input reader, consumes the last start boost tick and calls the speed update. The 3,612 bytes remain in the original object. |
 | Overlay 29 | 0x0217049C–0x02170AC8 | Game | The speed and [steering update](formats/race.md#slow-the-steering-of-one-frame) reads driver input, consumes [boost charges](formats/race.md#change-manual-boost), applies surface effects and clamps steering. The 1,580 ARM bytes remain in the original object. |
 | Overlay 29 | 0x02176610–0x0217682C | Game | Two [hazard handlers](../src/ov029/race_hazards.c), 540 ARM bytes, link from C. Calls at 0x0217762C and 0x02177640. [Type 8](formats/race.md#change-type-8-damage-and-duration) snapshots the rider transform for the display update at 0x02162678. |
 | Overlay 29 | 0x02176484–0x02176610 | Game | Three [contact handlers](../src/ov029/race_patches.c), 396 ARM bytes, link from C. The dispatcher calls them at 0x021775F0, 0x02177604 and 0x02177618. The [type 4 check](formats/race.md#disable-only-the-type-4-slowdown) preserves a penalty already set by a slow road. |
@@ -3184,6 +3185,15 @@ the driver's keys and skips the AI on course 5. The [speed update](formats/race.
 reads the keys at 0x0217049C. At 0x0216E0A0 the movement code
 multiplies the driver's direction by speed at +0x1C0 and adds the
 result to the X and Z coordinates.
+
+The [start boost cost](formats/race.md#change-the-start-boost-cost-during-player-input)
+uses the call at 0x02171038 in overlay 29. This is the only direct
+call to the player reader. The original loop at 0x02170F2C skips
+that reader if input is disabled, either bit 2 or 3 at driver +0x56C
+is set or the control field at +0x570 differs from −1. At 0x0217105C
+it still spends one tick from a positive timer at +0x54C for driver
+0. Expiry clears bit 0x20 at context +0x5678 before the speed call
+at 0x021710B0. The loop remains in the original object.
 
 Course 5 enforces a minimum of 0xD000 after the speed update.
 At 0x021711B8, A without B adds 0x2000 to context +0xE884 up to

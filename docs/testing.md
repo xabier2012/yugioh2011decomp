@@ -966,6 +966,13 @@ collection before and after the balance write. Add `--restart --melonds
 path/to/melonDS.exe` to check the paid case across two saves. This path
 uses the original card odds and skips the unrelated cutoff sweep.
 
+For the [simulator menu](formats/race.md#shorten-the-simulator-countdown),
+run `python tools/check_race_menu.py build/eur` and
+`python tools/check_race_menu.py build/eur/mod --frames 15`.
+The check follows the status 3 callback into overlay 32, counts sound
+updates before cleanup and checks seven exit cases including conflicting
+requests. It stops before the next destination runs.
+
 To check the [course 5 screen bypass](formats/race.md#skip-the-results-screen-on-a-course-5-story-win),
 use `--pair --pickup-dp 10` on the original link and add `--direct` on
 the edited link. Both exercise the race close and queued results callback.

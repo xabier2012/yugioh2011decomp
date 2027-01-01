@@ -1342,6 +1342,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     The [course 5 screen switch](formats/race.md#skip-the-results-screen-on-a-course-5-story-win)
     keeps the payment in the script. ARM now follows the race close and
     queued callback with the report in shared memory.
+    Overlay 32's [simulator menu](formats/race.md#shorten-the-simulator-countdown)
+    links its dispatcher from C. The status 3 return, start timer and
+    competing exit requests have ARM checks. The input and cleanup
+    stages still run from the original binary.
     The separate [mode 5 award](formats/race.md#change-the-results-screen-award)
     and formatter link from C. Trace the normal entry and exit of this
     screen and replay the original story route from `lan03`.

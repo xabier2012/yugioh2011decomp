@@ -152,7 +152,9 @@ typedef struct {
     /* 0x038 */ u32 unk_38;
     /* 0x03C */ u8 unk_03C[0xB00 - 0x3C];
     /* 0xB00 */ DuelSetup duelSetup;
-    /* 0x12E8 */ u8 unk_12E8[0x14B8 - 0x12E8];
+    /* 0x12E8 */ u8 unk_12E8[0x14B4 - 0x12E8];
+    /* 0x14B4 */ u32 showRaceResults : 1; // Also addressed through DisplayEffects and data_020b9140.
+    /* 0x14B4 */ u32 unk_14B4 : 31;
     /* 0x14B8 */ u8 raceObject0Count;
     /* 0x14B9 */ u8 raceObject1Count;
     /* 0x14BA */ u8 unk_14BA[0x14CC - 0x14BA];
@@ -207,8 +209,9 @@ typedef struct {
     /* 0x28 */ void (*frameCallback)(void);
     /* 0x2C */ u16 postDuelMode;
     /* 0x2E */ u16 alternateOverlay18;
-    /* 0x30 */ u32 unk_30;
-    /* 0x34 */ u32 unk_34 : 1;
+    /* 0x30 */ u16 returnToRaceMenu;
+    /* 0x32 */ u16 unk_32;
+    /* 0x34 */ u32 showRaceResults : 1;
     /* 0x34 */ u32 alternateResult : 1;
     /* 0x38 */ u16 unk_38;
     /* 0x3A */ u16 racePickupValue;

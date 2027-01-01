@@ -854,7 +854,7 @@ MENU_ROUTES = (
     (7, 38, "func_ov038_0214ccdc"),
     (7, 30, "func_ov030_0215d780"),
     (7, 23, "func_ov023_0214cd00"),
-    (32, 0xFFFFFFFF, "func_ov032_02161338"),
+    (32, 0xFFFFFFFF, "RaceMenu_Update"),
     (25, 7, "func_ov025_0214d328"),
     (7, 8, "func_ov008_0215096c"),
     (7, 18, "func_ov018_0214e1f4"),

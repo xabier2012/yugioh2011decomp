@@ -1612,6 +1612,54 @@ must still contain exactly one copy of each card, 125 DP and six
 cleared variables. This skips driving the race and the separate results
 screen. Restore 10 and run `ninja mod sha1`.
 
+## Shorten the simulator countdown
+
+Set `RACE_MENU_START_FRAMES` in [race_menu.c](../../src/ov032/race_menu.c)
+to 15 to halve the wait between completing the race selection and
+starting menu cleanup. The timer belongs to the sound system. Changing
+this call leaves the in-race time limit and the other menu exits alone.
+
+```sh
+python tools/check_race_menu.py build/eur
+# Change RACE_MENU_START_FRAMES from 30 to 15.
+ninja mod
+python tools/check_race_menu.py build/eur/mod --frames 15
+# Restore 30.
+ninja sha1 mod
+```
+
+A report with status 3 sends overlay 34 back to the simulator. The menu
+runs three stages and then checks these requests in order. The numbers
+are loader indices. The first matching row wins.
+
+| Menu request | Next indices | Other effects |
+| --- | --- | --- |
+| Start race | 29, 28 | Start the timer on entry to stage 2. At dispatch set story variable 1 to 3 and set bit 0 of the result flags. |
+| Equipment | 7, 30 | Set the 16-bit return marker at 0x020B913C. |
+| Overlay 33 | 33, 7 | Set bit 0 of the result flags. |
+| None | Depends on the caller | Return 1. If the alternate flag is set, run the post-duel transition. |
+
+The [ARM replay](../../tools/check_race_menu.py) substitutes the overlay
+load, the input stage outcome and audio library calls. It runs the
+game's countdown, stops before releasing graphics resources and tests
+dispatch separately. The saved profile and variables 16 through 21 stay
+intact through dispatch. This check ends before the destination starts
+and does not cover subsequent payments in a story script.
+
+**Controlled melonDS check.** With a disposable save, reach the
+[opening straight](../../tools/check_melonds_race.py) on course 1.
+In the debugger copy the race settings' elapsed ticks at +0x10 to the
+limit at +0x18. At entry to `func_ov034_0215d220`, set the report status
+at `data_020b6d90 + 0xC` to 3 with the screen bit clear. Wait for
+`RaceMenu_Update` and the input stage. At `func_ov032_02161140 + 0x94`,
+set the words at `gRaceMenuRequests + 4` and `+8` to 1 to complete the
+stage. Clear the second word at `RaceMenu_Update + 0x24`, before it
+starts the timer. With the edit, `gSoundTimer.frames` reads 15 at
+`RaceMenu_Update + 0x58`, 14 at the first cleanup poll and zero at
+`func_ov032_02161210 + 0x20`. The balance stays unchanged. These offsets
+apply to the same-size timer edit. This forces the selection and stops
+at cleanup, before the next race.
+
 ## Skip the results screen on a course 5 story win
 
 If a custom race requests a results screen but its return script already

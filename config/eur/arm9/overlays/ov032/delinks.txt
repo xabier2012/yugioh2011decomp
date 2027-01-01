@@ -4,3 +4,7 @@
     .ctor       start:0x021615f4 end:0x021615fc kind:rodata align:4
     .data       start:0x02161600 end:0x02162220 kind:data align:32
     .bss        start:0x02162220 end:0x021626a0 kind:bss align:32
+
+src/ov032/race_menu.c:
+    complete
+    .text       start:0x02161338 end:0x02161484

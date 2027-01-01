@@ -1404,6 +1404,42 @@ files does not automatically move it in this list.
 Undo the swap and run `ninja pac-sha1`, or restore the original
 configure options and run `ninja pac-sha1` to use the binary tables.
 
+### Swap Spanish rows across frames
+
+Export only the Spanish tables to a separate directory.
+
+```sh
+python tools/card_sort.py export extract/eur_pac/Data_arc_pac/bin2 extract/eur_pac/sort-s --language s
+```
+
+Swap the first two data rows in `sort-s/card_sort_s.csv`. Keep both
+columns together and leave all later rows in place.
+
+```csv
+internal_id,cid
+1387,5839
+3391,8315
+1848,6443
+```
+
+```sh
+python tools/configure.py eur --card-sort extract/eur_pac/sort-s
+ninja pac
+python tools/check_card_order.py build/eur build/eur/pac/yugioh2011_eur.nds --language SP --melonds C:/tools/melonDS.exe
+```
+
+In **Menú de Duelista → Lista Cartas → Todas las cartas**, the initial
+order stays the same. `"C" Negra Brillante` is an Effect Monster and
+`¡¡Huracán Ojama Delta!!` is a Spell, so frame order takes precedence
+over their name ranks. The English example swaps two Spells.
+
+Select **ABC**. The original list starts with `"C" Negra Brillante`.
+The edited list starts with `¡¡Huracán Ojama Delta!!`. Tap the second
+row to see `"C" Negra Brillante` in the detail panel. In both ABC lists,
+`¡Aparece un Rival!` and `Dragón Blanco de Ojos Azules` remain third
+and fourth. Undo the swap, run `ninja pac-sha1` and restore your
+previous configure options.
+
 ### Open All Cards in ABC order
 
 To start in alphabetical order without changing any ranks, edit

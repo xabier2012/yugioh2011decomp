@@ -1944,6 +1944,13 @@ Add `--melonds C:/tools/melonDS.exe` to open the edited ROM in Windows
 melonDS 1.1. The check reads all four rows in both settings and checks
 the top screen for each of the two exchanged cards in ABC order.
 
+For the [Spanish swap](formats/cards.md#swap-spanish-rows-across-frames),
+add `--language SP` to the PAC check. Only `card_sort_s.bin` and
+`card_sort2_s.bin` may change in `bin2.pac`. ABC must exchange CIDs
+8315 and 5839. Frame order must remain 4007, 8315, 5839, 6443.
+The emulator uses a temporary Spanish profile and firmware language.
+The initial ABC and spell filter examples below use English only.
+
 For the [initial ABC setting](formats/cards.md#open-all-cards-in-abc-order),
 run `python tools/check_card_order.py build/eur --initial-abc build/eur/mod`.
 This path calls `CardList_InitView` on both links, with the original

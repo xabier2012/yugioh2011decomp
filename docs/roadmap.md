@@ -1386,7 +1386,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     in eight CSV files that rebuild 16 lookups. A separate [cost CSV](formats/cards.md#edit-password-costs)
     controls password prices. The [password purchase](formats/cards.md#buy-a-card-at-the-edited-price)
     saves one copy at the new price in melonDS. [All Cards](formats/cards.md#change-the-order-in-all-cards)
-    shows an English row swap in both frame and ABC order. Overlay 8
+    shows an English row swap in both frame and ABC order. The
+    [Spanish swap](formats/cards.md#swap-spanish-rows-across-frames)
+    crosses frames and changes only ABC order in this list. Overlay 8
     also links [initial sort selection](formats/cards.md#open-all-cards-in-abc-order)
     and [list filters](formats/cards.md#open-all-cards-with-spells-only)
     from C. An optional [title tap](formats/cards.md#tap-the-title-to-clear-filters)

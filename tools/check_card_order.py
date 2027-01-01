@@ -17,6 +17,8 @@ from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
 
 INDICES = (2334, 2503, 2242, 245)
 CIDS = (7128, 7315, 6994, 4007)
+SPANISH_INDICES = (3391, 1387, 1848, 245)
+SPANISH_CIDS = (8315, 5839, 6443, 4007)
 CONTEXT = 0x02370000
 RANKS = 0x02350000
 
@@ -49,32 +51,32 @@ def prepare_menu(link, save, ranks):
     return menu
 
 
-def check_order(link, save, ranks, expected):
+def check_order(link, save, ranks, expected, frame):
     menu = prepare_menu(link, save, ranks)
     cpu = menu.cpu
     before = cpu.mem_read(menu.profile, PROFILE_SIZE)
     expect("build All Cards", menu.call("func_ov008_02154570", CONTEXT, 0, thumb=False, limit=8000000), 1)
     records = CONTEXT + 0xDA00
     count, = struct.unpack("<H", cpu.mem_read(CONTEXT + 0x12948, 2))
-    expect("row count", count, len(CIDS))
+    expect("row count", count, len(expected))
 
     def rows(records):
         return list(struct.iter_unpack("<HBx", cpu.mem_read(records, count * 4)))
 
-    expect("before sorting", rows(records), [(cid, 1) for cid in sorted(CIDS)])
+    expect("before sorting", rows(records), [(cid, 1) for cid in sorted(expected)])
 
     # Disable the list filters so every acquired card stays visible.
     cpu.mem_write(menu.addr["data_ov008_021fd1a8"], b"\xff" * 14)
     visible = CONTEXT + 0x16D18
     # Exercise both pure name order and the frame-first comparison used at entry.
-    for mode, mask, order in ((0, 1, expected), (1, 0x8002, (4007, *expected[:3]))):
+    for mode, mask, order in ((0, 1, expected), (1, 0x8002, frame)):
         cpu.mem_write(menu.addr["data_ov008_021fd190"], struct.pack("<H", mode))
         expect("sort All Cards", menu.call("func_ov008_021541f0", CONTEXT, 0, thumb=False), 1)
         expect("sort mask", int.from_bytes(cpu.mem_read(menu.addr["data_ov008_021fd18c"], 2), "little"), mask)
         expect("visible count", int.from_bytes(cpu.mem_read(CONTEXT + 0x1D46A, 2), "little"), count)
         expect(f"mode {mode}", rows(visible), [(cid, 1) for cid in order])
     menu.call("func_020948e8", visible, count, 4, menu.addr["func_ov008_02155ee8"])
-    expect("CID order", rows(visible), [(cid, 1) for cid in sorted(CIDS)])
+    expect("CID order", rows(visible), [(cid, 1) for cid in sorted(expected)])
     expect("unchanged profile", cpu.mem_read(menu.profile, PROFILE_SIZE) == before, True)
 
 
@@ -201,20 +203,25 @@ def check_spells(link, mod, save, *, tap_clear=False):
     print("All Cards ARM OK: spells, trap rejection, clear and reapply, 50 unchanged pack 32 rows")
 
 
-def check(link, edited, save):
+def check(link, edited, save, *, language="EN"):
+    spanish = language == "SP"
+    indices, cids = (SPANISH_INDICES, SPANISH_CIDS) if spanish else (INDICES, CIDS)
     original = tables(link / "yugioh2011_eur.nds")
     changed = tables(edited)
-    ranks, inverse = card_sort.filenames("e")
-    expect("only English sort tables changed",
+    ranks, inverse = card_sort.filenames("s" if spanish else "e")
+    expect(f"only {language} sort tables changed",
            {name for name in original.keys() | changed.keys() if original.get(name) != changed.get(name)},
            {ranks, inverse})
     order = card_sort.unpack(original[ranks], original[inverse])
-    expect("original first three rows", order[:3], INDICES[:3])
+    expect("original first three rows", order[:3], indices[:3])
     moved = card_sort.unpack(changed[ranks], changed[inverse])
     expect("only first two rows exchanged", moved == (order[1], order[0], *order[2:]), True)
-    check_order(link, save, original[ranks], CIDS)
-    check_order(link, save, changed[ranks], (CIDS[1], CIDS[0], *CIDS[2:]))
-    print("All Cards ARM OK: English ranks, inverse order, name and frame modes, CID control")
+    swapped = (cids[1], cids[0], *cids[2:])
+    frame = (cids[-1], *cids[:-1])
+    # The Spanish pair crosses frames (Effect Monster and Spell). The English pair is two Spells.
+    check_order(link, save, original[ranks], cids, frame)
+    check_order(link, save, changed[ranks], swapped, frame if spanish else (swapped[-1], *swapped[:-1]))
+    print(f"All Cards ARM OK: {language} ranks, inverse order, name and frame modes, CID control")
 
 
 # Match the white lettering independently of the color behind each row.
@@ -233,23 +240,38 @@ def row_names(screen):
     return tuple(name(y) for y in range(232, 329, 32))
 
 
-def play(root, *, initial_abc=False, spells=False, tap_clear=False):
+def play(root, *, initial_abc=False, spells=False, tap_clear=False, language="EN"):
     from check_melonds_exchange import STEPS, STORY, press
     from check_melonds_purchase import HELP, TITLE
     from check_melonds_shop import tap_screen
     from check_melonds_title import HEIGHT, WIDTH, run_window
 
+    spanish = language == "SP"
+    list_title = 0xC146AB98 if spanish else 0x5D4D23CD
+    frame_title = 0x0FFA9961 if spanish else 0xF190D7B5
     steps = [
-        STEPS[0], STEPS[2],
+        ("Continue", STEPS[0][1], 0x88E3EAAE if spanish else STEPS[0][2], "A"),
+        ("structure deck", STEPS[2][1], 0x2A06D983 if spanish else STEPS[2][2], "A"),
         ("Story", STORY, STEPS[4][2], "Down"),
-        ("Duelist Menu", (55, 197, 196, 211), 0x738047C9, "A"),
-        ("deck", HELP, 0x3B6241BA, "Down"),
-        ("turbo deck", HELP, 0xB6134BEB, "Down"),
-        ("Get Cards", HELP, 0x5763B792, "Down"),
-        ("Card List", HELP, 0xE03CB2ED, "A"),
-        ("All Cards", TITLE, 0xDF67C575, "A"),
+        ("Duelist Menu", (55, 197, 196, 211), 0x8538F903 if spanish else 0x738047C9, "A"),
+        ("deck", HELP, 0xBE13D5E3 if spanish else 0x3B6241BA, "Down"),
+        ("turbo deck", HELP, 0x5D19B369 if spanish else 0xB6134BEB, "Down"),
+        ("Get Cards", HELP, 0x5312F75E if spanish else 0x5763B792, "Down"),
+        ("Card List", HELP, 0x24858D3E if spanish else 0xE03CB2ED, "A"),
+        ("All Cards", TITLE, 0xEB6E5BB5 if spanish else 0xDF67C575, "A"),
     ]
-    if spells:
+    if spanish:
+        # White letter masks in the Spanish list, independent of the selected row.
+        dragon, black_c, hurricane, rival = 0x33C9A693, 0x40623A7A, 0xF46108CA, 0x313F902F
+        frame = (dragon, black_c, hurricane, rival)
+        abc = (hurricane, black_c, rival, dragon)
+        steps.extend([
+            ("frame order", TITLE, 0x05801053, (40, 14)),
+            ("sort menu", (32, 223, 52, 241), 0xA3192279, (42, 39)),
+            ("ABC order", TITLE, 0xDB545553, (112, 81)),
+            ("second card", TITLE, 0x468EFAFB, None),
+        ])
+    elif spells:
         abc = (BREEDING, INCUBATOR, SCATTER, DRAGON if tap_clear else EMPTY_ROW)
         steps.append(("spells only", TITLE, 0x82F87AB9, (145, 14) if tap_clear else (40, 14)))
         if tap_clear:
@@ -266,6 +288,7 @@ def play(root, *, initial_abc=False, spells=False, tap_clear=False):
             ("second card", TITLE, 0x148F3702, None),
         ])
     else:
+        frame = (DRAGON, INCUBATOR, BREEDING, SCATTER)
         abc = (INCUBATOR, BREEDING, SCATTER, DRAGON)
         steps.extend([
             ("frame order", TITLE, 0x5CCDB588, (40, 14)),
@@ -287,14 +310,14 @@ def play(root, *, initial_abc=False, spells=False, tap_clear=False):
         name, box, expected, button = steps[0]
         if crc(box) != expected:
             return
-        if name == "All Cards" and crc((96, 196, 157, 209)) != 0x5D4D23CD:
+        if name == "All Cards" and crc((96, 196, 157, 209)) != list_title:
             return
-        if name in ("frame order", "ABC order", "spells only", "cleared") and crc((82, 199, 245, 214)) != 0xF190D7B5:
+        if name in ("frame order", "ABC order", "spells only", "cleared") and crc((82, 199, 245, 214)) != frame_title:
             return
         if name in ("Continue", "Story", "Duelist Menu", "All Cards"):
             time.sleep(1.3)
         if name == "frame order":
-            expect(name, row_names(screen), (DRAGON, INCUBATOR, BREEDING, SCATTER))
+            expect(name, row_names(screen), frame)
         if name == "spells only":
             expect(name, row_names(screen), (BREEDING, INCUBATOR, SCATTER, EMPTY_ROW))
         if name == "cleared":
@@ -318,15 +341,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("link", type=Path, help="original link with main and overlay 8")
     case = parser.add_mutually_exclusive_group(required=True)
-    case.add_argument("edited", type=Path, nargs="?", help="PAC ROM with the first two English rows swapped")
+    case.add_argument("edited", type=Path, nargs="?", help="PAC ROM with the first two name rows swapped")
     case.add_argument("--initial-abc", type=Path, metavar="LINK", help="mod link with All Cards opening in ABC order")
     case.add_argument("--spells", type=Path, metavar="LINK", help="mod link with All Cards filtered to spells")
     parser.add_argument("--melonds", type=Path, help="also open All Cards in Windows melonDS 1.1")
     parser.add_argument("--tap-clear", action="store_true", help="clear the initial spell filter by tapping All Cards")
+    parser.add_argument("--language", choices=("EN", "SP"), default="EN", help="language of the PAC row swap")
     args = parser.parse_args()
+    if args.language == "SP" and not args.edited:
+        parser.error("--language SP requires the edited PAC ROM")
     if args.tap_clear and not args.spells:
         parser.error("--tap-clear requires --spells")
-    save = cartridge(args.link, INDICES)
+    spanish = args.language == "SP"
+    save = cartridge(args.link, SPANISH_INDICES if spanish else INDICES, language=5 if spanish else 1)
     if args.spells:
         check_spells(args.link, args.spells, save, tap_clear=args.tap_clear)
         rom = args.spells / "yugioh2011_eur.nds"
@@ -334,14 +361,16 @@ def main():
         check_initial(args.link, args.initial_abc, save)
         rom = args.initial_abc / "yugioh2011_eur.nds"
     else:
-        check(args.link, args.edited, save)
+        check(args.link, args.edited, save, language=args.language)
         rom = args.edited
     if args.melonds:
         from check_melonds_exchange import field_session
 
-        with field_session(args.melonds, args.link, save, trade=True, resume=True, rom=rom) as (_, root, _):
-            play(root, initial_abc=bool(args.initial_abc), spells=bool(args.spells), tap_clear=args.tap_clear)
-        print("All Cards melonDS OK: row order and selected card titles")
+        with field_session(args.melonds, args.link, save, trade=True, resume=True,
+                           rom=rom, language=args.language) as (_, root, _):
+            play(root, initial_abc=bool(args.initial_abc), spells=bool(args.spells),
+                 tap_clear=args.tap_clear, language=args.language)
+        print(f"All Cards melonDS OK: {args.language} row order and selected card titles")
 
 
 if __name__ == "__main__":

@@ -62,6 +62,32 @@ def run_sequence(monkeypatch, *messages, wrong_picture=False, pair=False):
         assert press.call_count == 6
 
 
+@pytest.mark.parametrize("repeat", [None, rewards.TEN_DP, rewards.CARD_MESSAGES[3543]])
+def test_pair_restart_at_save_point(monkeypatch, repeat):
+    press = Mock()
+    monkeypatch.setattr(rewards, "press", press)
+    monkeypatch.setattr(rewards, "time", Mock(monotonic=lambda: 0))
+    image = Image.new("RGB", (256, 384))
+    signatures = iter([rewards.STEPS[0][2], 0x515D3645, rewards.STEPS[4][2],
+                       repeat or 0, 0xEA7A13F3, 0, 0x43DFDE8C,
+                       0, 0x9DE305A1, 0xCDD14662, 0x6544DE0B])
+    monkeypatch.setattr(rewards, "zlib", Mock(crc32=lambda pixels: next(signatures)))
+
+    def window(root, seconds, inspect):
+        for count in (1, 2, 2, 3, 4):
+            assert not inspect(None, None, image)
+            assert press.call_count == count
+        return inspect(None, None, image)
+
+    monkeypatch.setattr(rewards, "run_window", window)
+    if repeat:
+        with pytest.raises(SystemExit, match="race prize repeated"):
+            rewards.play_field(None, (), restart=True)
+    else:
+        rewards.play_field(None, (), restart=True)
+        assert [call.args[2] for call in press.call_args_list] == ["A"] * 4
+
+
 def test_pair_through_save(monkeypatch):
     first, second = rewards.CARD_MESSAGES[3527], rewards.CARD_MESSAGES[3543]
     run_sequence(monkeypatch, first, first, second, second, rewards.TEN_DP,
@@ -84,6 +110,15 @@ def test_pair_requires_the_documented_draw(monkeypatch, capsys):
     assert "--pair requires" in capsys.readouterr().err
 
 
+def test_restart_requires_pair_and_emulator(monkeypatch, capsys):
+    for options in (["--pair", "--cutoffs", "3", "0", "40", "60"], ["--melonds", "unused"]):
+        monkeypatch.setattr("sys.argv", ["check", "unused", "--restart", *options])
+        with pytest.raises(SystemExit) as exc:
+            rewards.main()
+        assert exc.value.code == 2
+        assert "--restart requires" in capsys.readouterr().err
+
+
 def test_pair_reload(monkeypatch):
     cart = Mock(profile=0x20000, story=0x30000)
     menu = bytearray(65536)
@@ -100,6 +135,21 @@ def test_pair_reload(monkeypatch):
     cart.call.return_value = 0
     rewards.check_pair_save(cart, menu)
     load.assert_called_once_with(cart, menu)
+    restart = Mock()
+    monkeypatch.setattr(rewards, "load_field_restart", restart)
+    struct.pack_into("<I", menu, rewards.PROFILES[0] + rewards.DUEL_POINTS, 110)
+    rewards.check_pair_save(cart, menu, restart=True)
+    restart.assert_called_once_with(cart, menu, 110)
+    load.assert_called_once_with(cart, menu)
+    cart.word.return_value = 120
+    with pytest.raises(SystemExit, match="paid once"):
+        rewards.check_pair_save(cart, menu, restart=True)
+    cart.word.return_value = 110
+    collection[43] = 0x20
+    with pytest.raises(SystemExit, match="both race cards"):
+        rewards.check_pair_save(cart, menu, restart=True)
+    collection[43] = 0x10
+    struct.pack_into("<I", menu, rewards.PROFILES[0] + rewards.DUEL_POINTS, 100)
     for offset in (43, 51, 2240, 2256, 52):
         collection[offset] ^= 0x10
         with pytest.raises(SystemExit, match="both race cards"):

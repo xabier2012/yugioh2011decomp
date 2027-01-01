@@ -222,7 +222,7 @@ def check_save(cart, output, copies, *, dp=0):
     check_loaded(cart, copies, dp)
 
 
-def check_restart(cart, output, copies):
+def load_field_restart(cart, output, balance):
     """Require a new field commit and keep the previous save as a fallback."""
     expect("save length", len(output), len(cart.backup))
     word, = struct.unpack_from("<I", output, DIRECTORIES[0] + 4)
@@ -230,7 +230,11 @@ def check_restart(cart, output, copies):
     for start, size in ((DIRECTORIES[1], DIR_SIZE), (PROFILES[1], PROFILE_SIZE), (STORIES[0], STORY_SIZE)):
         expect("previous copy intact", output[start:start + size] == cart.backup[start:start + size], True)
     cart.backup[:] = output
-    cart.load_copy(0, 100, False, language=1, story_index=1)
+    cart.load_copy(0, balance, False, language=1, story_index=1)
+
+
+def check_restart(cart, output, copies):
+    load_field_restart(cart, output, 100)
     check_loaded(cart, copies, 0)
 
 

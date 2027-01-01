@@ -1307,8 +1307,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     changes the odds without editing the shared cutoffs. The [first prize check](formats/race.md#check-the-first-race-card-in-melonds)
     verifies its name and picture in a prepared story return. The
     [two-prize return](formats/race.md#save-and-reload-two-race-cards)
-    reaches a field save in melonDS. ARM reloads both cards and 110 DP.
-    Check a second emulator launch and the full race from normal play.
+    keeps both cards and 110 DP through a second launch and field save
+    in melonDS. The fixture starts after the race. Check the full race
+    from normal play.
     The separate [mode 5 award](formats/race.md#change-the-results-screen-award)
     and formatter link from C. Trace the normal entry and exit of this
     screen and replay the original story route from `lan03`.

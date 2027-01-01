@@ -883,6 +883,9 @@ Add `--pair` to replay the two seed 17 grants instead. With
 `--pair --melonds path/to/melonDS.exe`, the [field save check](formats/race.md#save-and-reload-two-race-cards)
 requires both captions and pictures, the 10 DP receipt and a save in
 `tow04`. ARM reloads that save and checks both cards and the balance.
+Add `--restart` to continue from this cartridge in a new melonDS process
+and save again. Require generation 4, both prizes, 110 DP and all six
+reward variables cleared.
 Use `--cutoffs` and `--edited` separately. Restore −1 before the
 global example below.
 

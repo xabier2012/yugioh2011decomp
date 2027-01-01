@@ -1526,7 +1526,7 @@ omitting `--melonds` or run both stages on Windows with melonDS 1.1.
 ```sh
 # Set RACE_PRIZE_OVERRIDE_LIST to 3, keeping pattern 0 and cutoffs 40 and 60.
 ninja mod
-python tools/check_race_rewards.py build/eur/mod --cutoffs 3 0 40 60 --pair --melonds path/to/melonDS.exe
+python tools/check_race_rewards.py build/eur/mod --cutoffs 3 0 40 60 --pair --restart --melonds path/to/melonDS.exe
 # Restore RACE_PRIZE_OVERRIDE_LIST to -1.
 ninja sha1 mod
 ```
@@ -1557,9 +1557,21 @@ fixture bypasses the race itself and leaves the scripts unchanged.
 After reload the map is `tow04`, variables 16–21 are zero and the
 balance is 110 DP. Collection indices 87 and 103 each have one copy
 and flags 0x0B. The check compares the entire collection, so an
-extra card or a missing flag also fails. This covers a field save
-in melonDS and a linked ARM reload. A second emulator launch from
-this save remains open.
+extra card or a missing flag also fails.
+
+With `--restart`, the checker launches melonDS again with the same
+cartridge. It does not prepare a new story or inject the rewards again.
+Continue skips the unlock notices. Select Story and check the radar
+in `tow04`. The player should already be facing the save point.
+Press A without walking, confirm Yes and wait for “Data saved”.
+A repeated prize caption or 10 DP receipt fails the check.
+
+The second field save must publish generation 4, profile 0 and
+story 1. Generation 3 and both of its sections stay intact. The linked
+ARM loader must select the new copies and still find exactly one of
+each card, 110 DP and six cleared reward variables. A stale copy with
+the same balance cannot pass. Omit `--restart` to stop after the first
+field save and ARM reload.
 
 ## Change the results screen award
 

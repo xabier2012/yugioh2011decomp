@@ -17,7 +17,7 @@ from check_melonds_menu_save import check_save as check_menu_save
 from check_melonds_title import HEIGHT, WIDTH, run_window
 from check_race_pattern import ROM, StoryReplay, race_machine
 from check_story_dp import DUEL_POINTS
-from check_story_grant import load_field_save, prepare
+from check_story_grant import load_field_restart, load_field_save, prepare
 from check_story_rewards import card_tables, presentation
 from check_story_save import PROFILES
 from unicorn import UC_HOOK_CODE
@@ -209,9 +209,17 @@ FIELD_STEPS = (
 )
 
 
-def field_action(user, hwnd, screen, message, index):
-    name, expected = FIELD_STEPS[index]
-    if name == "tow04 radar":
+# The radar includes the player at the save point, not at the map entrance.
+RESTART_STEPS = (("tow04 save point", 0x43DFDE8C), *FIELD_STEPS[-2:])
+
+
+def field_action(user, hwnd, screen, message, action):
+    name, expected = action
+    if name == "tow04 save point":
+        if zlib.crc32(screen.crop((153, 11, 245, 97)).tobytes()) != expected:
+            return False
+        time.sleep(0.4)
+    elif name == "tow04 radar":
         if zlib.crc32(screen.crop((153, 11, 245, 97)).tobytes()) != expected:
             return False
         time.sleep(0.9)
@@ -235,12 +243,18 @@ def field_action(user, hwnd, screen, message, index):
 
 
 def play_reward(root, cid, picture, *, second=None):
-    steps = STEPS[:5]
-    step = 0
-    last = 0.0
     prizes = [(cid, picture)]
     if second:
         prizes.append(second)
+    play_field(root, prizes)
+
+
+def play_field(root, prizes, *, restart=False):
+    # The second Continue skips the three unlock notices.
+    steps = (STEPS[0], STEPS[4]) if restart else STEPS[:5]
+    step = 0
+    last = 0.0
+    second = len(prizes) == 2
 
     def inspect(user, hwnd, image):
         nonlocal step, last
@@ -249,6 +263,14 @@ def play_reward(root, cid, picture, *, second=None):
             mask = screen.crop((6, 136, 208, 166)).tobytes().translate(TEXT_MASK)
             message = zlib.crc32(mask)
             index = step - len(steps)
+            if restart:
+                if message in CARD_MESSAGES.values() or message == TEN_DP:
+                    raise SystemExit("race prize repeated after restart")
+                if field_action(user, hwnd, screen, message, RESTART_STEPS[index]):
+                    if index == len(RESTART_STEPS) - 1:
+                        return True
+                    step += 1
+                return
             if index < len(prizes):
                 if message == TEN_DP:
                     raise SystemExit("reached DP before the race reward")
@@ -269,7 +291,7 @@ def play_reward(root, cid, picture, *, second=None):
                     time.sleep(0.9)
                     press(user, hwnd, "A", 0.15)
                     step += 1
-            elif field_action(user, hwnd, screen, message, index - len(prizes) - 1):
+            elif field_action(user, hwnd, screen, message, FIELD_STEPS[index - len(prizes) - 1]):
                 if index == len(prizes) + len(FIELD_STEPS):
                     return True
                 step += 1
@@ -291,8 +313,12 @@ def play_reward(root, cid, picture, *, second=None):
             last = time.monotonic()
 
     if not run_window(root, 200 if second else 110, inspect):
-        pending = [s[0] for s in steps] + [f"card {card}" for card, _ in prizes] + ["10 DP"]
-        pending.extend(name for name, _ in FIELD_STEPS)
+        pending = [s[0] for s in steps]
+        if restart:
+            pending.extend(name for name, _ in RESTART_STEPS)
+        else:
+            pending.extend([f"card {card}" for card, _ in prizes] + ["10 DP"])
+            pending.extend(name for name, _ in FIELD_STEPS)
         raise SystemExit(f"timeout waiting for {pending[step]}")
 
 
@@ -306,11 +332,14 @@ def check_presentation(emulator, link, cid, members):
     print(f"{link} melonDS OK: black01 displayed card {cid} and then the 10 DP receipt")
 
 
-def check_pair_save(cart, output):
+def check_pair_save(cart, output, *, restart=False):
     """Load the field commit in ARM and account for every collection byte."""
-    load_field_save(cart, output)
+    if restart:
+        load_field_restart(cart, output, 110)
+    else:
+        load_field_save(cart, output)
+        expect("balance before awards", struct.unpack_from("<I", output, PROFILES[0] + DUEL_POINTS)[0], 100)
     expect("returned map", bytes(cart.cpu.mem_read(cart.story + 4, 14)), b"data/tow04.ws\0")
-    expect("balance before awards", struct.unpack_from("<I", output, PROFILES[0] + DUEL_POINTS)[0], 100)
     expect("paid once", cart.word(cart.profile + DUEL_POINTS), 110)
     for key in range(16, 22):
         expect(f"consumed race variable {key}", cart.call("Save_GetVariable", key), 0)
@@ -321,7 +350,7 @@ def check_pair_save(cart, output):
     expect("both race cards after reload", cart.cpu.mem_read(cart.profile + COLLECTION, COLLECTION_SIZE) == expected, True)
 
 
-def check_pair(emulator, link, variables, members):
+def check_pair(emulator, link, variables, members, *, restart=False):
     pair = variables[16], variables[17]
     expect("seed 17 race pair", pair, (3527, 3543))
     first, second = pair
@@ -330,7 +359,12 @@ def check_pair(emulator, link, variables, members):
     with field_session(emulator, link, save, trade=True, resume=True) as (cart, root, path):
         play_reward(root, first, pictures[0], second=(second, pictures[1]))
         check_pair_save(cart, path.read_bytes())
-    print(f"{link} melonDS field save, ARM reload OK: {pair}, 110 DP, six reward slots cleared")
+        if restart:
+            # Launch a fresh process in the same directory without staging the grants again.
+            play_field(root, (), restart=True)
+            check_pair_save(cart, path.read_bytes(), restart=True)
+    route = "restart and second save" if restart else "field save"
+    print(f"{link} melonDS {route}, ARM reload OK: {pair}, 110 DP, six reward slots cleared")
 
 
 def main():
@@ -342,7 +376,10 @@ def main():
                       help="expect one list and pattern override with the original cards")
     parser.add_argument("--melonds", type=Path, help="check the first prize and the DP receipt on Windows")
     parser.add_argument("--pair", action="store_true", help="grant the seed 17 pair and check a field save with melonDS")
+    parser.add_argument("--restart", action="store_true", help="reopen the pair save in melonDS and save again")
     args = parser.parse_args()
+    if args.restart and not (args.pair and args.melonds):
+        parser.error("--restart requires --pair and --melonds")
     if args.pair and args.cutoffs != [3, 0, 40, 60]:
         parser.error("--pair requires --cutoffs 3 0 40 60")
     if args.cutoffs:
@@ -359,7 +396,7 @@ def main():
     expect("consumed slots", story.remaining, [0] * 5)
     print(f"{args.link} OK: black01 granted {[variables[i] for i in range(16, 21)]}, 10 DP pending")
     if args.melonds and args.pair:
-        check_pair(args.melonds, args.link, variables, story.archives.members)
+        check_pair(args.melonds, args.link, variables, story.archives.members, restart=args.restart)
     elif args.melonds:
         check_presentation(args.melonds, args.link, variables[16], story.archives.members)
 

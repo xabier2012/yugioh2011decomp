@@ -3,6 +3,20 @@
 
 #include "ov011/password_access.h"
 
+// Require this many DP after paying the listed cost. The debit itself is unchanged.
+#define PASSWORD_DP_RESERVE 0
+#if PASSWORD_DP_RESERVE < 0 || PASSWORD_DP_RESERVE > 9999999
+#error PASSWORD_DP_RESERVE must be between 0 and 9999999
+#endif
+
+enum {
+    PASSWORD_MESSAGE_OFFER = 9,
+    PASSWORD_MESSAGE_INSUFFICIENT_DP,
+    PASSWORD_MESSAGE_UNAVAILABLE,
+    PASSWORD_MESSAGE_ACQUIRED,
+    PASSWORD_MESSAGE_COPY_LIMIT
+};
+
 struct PasswordState {
     /* 0x00 */ s32 price;
     /* 0x04 */ u8 unk_04[0x18 - 4];
@@ -41,10 +55,24 @@ typedef struct {
     /* 0x2A */ u16 unk_2A;
 } PasswordDialog;
 
+typedef struct {
+    /* 0x00 */ s32 mode;
+    /* 0x04 */ s32 frame;
+    /* 0x08 */ s32 cid;
+} PasswordPicture;
+
+extern PasswordPicture gPasswordPreview;
 extern PasswordDialog gPasswordDialog;
 extern PasswordState gPasswordState;
 extern PasswordRect gPasswordKeyRects[15];
 
+static inline s32 Password_RequiredDP(void)
+{
+    return gPasswordState.price + PASSWORD_DP_RESERVE;
+}
+
+s32 Password_GetPreviewCid(PasswordPicture *picture);
+BOOL Password_SetupMessage(PasswordDialog *dialog, s32 kind, s32 message);
 BOOL Password_OpenDialog(PasswordDialog *dialog, s32 request);
 BOOL Password_CloseDialog(PasswordDialog *dialog);
 BOOL Password_UpdateDialog(PasswordDialog *dialog);

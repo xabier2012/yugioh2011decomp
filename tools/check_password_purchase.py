@@ -7,6 +7,7 @@ import zlib
 from pathlib import Path
 
 import pac
+from card_text import LANGUAGES
 from check_display_cells import ARGS, SOURCE, Machine, expect
 from check_exchange_menu import COLLECTION, COLLECTION_SIZE, FLAGS
 from check_shift import overlays
@@ -25,8 +26,8 @@ HOOKS = (
 
 
 class PasswordMachine(Machine):
-    def __init__(self, link, rom):
-        super().__init__(link, duel=False, hooks=HOOKS)
+    def __init__(self, link, rom, *, hooks=HOOKS):
+        super().__init__(link, duel=False, hooks=hooks)
         start, size = overlays(rom)["ov011"][1:3]
         code = (link / "build/arm9_ov011.bin").read_bytes()
         expect("password overlay size", len(code), size)
@@ -165,8 +166,57 @@ def check_keypad(machine):
     expect("assembled digits", machine.word(state + 0x18), PASSWORDS[DRAGON])
 
 
+class MessageMachine(PasswordMachine):
+    """Run the actual dialog, GAME lookup and formatter up to the drawing calls."""
+
+    def __init__(self, link, rom):
+        super().__init__(link, rom, hooks=(
+            "G2S_GetBG0ScrPtr", "G2S_GetBG1ScrPtr", "G2S_GetBG0CharPtr", "Touch_Init",
+            "TextPage_DrawOutlined", "File_Load", "File_Free", "Display_LoadGraphics",
+        ))
+
+    def hook(self, cpu, pc, size, name):
+        if name in ("G2S_GetBG0ScrPtr", "G2S_GetBG1ScrPtr", "Touch_Init"):
+            return super().hook(cpu, pc, size, name)
+        if name == "TextPage_DrawOutlined":
+            text = bytes(cpu.mem_read(cpu.reg_read(ARGS[1]), 256))
+            self.events.append(text.split(b"\0", 1)[0])
+        cpu.reg_write(ARGS[0], 0x02352000 if name == "G2S_GetBG0CharPtr" else 0)
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    def check_amounts(self, reserve):
+        state = self.addr["gPasswordState"]
+        dialog = self.addr["gPasswordDialog"]
+        balance = self.addr["gSaveProfile"] + DUEL_POINTS
+        for lang in LANGUAGES:
+            index = self.cards[f"game_indx_{lang}.bin"]
+            text = self.cards[f"game_text_{lang}.bin"]
+            if len(index) > 0x10000 or len(text) > 0x80000:
+                raise SystemExit("GAME tables exceed test workspace")
+            self.cpu.mem_write(0x02360000, index)
+            self.cpu.mem_write(0x02370000, text)
+            self.store(SOURCE + 0x1C, 0x02360000)
+            self.store(SOURCE + 0x20, 0x02370000)
+            for price in (150, 1000, 65535):
+                required = price + reserve
+                for dp, row, amount in ((required - 1, 450, required), (required, 449, price)):
+                    start, end = struct.unpack_from("<2I", index, 4 * row)
+                    template = text[start:end].split(b"\0", 1)[0]
+                    expect(f"GAME {row} amount", template.count(b"%d"), 1)
+                    expected = template.replace(b"%d", str(amount).encode())
+                    self.store(state, price)
+                    self.store(balance, dp)
+                    self.events.clear()
+                    self.call("Password_OpenDialog", dialog, 0, thumb=False)
+                    expect(f"{lang} GAME {row} at {dp} DP", self.events, [expected])
+                    expect("listed price", self.word(state), price)
+                    expect("no debit on display", self.word(balance), dp)
+
+
 def check_reserve(link, reserve, rom):
-    machine = PasswordMachine(link, rom.read_bytes())
+    data = rom.read_bytes()
+    MessageMachine(link, data).check_amounts(reserve)
+    machine = PasswordMachine(link, data)
     dialog = machine.addr["gPasswordDialog"]
     for screen in (0x02350000, 0x02351000):
         machine.cpu.mem_write(screen, b"\xAA" * 0x401)
@@ -184,7 +234,7 @@ def check_reserve(link, reserve, rom):
     expect("closed", machine.call("Password_CloseDialog", dialog, thumb=False), 1)
     expect("disable only BG0 and BG1", machine.word(0x04001000), 0xA5A51CFF)
     expect("reset scroll", machine.cpu.mem_read(0x04001010, 8) == bytes(8), True)
-    print(f"Password dialog ARM OK: {reserve} DP reserve, two prices, refusal priority, cancellation and cleanup")
+    print(f"Password dialog ARM OK: {reserve} DP reserve, localized prices and balances, refusal priority and cleanup")
 
 
 def check_limit(link, limit, rom):
@@ -243,7 +293,7 @@ def check_access(link, restricted):
 def play(root, case):
     from check_melonds_exchange import STEPS, STORY, press
     from check_melonds_purchase import BUTTONS, HELP
-    from check_melonds_shop import tap_screen
+    from check_melonds_shop import hold_screen
     from check_melonds_title import HEIGHT, WIDTH, run_window
 
     balance = (178, 199, 248, 211)
@@ -274,8 +324,8 @@ def play(root, case):
         x = 37 + i * 24
         steps.append((f"digit {i + 1}", (x, 86, x + 14, 107), digits[digit], point))
     if case in ("short", "reserve"):
-        # Message 450 contains the listed price (1000 or 1234), not the required balance.
-        refusal = 0x7E489CD0 if case == "reserve" else 0x9899383C
+        # Message 450 prints the required balance, including the reserve.
+        refusal = 0x491DA81C if case == "reserve" else 0x9899383C
         steps.append(("insufficient DP", (14, 258, 233, 283), refusal, "A"))
     elif case == "notice":
         steps.append(("copy limit", (14, 258, 233, 283), 0x5CBD6962, "A"))
@@ -298,9 +348,11 @@ def play(root, case):
         ("save complete", (13, 264, 240, 290), 0xDF07AC16, None),
     ])
     moved = 0
+    last_tap = None
+    retried = False
 
     def inspect(user, hwnd, image):
-        nonlocal moved
+        nonlocal moved, last_tap, retried
         name, box, expected, button = steps[0]
         elapsed = time.monotonic() - moved
         if moved and elapsed > 25:
@@ -310,7 +362,13 @@ def play(root, case):
         if elapsed < (2.5 if name == "save complete" else 0.92 if menu else 0.7):
             return
         screen = image.crop((0, image.height - HEIGHT * 2, WIDTH, image.height)).convert("RGB")
-        if zlib.crc32(screen.crop(box).tobytes()) != expected:
+        actual = zlib.crc32(screen.crop(box).tobytes())
+        if actual != expected:
+            # Retry a missed tap once, only while this digit still shows the empty dash.
+            if name.startswith("digit ") and actual == 0x7B3FE6AF and elapsed > 4 and not retried:
+                with hold_screen(user, hwnd, *last_tap):
+                    time.sleep(0.20)
+                retried = True
             return
         # The menu label can appear before the transition starts accepting input.
         if name in ("Continue", "Story", "Duelist Menu", "Password", "starting DP"):
@@ -321,7 +379,10 @@ def play(root, case):
         if name in ("offer", "insufficient DP"):
             expect("dragon title", zlib.crc32(screen.crop((46, 5, 199, 18)).tobytes()), 0x613BECC3)
         if isinstance(button, tuple):
-            tap_screen(user, hwnd, *button)
+            last_tap = button
+            retried = False
+            with hold_screen(user, hwnd, *button):
+                time.sleep(0.20)
         elif button:
             press(user, hwnd, button, 0.12, keys=BUTTONS)
         moved = time.monotonic()

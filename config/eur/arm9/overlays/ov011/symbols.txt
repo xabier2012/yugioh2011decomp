@@ -16,7 +16,7 @@ func_ov011_02142774 kind:function(arm,size=0x48) addr:0x02142774
 func_ov011_021427bc kind:function(arm,size=0x360) addr:0x021427bc
 Password_ShowCard kind:function(arm,size=0x200) addr:0x02142b1c
 Password_SetPreviewVisible kind:function(arm,size=0x234) addr:0x02142d1c
-func_ov011_02142f50 kind:function(arm,size=0x8) addr:0x02142f50
+Password_GetPreviewCid kind:function(arm,size=0x8) addr:0x02142f50
 func_ov011_02142f58 kind:function(arm,size=0x18) addr:0x02142f58
 func_ov011_02142f70 kind:function(arm,size=0x1bc) addr:0x02142f70
 func_ov011_0214312c kind:function(arm,size=0xc) addr:0x0214312c
@@ -72,9 +72,7 @@ __sinit_ov011_021455d8 kind:function(arm,size=0x30) addr:0x021455d8
 .p__sinit_ov011_02145578 kind:data(word) addr:0x02145608
 .p__sinit_ov011_021455a8 kind:data(word) addr:0x0214560c
 .p__sinit_ov011_021455d8 kind:data(word) addr:0x02145610
-data_ov011_02145620 kind:data(any) addr:0x02145620
-data_ov011_0214563c kind:data(any) addr:0x0214563c
-data_ov011_0214565c kind:data(any) addr:0x0214565c
+gPasswordDialogPaths kind:data(any) addr:0x02145620
 data_ov011_02145674 kind:data(any) addr:0x02145674
 data_ov011_02145684 kind:data(any) addr:0x02145684
 data_ov011_0214569c kind:data(any) addr:0x0214569c

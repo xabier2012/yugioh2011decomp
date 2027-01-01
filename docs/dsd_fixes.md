@@ -4235,6 +4235,22 @@ bytes and moves it to the end of the code in the editable link.
 The last function moves another eight bytes within the unit.
 No relocation edits were needed.
 
+## Password dialog graphics paths in overlay 11
+
+Three adjacent paths starting at 0x02145620 occupy 28, 32 and 24
+bytes including padding. As separate writable arrays the compiler
+places the frame first. Keep the original order in
+[PasswordDialogPaths](../src/ov011/password_message.c). Before renaming
+the base to `gPasswordDialogPaths`, fold the two interior symbols.
+
+```sh
+python tools/dsd_fix.py fold-symbol ov011 data_ov011_0214563c data_ov011_02145620
+python tools/dsd_fix.py fold-symbol ov011 data_ov011_0214565c data_ov011_02145620
+```
+
+The pointers at 0x02142388, 0x0214238C and 0x02142390 select the OK
+button, Yes/No buttons and frame at offsets 0, 0x1C and 0x3C.
+
 ## Password keypad rectangles in overlay 11
 
 Both loops at 0x02144174 and 0x021441BC index 14 keys at

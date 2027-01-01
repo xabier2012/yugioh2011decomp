@@ -73,8 +73,8 @@ from:0x02142378 kind:load to:0x02145a54 module:overlay(11)
 from:0x0214237c kind:load to:0x02145a24 module:overlay(11)
 from:0x02142384 kind:load to:0x020b2534 module:main
 from:0x02142388 kind:load to:0x02145620 module:overlay(11)
-from:0x0214238c kind:load to:0x0214563c module:overlay(11)
-from:0x02142390 kind:load to:0x0214565c module:overlay(11)
+from:0x0214238c kind:load to:0x02145620 add:0x1c module:overlay(11)
+from:0x02142390 kind:load to:0x02145620 add:0x3c module:overlay(11)
 from:0x021423b0 kind:arm_call_thumb to:0x02015bd4 module:main
 from:0x02142400 kind:arm_call_thumb to:0x02015984 module:main
 from:0x02142418 kind:arm_call to:0x020894ac module:main

@@ -1874,8 +1874,13 @@ collection bytes.
 For the [minimum balance](formats/cards.md#reserve-dp-after-a-password-purchase),
 run `python tools/check_password_purchase.py build/eur --reserve 0` for
 the original or use `build/eur/mod --reserve 1` for the one-DP example.
-The ARM check intercepts file access, drawing, sound and touch setup.
-It tests the 150 and 1,000 DP prices, cancellation, refusal priority,
+The ARM check runs the linked message setup, `GameText_Get` and
+`OS_SPrintf` with all eight GAME tables from the ROM. It compares
+the bytes passed to the drawing function against rows 450 and 449
+just below and at the threshold for 150, 1,000 and 65,535 DP. File
+access, drawing and touch setup are intercepted. The purchase check
+also intercepts sound and message setup. It tests both card
+prices, cancellation, refusal priority,
 tile map clearing and sub-screen registers. With `--melonds C:/tools/melonDS.exe`,
 the modified game refuses the exact balance. Add `--surplus` to test
 the successful purchase with one extra DP. Both runs check the English

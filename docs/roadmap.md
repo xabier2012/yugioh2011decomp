@@ -1356,8 +1356,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     Overlay 11 links keypad navigation, touch rectangles, digit entry, price lookup,
     the [access rule](formats/cards.md#require-prior-acquisition-for-passwords)
     and the [minimum balance check](formats/cards.md#reserve-dp-after-a-password-purchase)
-    from C. Recover confirmation and payment in Password_UpdateDialog and
-    check other languages in game.
+    from C. The [dialog renderer](../src/ov011/password_message.c) formats the
+    price and required balance separately. Recover confirmation and payment
+    in Password_UpdateDialog and check non-English layouts in game.
 72. [Card name search keys](formats/cards.md#edit-card-name-search-keys)
     rebuild all 18 tables. [Duel Puzzle](formats/cards.md#find-a-card-in-duel-puzzle)
     uses both keys to add a card to the hand. English is verified in

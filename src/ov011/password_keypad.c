@@ -24,12 +24,6 @@ enum {
     PASSWORD_DIGIT
 };
 
-typedef struct {
-    /* 0x00 */ s32 mode;
-    /* 0x04 */ s32 frame;
-} PasswordPicture;
-
-extern PasswordPicture gPasswordPreview;
 extern PasswordRect gPasswordPageRect;
 
 void Password_SetPreviewVisible(PasswordPicture *picture, BOOL visible);

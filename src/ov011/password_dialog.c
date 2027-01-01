@@ -10,14 +10,6 @@
 #include "save.h"
 #include "touch.h"
 
-void Password_SetupMessage(PasswordDialog *dialog, s32 kind, s32 message);
-
-// Require this many DP after paying the listed cost. The debit itself is unchanged.
-#define PASSWORD_DP_RESERVE 0
-#if PASSWORD_DP_RESERVE < 0 || PASSWORD_DP_RESERVE > 9999999
-#error PASSWORD_DP_RESERVE must be between 0 and 9999999
-#endif
-
 BOOL Password_OpenDialog(PasswordDialog *dialog, s32 request)
 {
     MIi_CpuClearFast(0, &gPasswordDialog, sizeof(gPasswordDialog));
@@ -27,24 +19,24 @@ BOOL Password_OpenDialog(PasswordDialog *dialog, s32 request)
     dialog->choice = 0;
     switch (request) {
     case 0:
-        if ((s32)SAVE_PROFILE->duelPoints >= gPasswordState.price + PASSWORD_DP_RESERVE) {
-            Password_SetupMessage(dialog, 1, 9);
+        if ((s32)SAVE_PROFILE->duelPoints >= Password_RequiredDP()) {
+            Password_SetupMessage(dialog, 1, PASSWORD_MESSAGE_OFFER);
         } else {
-            Password_SetupMessage(dialog, 0, 10);
+            Password_SetupMessage(dialog, 0, PASSWORD_MESSAGE_INSUFFICIENT_DP);
             dialog->choice = 1;
         }
         break;
     case 1:
-        Password_SetupMessage(dialog, 0, 11);
+        Password_SetupMessage(dialog, 0, PASSWORD_MESSAGE_UNAVAILABLE);
         break;
     case 2:
         Password_SetupMessage(dialog, 2, 2);
         break;
     case 3:
-        Password_SetupMessage(dialog, 0, 12);
+        Password_SetupMessage(dialog, 0, PASSWORD_MESSAGE_ACQUIRED);
         break;
     case 4:
-        Password_SetupMessage(dialog, 0, 13);
+        Password_SetupMessage(dialog, 0, PASSWORD_MESSAGE_COPY_LIMIT);
         break;
     }
     Touch_Init();

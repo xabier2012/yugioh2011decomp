@@ -8,6 +8,7 @@
 #define DUEL_COMMAND_SIDE        0x8000
 #define DUEL_FIELD_VALUE_ADD     0x100
 
+void Duel_QueuePlayerEffect(s32 side, s32 cid, s32 effect, s32 instance);
 void Duel_QueueSlotEffect(s32 side, s32 slot, u16 key, u16 effect, u16 value);
 BOOL Duel_TryQueueSlotEffect(DuelEffectSource *source, s32 side, s32 slot, u16 key, u16 effect, u16 value);
 void Duel_QueueFieldValue(s32 side, s32 zone, u32 value);

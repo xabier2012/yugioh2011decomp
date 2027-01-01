@@ -3,6 +3,8 @@
 
 #include "ov003/duel_last_turn.h"
 
+#define CID_PYRAMID_ENERGY 0x153D
+
 typedef union {
     struct {
         u16 side : 1;
@@ -45,6 +47,11 @@ void DuelSelection_StartOtherHand(s32 side, s32 sourceCid, s32 filter);
 void DuelSelection_StartOwnHand(s32 side, s32 cid);
 void DuelSelection_StartOwnHandWithArg(s32 side, s32 cid, s32 argument);
 void DuelSelection_StartAttribute(s32 side, s32 cid, s32 low, s32 high);
+s32 Duel_GetOptionLabel(s32 cid, s32 index);
+void Duel_RequestLabeledOption(DuelEffectSource *source, s32 message, s32 first, s32 second, s32 third,
+                               s32 fourth, s32 mask);
+BOOL Duel_SelectLabeledOption(DuelEffectSource *source);
+s32 Duel_QueueMonsterStatEffects(DuelEffectSource *source);
 BOOL Duel_SelectEffectAttribute(DuelEffectSource *source);
 void Duel_RequestAttributes(s32 side, s32 cid, s32 message, s32 count, s32 mask);
 BOOL DuelSelection_UpdateAttributes(s32 side, s32 cid, s32 arg);

@@ -727,7 +727,7 @@ class HandSelection(HandChecks):
             expect("summoned monster", self.cpu.mem_read(player + 0x34, 100), expected)
             result = TEMP + 0x800
             self.cpu.mem_write(result, b"\xCC" * 36)
-            m.call("func_ov003_021b44b4", side, slot, result)
+            m.call("Duel_GetMonsterStats", side, slot, result)
             values = struct.unpack("<4I", self.cpu.mem_read(result + 0x10, 16))
             expect("current and base ATK/DEF", values, (800 * paid if active else 0, 2200, 0, 2200))
 

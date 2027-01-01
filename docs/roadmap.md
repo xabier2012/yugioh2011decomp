@@ -212,9 +212,11 @@ The [declaration fallback](shift.md#choose-a-fallback-effect-option)
 and the choice stored in the effect request are linked from C.
 The preliminary rules now cover 20 card IDs in C, including an
 [editable Pyramid Energy choice](shift.md#prefer-the-second-pyramid-energy-option).
-Identify the defended slot field at +6 and trace the chosen index
-to the applied effect. Recover the Ordeal branch at 0x0238F0FC and
-reproduce a live Ominous request with an active mark. The [battle status filter](shift.md#adjust-the-battle-status-filter)
+The option and stat callbacks now link from C. The [bonus edit](shift.md#double-the-pyramid-energy-bonus)
+runs from the generated AI request to the current ATK or DEF in ARM.
+Identify the defended slot field at +6 and verify expiration in a duel.
+Recover the Ordeal branch at 0x0238F0FC and reproduce a live Ominous
+request with an active mark. The [battle status filter](shift.md#adjust-the-battle-status-filter)
 and its cache now link from C. Find a live attack with a positive
 filter value and recover the evaluator at 0x022DFBA8. Identify the 0x18E5 branch
 in attacker adjustment and recover the

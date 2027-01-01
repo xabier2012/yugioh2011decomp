@@ -236,7 +236,7 @@ class Battle(TrapDuel):
             field = self.players + STRIDE * player + 0x34
             expect("battle monster", self.word(field + 20 * slot), card)
             status = WINDOW + 0x800
-            self.call("func_ov003_021b44b4", player, slot, status)
+            self.call("Duel_GetMonsterStats", player, slot, status)
             expect("current and base ATK", (self.word(status + 16), self.word(status + 24)), (atk, atk))
 
     def run(self, *, blocked=False, reverse=False):

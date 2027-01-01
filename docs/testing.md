@@ -1485,6 +1485,15 @@ The test holds the slot CID constant while changing the halfword at
 extra mask bits and the stored result. Both the overlay 3 caller and
 the overlay 5 wrapper must point to the linked preliminary rule.
 
+For the [Pyramid Energy bonus](shift.md#double-the-pyramid-energy-bonus),
+run `python tools/check_pyramid_energy.py build/eur build/eur/shift-ov003`.
+Use `--boosts 2` on the edited link and add `--pyramid-second` for the
+combined AI edit. The ARM fixture covers both players and two defender
+states. It checks the generated mask, the AI reply, the one-based
+choice, commands 8 and 53, and both current and base stats. Evigishki
+Tetrogre and Eradicator Epidemic Virus share the option callback.
+Half or Nothing controls the shared stat effect.
+
 For the [effect option edit](shift.md#choose-a-fallback-effect-option),
 run `python tools/check_hand_guess.py build/eur/mod --fallback 1` with
 the chosen index. The test checks both callers, all 16 low masks,

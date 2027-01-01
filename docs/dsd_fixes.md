@@ -4068,6 +4068,46 @@ moves the function to 0x02391590 and grows it from 0x370 to 0x37C bytes.
 Check both incoming calls, six outgoing calls and nine data references
 after moving the code.
 
+## Labeled choices and monster stats in overlay 3
+
+The Pyramid Energy row at 0x022808FC contains the Thumb pointers
+0x022116C9 at +4 and 0x02237495 at +20. The first function ends
+after eight literals at 0x02211880. The second returns at 0x02237540
+and has four literals starting at 0x02237544.
+
+```sh
+python tools/dsd_fix.py merge-function ov003 0x02237494 0x02237554
+python tools/dsd_fix.py merge-function ov003 0x022116c8 0x022118a0
+python tools/rename_symbol.py func_ov003_02237494 Duel_SelectLabeledOption
+python tools/rename_symbol.py func_ov003_022116c8 Duel_QueueMonsterStatEffects
+python tools/rename_symbol.py func_ov003_021e5748 Duel_GetOptionLabel
+python tools/rename_symbol.py func_ov003_0219abb4 Duel_RequestLabeledOption
+python tools/rename_symbol.py func_ov003_021b44b4 Duel_GetMonsterStats
+python tools/rename_symbol.py func_ov003_021b8014 Duel_GetMonsterAttack
+python tools/rename_symbol.py func_ov003_021b1770 Duel_CountGraveyardRace
+python tools/rename_symbol.py func_ov003_021accd4 Duel_CountFaceUpRace
+```
+
+Keep all eleven table pointers. Add these missing `thumb_call`
+records from the original overlay 3 code.
+
+| Sites | Target |
+| --- | --- |
+| 0x0221170A | 0x0224A924 |
+| 0x02211782, 0x022117AA | 0x021B8014 |
+| 0x022117BE | 0x021B1770 |
+| 0x022117D0, 0x02211810 | 0x021B44B4 |
+| 0x02211876 | 0x021D2584 |
+| 0x0222B732, 0x0222BDE2 | 0x022116C8 |
+| 0x022374CC, 0x022374D6, 0x022374E0 | 0x021E5748 |
+| 0x02237536 | 0x021C3BC8 |
+
+The [double bonus](shift.md#double-the-pyramid-energy-bonus)
+moves the stat callback to 0x0226C210 and grows it from 472 to
+508 bytes. Its eight table pointers move by 508 bytes, while BSS
+moves by 512. Check the selection literals against the linked
+addresses of `gDuelResponse` and `gDuelState + 0x3100`.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

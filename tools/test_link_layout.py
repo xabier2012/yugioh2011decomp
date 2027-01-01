@@ -76,6 +76,7 @@ LAYOUT = """        OV003_TEXT_START = .;
         duel_ai_effect_option.o(.text)
         duel_ai_preliminary.o(.text)
         duel_ai_declaration.o(.text)
+        duel_ai_race_rank.o(.text)
         duel_ai_attribute_rank.o(.text)
         duel_ai_hand_guess.o(.text)
         ai.o(.text)

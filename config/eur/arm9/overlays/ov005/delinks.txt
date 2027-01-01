@@ -271,6 +271,10 @@ src/ov005/duel_ai_declaration.c:
     complete
     .text       start:0x02390530 end:0x02390604
 
+src/ov005/duel_ai_race_rank.c:
+    complete
+    .text       start:0x02390604 end:0x023907b0
+
 src/ov005/duel_ai_attribute_rank.c:
     complete
     .text       start:0x023909a4 end:0x02390a70

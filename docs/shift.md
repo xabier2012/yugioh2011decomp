@@ -11038,6 +11038,38 @@ The [mod layout](dsd_fixes.md#field-type-readers-and-rivalry) places
 both at the end of overlay 3 code. Remove both edits, repeat the first
 check and run `ninja sha1`.
 
+#### Break a DNA Surgery tie
+
+In [duel_ai_race_rank.c](../src/ov005/duel_ai_race_rank.c), set
+`DUEL_AI_DNA_HIGH_TIE` to `TRUE` to choose the highest eligible monster
+type on a tie. Restore `FALSE` for the lowest. This also applies when
+all eligible types have zero votes.
+
+```sh
+ninja sha1
+python tools/check_ai_races.py build/eur
+# Set DUEL_AI_DNA_HIGH_TIE to TRUE.
+ninja mod
+python tools/check_ai_races.py build/eur/mod --high-tie
+# Restore FALSE.
+ninja sha1 mod
+```
+
+The [ARM test](testing.md#check-the-dna-surgery-vote) stages six
+Dragon votes and six Dinosaur votes. The original AI declares Dragon
+(type 1). The edit declares Dinosaur (type 9). Laquari on the opposite
+side gains the declared type and keeps Beast-Warrior on the printed card.
+
+Each registered card can vote for several types. The votes come from
+the AI's card lists, so a card's printed type alone cannot predict its
+vote. Before counting votes, the AI checks for an active Solidarity
+and a single monster type in its own graveyard. If the selection mask
+allows that type, it wins outright.
+
+The graveyard override key 0x0EB4 uses a separate vote and keeps the
+lower type on ties. The test calls that routine directly. A playable
+source for this key remains unknown.
+
 #### Change AI attribute preferences
 
 Try two independent inputs to the AI's answer for DNA Transplant.

@@ -172,7 +172,10 @@ and a mode 1 exception after a discard. The shop opponent is still Narumi.
 and [command 57](shift.md#apply-dna-surgery-to-the-graveyard) link
 from C. [DNA Surgery](shift.md#change-the-type-declared-by-dna-surgery)
 now runs from the opening hand through the shared callback and a recorded
-duel. The [type mask and Rivalry rule](shift.md#let-laquari-count-as-a-machine)
+duel. The [AI type ranking](shift.md#break-a-dna-surgery-tie) links from C.
+A staged ARM request reaches the field through command 57. Recover the
+per-card preferences and test a live AI activation with a custom deck.
+The [type mask and Rivalry rule](shift.md#let-laquari-count-as-a-machine)
 link from C. [Field attributes](shift.md#change-field-attributes) now
 drive two linked AI rules. [DNA Transplant](shift.md#change-the-attribute-declared-by-dna-transplant)
 runs from the opening hand through the attribute window and replay.

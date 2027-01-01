@@ -1982,6 +1982,26 @@ Use `original` on the base link to check first acquisition. Use
 after Continue, then `known` to allow a replacement purchase. The
 collection check distinguishes a new card from a replacement.
 
+## Check the DNA Surgery vote
+
+Run `python tools/check_ai_races.py build/eur`. For the
+[high tie-break](shift.md#break-a-dna-surgery-tie), run
+`python tools/check_ai_races.py build/eur/mod --high-tie`.
+
+After the local draw in Narumi's seed 44967 deal, the ARM harness
+stages DNA Surgery and an opposing Laquari. It replaces four Dinosaur
+votes and two nonvoting cards in the main deck with three copies each
+of Buster Blader and Lord of D. The six remaining Dinosaur votes come
+from the Extra Deck. The test restores AI control on side 1, starts
+the effect request and checks job 0x3EB, its reply, the logged type,
+command 57, the announcement and Laquari's field type.
+
+Separate calls test both sides, eligibility, empty and positive ties,
+majorities, Solidarity and the independent graveyard vote. The test
+supplies the activation and uses the opening harness with intercepted
+services. A recorded duel reuses its saved reply and cannot exercise
+this decision. Live AI activation remains untested.
+
 ## Hand simulation flags
 
 Follow the [fixed deal](shift.md#change-the-hand-simulation-flags).

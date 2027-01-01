@@ -1157,13 +1157,71 @@ Set `kind` and `target` together according to the [lookup ranges](#card_linkbin)
 Names come from [card.c](../../src/main/card.c) and
 [card_archetype.h](../../include/card_archetype.h). A numeric index
 also works for unnamed archetypes. The converter validates the layout
-and IDs. The effect of edited links on the game's result lists still
-needs runtime testing.
+and IDs. The [Incubator example](#link-incubator-to-blue-eyes-white-dragon)
+also checks the resulting list in Deck Construction.
 
 **Verified on BYYP.** The 1,903 links have 1,523 distinct source CIDs.
 Rebuilding all five CSVs together reproduced the original binaries,
 including the 34,448 genre bytes and 7,612 link bytes. The ROM passed
 SHA-1.
+
+### Link Incubator to Blue-Eyes White Dragon
+
+Use `add-link` to connect two base CIDs without dropping an existing
+group. One direct record works in both directions. Start with the
+[extracted members](pac.md#build-a-rom-from-the-extracted-members),
+stock code and fresh CSV filenames. Run from the repository root.
+
+```sh
+python tools/card_prop.py export --table link extract/eur_pac/Data_arc_pac/bin2/card_link.bin extract/eur_pac/links.csv
+python tools/configure.py eur --card-links extract/eur_pac/links.csv
+ninja pac-sha1
+python tools/card_prop.py add-link extract/eur_pac/links.csv extract/eur_pac/Data_arc_pac/bin2/card_intid.bin extract/eur_pac/linked.csv 7315 0x0FA7
+python tools/configure.py eur --card-links extract/eur_pac/linked.csv
+ninja pac
+python tools/check_card_links.py build/eur --blue-eyes build/eur/pac/yugioh2011_eur.nds
+```
+
+The [editor](../../tools/card_link.py) writes a new CSV. Use decimal or
+hexadecimal CIDs. For another pair, pass the last output as the next
+input and choose a new output file. The example check expects exactly
+one edit on the stock ROM.
+
+**How the slot is chosen.** Incubator (7315) belongs to group 152 with
+25 other cards. Keep that row. The [lookup](../../src/main/card.c) skips
+the current record when finding peers in a group. A group with a single
+record therefore returns no peers. BYYP has 18 such groups. The command
+takes the lowest available record index, even if the CSV was sorted.
+For this example, only three bytes change in the entire ROM.
+
+| Index | Original row | Edited row |
+| --- | --- | --- |
+| 945 | `945,0x1C10,group,128` | `945,0x1C93,cid,0x0FA7` |
+| 1028 | `1028,0x1C93,group,152` | Unchanged |
+
+The editor rejects self-links, unknown CIDs, alternate artwork, direct
+pairs in either direction and cards already in the same group. It stops
+when no single-member groups remain. Name and archetype rules can still
+make a pair appear together. The game removes duplicate CIDs before
+display. Check the [buffer and row limits](#card_linkbin) before adding
+links to a large list.
+
+**Verified on BYYP.** The [ARM check](../../tools/check_card_links.py)
+compares the ROM byte for byte with the expected record change. Incubator
+gains Blue-Eyes (4007) and keeps all three earlier links in the test
+profile. Blue-Eyes and its alternate artwork 0x0ED8 both find Incubator.
+Clearing discovery bit 0 for Blue-Eyes hides it again. The list for
+Scatter Burst stays unchanged. With its two peers enabled, CID 7184
+still finds 7169 and 7189 after giving up its single-member group.
+
+On Windows, append `--melonds path/to/melonDS.exe` to the last command
+to check the edited ROM with a temporary English save. In Deck
+Construction, select "A" Cell Incubator in the collection, press A and
+choose the third action. Blue-Eyes appears first and pressing Down
+selects Alien Grey. The reverse lookup was checked in ARM.
+
+To restore the original build, run `python tools/configure.py eur`
+and `ninja pac-sha1`. Both CSVs remain available for further edits.
 
 ## Edit card names and descriptions
 

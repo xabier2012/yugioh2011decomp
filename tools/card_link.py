@@ -3,6 +3,8 @@
 import csv
 import re
 import struct
+from collections import Counter
+from io import StringIO
 from pathlib import Path
 from typing import TextIO
 
@@ -112,3 +114,38 @@ def build_links(stream: TextIO, cids: set[int]) -> bytes:
     if len(seen) != LINK_COUNT:
         raise ValueError(f"expected {LINK_COUNT} links, found {len(seen)}")
     return bytes(data)
+
+
+def add_direct_link(text: str, cids: set[int], source: int, target: int) -> tuple[str, int]:
+    """Reuse the first single-member group. Its only record cannot return a peer."""
+    for cid in (source, target):
+        # Card_GetBaseCid normalizes artwork before looking for a source.
+        if 0x0ED8 <= cid <= 0x0F13 or cid in (0x1303, 0x142D):
+            raise ValueError(f"use the base CID instead of artwork {cid:#x}")
+        if cid not in cids:
+            raise ValueError(f"unknown CID {cid:#x}")
+    if source == target:
+        raise ValueError("choose two different cards")
+
+    data = build_links(StringIO(text), cids)
+    pairs = list(LINK.iter_unpack(data))
+    if (source, target) in pairs or (target, source) in pairs:
+        raise ValueError("a direct link already exists in one direction")
+    groups = Counter(t for _, t in pairs if GROUP_FIRST <= t < CID_FIRST)
+    for group in groups:
+        if (source, group) in pairs and (target, group) in pairs:
+            raise ValueError(f"both cards already belong to group {group}")
+    slot = next((i for i, (_, t) in enumerate(pairs) if groups[t] == 1), None)
+    if slot is None:
+        raise ValueError("no single-member group left in the fixed-size link table")
+
+    # Keep the user's row order, labels and numeric spellings elsewhere.
+    out = StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+    rows = csv.reader(StringIO(text))
+    writer.writerow(next(rows))
+    for row in rows:
+        if int(row[0]) == slot:
+            row[1:] = [f"0x{source:04X}", "cid", f"0x{target:04X}"]
+        writer.writerow(row)
+    return out.getvalue(), slot

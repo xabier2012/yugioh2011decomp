@@ -9,6 +9,7 @@ Usage:
     python tools/card_prop.py export --table pwcost card_pwcost.bin card_pwcost.csv
     python tools/card_prop.py export --table genre card_genre.bin card_genre.csv
     python tools/card_prop.py export --table link card_link.bin card_link.csv
+    python tools/card_prop.py add-link card_link.csv card_intid.bin linked.csv 7315 4007
 
 Exports other than properties read card_intid.bin beside the input file.
 See docs/formats/cards.md for the layouts and ID mapping.
@@ -288,8 +289,28 @@ def main() -> None:
     build.add_argument("output", type=Path)
     for command in (export, build):
         command.add_argument("--table", choices=[*TABLES, "link"], default="prop")
+    add = commands.add_parser(
+        "add-link", help="link two base CIDs in a new CSV using a single-member group"
+    )
+    add.add_argument("source", type=Path)
+    add.add_argument("ids", type=Path, help="card_intid.bin")
+    add.add_argument("output", type=Path)
+    add.add_argument("first", help="first base CID, decimal or 0x-prefixed")
+    add.add_argument("second", help="second base CID, decimal or 0x-prefixed")
     args = parser.parse_args()
-    if args.command == "export":
+    if args.command == "add-link":
+        from card_link import add_direct_link, number
+
+        text, index = add_direct_link(
+            args.source.read_text(encoding="utf-8-sig"),
+            set(cids_by_index(args.ids.read_bytes())[1:]),
+            number(args.first),
+            number(args.second),
+        )
+        with args.output.open("x", encoding="utf-8", newline="") as out:
+            out.write(text)
+        print(f"Added a direct link at index {index} in {args.output}")
+    elif args.command == "export":
         buffer = StringIO()
         data = args.source.read_bytes()
         ids = (

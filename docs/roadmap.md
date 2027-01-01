@@ -1393,7 +1393,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     saves one copy at the new price in melonDS. [All Cards](formats/cards.md#change-the-order-in-all-cards)
     shows an English row swap in both frame and ABC order. The
     [Spanish swap](formats/cards.md#swap-spanish-rows-across-frames)
-    crosses frames and changes only ABC order in this list. Overlay 8
+    crosses frames and changes only ABC order in this list.
+    [Adding a direct link](formats/cards.md#link-incubator-to-blue-eyes-white-dragon)
+    reuses a single-member group and gives Incubator and Blue-Eyes a
+    two-way link without removing Incubator's other relationships. Overlay 8
     also links the [related card lookup and sort](formats/cards.md#prioritize-owned-links-in-deck-construction),
     the [collection and booster row builders](formats/cards.md#hide-spent-cards-in-all-cards),
     [initial sort selection](formats/cards.md#open-all-cards-in-abc-order),

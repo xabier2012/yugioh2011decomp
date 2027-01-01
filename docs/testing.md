@@ -1980,6 +1980,13 @@ The optional melonDS run uses the 42-card profile.
 
 ## Check related cards in Deck Construction
 
+For the [Incubator link](formats/cards.md#link-incubator-to-blue-eyes-white-dragon),
+run `python tools/check_card_links.py build/eur --blue-eyes build/eur/pac/yugioh2011_eur.nds`.
+Use the stock code and the single CSV edit. The check compares the entire
+ROM and tests both directions, the alternate artwork, discovery and the
+other links of the card that supplied the slot. Add `--melonds path/to/melonDS.exe` to
+check the first two linked titles from Incubator in Deck Construction.
+
 For the [owned links edit](formats/cards.md#prioritize-owned-links-in-deck-construction),
 run `python tools/check_card_links.py build/eur --owned-first build/eur/mod`.
 This compares the real link table, duplicate removal and the final rows.

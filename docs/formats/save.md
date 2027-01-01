@@ -849,6 +849,36 @@ checks the shifted 150 DP label, the fixed 500 DP balance and 150 DP
 cart, then verifies five cards and 350 DP on ARM reload. Larger offsets
 can overlap adjacent artwork.
 
+## Move large cart totals
+
+In [shop_dp.c](../../src/ov010/shop_dp.c), set `SHOP_LARGE_TOTAL_X_OFFSET`
+to `(-4)` and leave `SHOP_UNIT_PRICE_X_OFFSET` at zero. This moves the
+digits and DP suffix four pixels left for any cart worth at least
+1,000 DP, including a single expensive item. The balance and selected
+item price keep their original positions.
+
+```sh
+python tools/check_shop_list.py build/eur --total-offset 0
+# Set SHOP_LARGE_TOTAL_X_OFFSET to (-4).
+ninja mod
+python tools/check_shop_list.py build/eur/mod --total-offset -4
+python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod --deck-price 2000 --boosters 2 --total-offset -4
+# Restore the offset to 0.
+ninja sha1 mod
+```
+
+The ARM check inspects the sprite queue at 999 and 1,000 DP and at
+the display cap. It then runs the three drawing calls in the original
+shop routine together. The cart suffix moves from x=100 to 96 and the
+last digit from x=86 to 82. The mixed order costs 2,300 DP. Checkout
+rejects 2,299 DP and accepts 2,300 DP.
+
+In melonDS, select two RISE OF DESTINY boosters. The 150 and 300 DP
+totals stay in place. Add Dragon's Roar at 2,000 DP. The check reads
+the four digits of 2,300 four pixels to the left, then verifies an empty
+cart and 48 boosters left. Reloading the save in ARM confirms 700 of
+the original 3,000 DP remain.
+
 ## Check a five-digit booster price
 
 In [shop_list.c](../../src/ov010/shop_list.c), set `SHOP_PACK_6_PRICE`

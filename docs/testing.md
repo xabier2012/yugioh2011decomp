@@ -1294,6 +1294,13 @@ use `python tools/check_shop_list.py build/eur/mod --single-price 150 --price-of
 and `python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod --price-offset -4`.
 Use offset 0 on the original link. Only the unit price crop moves.
 
+For [large cart totals](formats/save.md#move-large-cart-totals), run
+`python tools/check_shop_list.py build/eur/mod --total-offset -4`
+and `python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod --deck-price 2000 --boosters 2 --total-offset -4`.
+The ARM check covers the first shifted amount and the mixed order.
+The emulator checks the original three-digit totals and the shifted
+four-digit total before checkout.
+
 For a [four- or five-digit price](formats/save.md#check-a-five-digit-booster-price),
 use `python tools/check_shop_list.py build/eur/mod --single-price 10000`
 and `python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod --price 10000`.

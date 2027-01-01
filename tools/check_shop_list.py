@@ -15,7 +15,10 @@ from unicorn.arm_const import (
     UC_ARM_REG_LR,
     UC_ARM_REG_PC,
     UC_ARM_REG_R4,
+    UC_ARM_REG_R5,
+    UC_ARM_REG_R6,
     UC_ARM_REG_R7,
+    UC_ARM_REG_R8,
     UC_ARM_REG_R10,
     UC_ARM_REG_SP,
 )
@@ -151,16 +154,13 @@ class ShopList(Shop):
         self.cpu.emu_start(base + 0x40C, stop, count=10)
         expect(f"checkout with {balance} DP", self.cpu.reg_read(UC_ARM_REG_PC), stop)
 
-    def dp_sprites(self, price_offset):
+    def dp_sprites(self, price_offset=0, total_offset=0, deck=None):
         """Check the lower-screen sprite queue before the OAM transfer."""
         self.call("Display_AllocBuffers", 2)
         buffer = self.call("Display_GetBuffer", 2)
         expect("lower screen buffer", buffer, self.allocation)
 
-        def draw(name, x, y, amount, palette, hide_unit, offset=0):
-            self.call("Display_ClearSprites", 2)
-            self.call("ShopList_DrawDP", WORK, x, y, amount, palette, hide_unit, thumb=False)
-            x += offset
+        def sprites(x, y, amount, palette, hide_unit=False):
             tiles = []
             if not hide_unit:
                 tiles.append((x, 0x2DB))
@@ -168,11 +168,19 @@ class ShopList(Shop):
             for digit in reversed(str(min(amount, 9999999))):
                 tiles.append((x, 0x2D1 + int(digit)))
                 x -= 11
-            expect(f"{name} sprite count", self.read(buffer + 0xA00, 2), len(tiles))
-            for i, (left, tile) in enumerate(tiles):
+            return [(y, 0x4000 | left, tile | 0x400 | palette << 12) for left, tile in tiles]
+
+        def check(name, expected):
+            expect(f"{name} sprite count", self.read(buffer + 0xA00, 2), len(expected))
+            for i, sprite in enumerate(expected):
                 # The fourth halfword is outside the three sprite attributes.
                 attrs = struct.unpack("<3H", self.cpu.mem_read(buffer + 0x400 + 12 * i, 6))
-                expect(f"{name} sprite {i}", attrs, (y, 0x4000 | left, tile | 0x400 | palette << 12))
+                expect(f"{name} sprite {i}", attrs, sprite)
+
+        def draw(name, x, y, amount, palette, hide_unit, offset=0):
+            self.call("Display_ClearSprites", 2)
+            self.call("ShopList_DrawDP", WORK, x, y, amount, palette, hide_unit, thumb=False)
+            check(name, sprites(x + offset, y, amount, palette, hide_unit))
 
         draw("price", 88, 5, 150, 3, False, price_offset)
         draw("five-digit price", 88, 5, 10000, 3, False, price_offset)
@@ -180,6 +188,38 @@ class ShopList(Shop):
         draw("display cap", 220, 5, 10000000, 1, True)
         draw("empty cart", 100, 172, 0, 3, False)
         draw("cart", 100, 172, 150, 3, False)
+        draw("three digits", 100, 172, 999, 3, False)
+        draw("four digits", 100, 172, 1000, 3, False, total_offset)
+        draw("capped cart", 100, 172, 10000000, 3, False, total_offset)
+
+        if deck is None:
+            return
+
+        # Run the three calls together, from the balance setup to the first button.
+        base = self.addr["func_ov010_0214f5ac"]
+        self.call("Display_ClearSprites", 2)
+        self.cpu.mem_write(self.profile + 0x28, struct.pack("<I", 3000))
+        self.cpu.reg_write(UC_ARM_REG_SP, STACK)
+        self.cpu.reg_write(UC_ARM_REG_R5, 0)
+        self.cpu.reg_write(UC_ARM_REG_R6, WORK)
+        self.cpu.reg_write(UC_ARM_REG_R8, deck)
+        self.cpu.emu_start(base + 0x188, base + 0x200, count=200000)
+        expect("after total", self.cpu.reg_read(UC_ARM_REG_PC), base + 0x200)
+        check("mixed order", sprites(220, 5, 3000, 1, True) + sprites(88 + price_offset, 5, 2000, 3)
+              + sprites(100 + total_offset, 172, 2300, 3))
+        expect("balance after drawing", self.read(self.profile + 0x28), 3000)
+        expect("total after drawing", self.read(WORK + 0x10A8), 2300)
+
+    def mixed_sprites(self, total_offset):
+        packs = self.build_rows(50, False, 150, 2000)
+        deck = ROWS + STRIDE * packs.index(61)
+        self.cpu.mem_write(ROWS + STRIDE * packs.index(6) + 0x10, b"\x03")
+        self.cpu.mem_write(deck + 0x10, b"\x01")
+        self.call("ShopList_UpdateTotal", WORK, thumb=False)
+        expect("two boosters and a deck", self.read(WORK + 0x10A8), 2300)
+        self.checkout(2299, False)
+        self.checkout(2300, True)
+        self.dp_sprites(total_offset=total_offset, deck=deck)
 
     def single_booster(self, price):
         """Check pack 6 in isolation, with pack 32 still at the original price."""
@@ -327,8 +367,11 @@ def main():
     parser.add_argument("--rom", type=Path, help="read deck.pac from this rebuilt ROM")
     parser.add_argument("--price-offset", type=int, choices=(0, -4),
                         help="also check DP sprites with --single-price, in pixels")
-    parser.add_argument("--single-price", type=int, choices=(100, 150, 9999, 10000),
-                        help="only check one pack 6 booster at this price, with other prices unchanged")
+    route = parser.add_mutually_exclusive_group()
+    route.add_argument("--total-offset", type=int, choices=(0, -4),
+                       help="check large cart totals with two boosters and a deck, in pixels")
+    route.add_argument("--single-price", type=int, choices=(100, 150, 9999, 10000),
+                       help="only check one pack 6 booster at this price, with other prices unchanged")
     parser.add_argument("--price", type=int, choices=(150, 100), default=150)
     parser.add_argument("--deck-price", type=int, choices=(2000, 1000), default=2000)
     parser.add_argument("--by-pack", action="store_true", help="expect counters indexed by available pack ID")
@@ -338,12 +381,17 @@ def main():
     args = parser.parse_args()
     if args.price_offset is not None and args.single_price is None:
         parser.error("--price-offset requires --single-price")
-    if args.single_price is not None:
+    if args.single_price is not None or args.total_offset is not None:
         if (args.price != 150 or args.price32 != 150 or args.deck_price != 2000 or args.min_percent
                 or args.min_percent32 or args.by_pack or args.rom):
-            parser.error("--single-price is a standalone price check")
+            parser.error("--single-price and --total-offset are standalone checks")
         for link in args.links:
             shop = ShopList(link)
+            if args.total_offset is not None:
+                shop.mixed_sprites(args.total_offset)
+                print(f"{link} OK: 999/1000 boundary, 2300 DP offset {args.total_offset}, "
+                      "fixed unit price and balance, checkout")
+                continue
             shop.single_booster(args.single_price)
             if args.price_offset is not None:
                 shop.dp_sprites(args.price_offset)

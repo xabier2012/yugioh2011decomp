@@ -12,6 +12,9 @@
 // Shift the unit price and its DP suffix together, in pixels.
 #define SHOP_UNIT_PRICE_X_OFFSET 0
 
+// Shift the cart total and its suffix once the amount reaches four digits.
+#define SHOP_LARGE_TOTAL_X_OFFSET 0
+
 #define SHOP_DP_DIGIT_TILE 0x2D1
 #define SHOP_DP_UNIT_TILE 0x2DB
 
@@ -32,6 +35,8 @@ void ShopList_DrawDP(ShopList *list, s32 x, s32 y, s32 value, s32 palette, BOOL 
         // Only the unit price shares the balance row and has a suffix.
         if (y == 5) {
             x += SHOP_UNIT_PRICE_X_OFFSET;
+        } else if (y == 172 && value >= 1000) {
+            x += SHOP_LARGE_TOTAL_X_OFFSET;
         }
         attr.attr01 = ((x & 511) << 16) | ((y & 255) | 0x40000000u);
         attr.attr2 = SHOP_DP_UNIT_TILE | 0x400 | (palette << 12);

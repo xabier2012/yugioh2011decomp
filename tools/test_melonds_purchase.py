@@ -514,8 +514,10 @@ def test_reopen_checks_the_visible_boxes_and_empty_cart(monkeypatch, price, pric
         shop.play(None, price, reopen=True)
 
 
-@pytest.mark.parametrize(("price", "split"), [(100, False), (150, False), (150, True)])
-def test_retry_only_on_the_same_pack_or_deck_preview(monkeypatch, price, split):
+@pytest.mark.parametrize(("price", "split", "offset"), [
+    (100, False, 0), (150, False, 0), (150, False, -4), (150, True, 0),
+])
+def test_retry_only_on_the_same_pack_or_deck_preview(monkeypatch, price, split, offset):
     clock = Mock()
     clock.monotonic.return_value = 7
     press = Mock()
@@ -639,6 +641,11 @@ def test_retry_only_on_the_same_pack_or_deck_preview(monkeypatch, price, split):
             for digit in amount:
                 mixed[x, y, x + 11, y + 12] = shop.DIGITS[digit]
                 x += 11
+        if offset:
+            with pytest.raises(SystemExit, match="2300 DP at x=48"):
+                show(mixed)
+            for x in range(52, 96, 11):
+                mixed[x - 4, 365, x + 7, 377] = mixed.pop((x, 365, x + 11, 377))
         assert show(mixed) == ["X"]
         for action, button in ((0x64D00A80, "A"), (0x3D3710F9, "Down"), (0x64D00A80, "A"), (0x88DA6DA5, "X")):
             assert show({shop.ACTIONS: action}) == [button]
@@ -656,4 +663,4 @@ def test_retry_only_on_the_same_pack_or_deck_preview(monkeypatch, price, split):
     if price == 100:
         shop.play(None, price, price_offset=-4)
     else:
-        shop.play(None, price, 2000, 2, split=split)
+        shop.play(None, price, 2000, 2, split=split, total_offset=offset)

@@ -1162,8 +1162,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     before charging the player. A [five-digit booster price](formats/save.md#check-a-five-digit-booster-price)
     now covers the label, total and payment across 9,999 and 10,000 DP.
     [The DP renderer](formats/save.md#move-the-shop-price-label) links from C.
-    The price moves independently of the total and balance. Larger
-    mixed totals remain open. The
+    The unit price and [totals of at least 1,000 DP](formats/save.md#move-large-cart-totals)
+    move independently. The 2,300 DP order leaves 700 DP on reload.
+    The caller that selects the three labels still uses the original binary.
+    The
     [shared card check](formats/save.md#change-one-rarity-for-a-card-in-two-boxes)
     covers a single overlapping card in packs 6 and 33. Packs 1 and 32
     [share eight cards](formats/save.md#edit-one-of-eight-shared-cards). Changing the second rarity

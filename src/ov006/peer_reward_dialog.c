@@ -13,7 +13,7 @@ void PeerReward_UpdateDialog(PeerReward *view)
 {
     DownloadDialog *dialog = &data_ov006_02258f6c;
 
-    func_ov006_02192024(dialog);
+    LinkDialog_Update(dialog);
 #if PEER_REWARD_FLASH_TICKS < 32
     // Keep the eight slide ticks. Only shorten the reward acknowledgment.
     if ((dialog->mode & 15) == 3 && dialog->state == 2 && dialog->timer > 8 + PEER_REWARD_FLASH_TICKS) {

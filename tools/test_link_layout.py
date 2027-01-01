@@ -86,6 +86,7 @@ LAYOUT = """        OV003_TEXT_START = .;
         OV006_TEXT_START = .;
         peer_confirm.o(.text)
         peer_reward_dialog.o(.text)
+        dialog_input.o(.text)
         peer.o(.text)
         . = ALIGN(4);
         OV006_TEXT_END = .;

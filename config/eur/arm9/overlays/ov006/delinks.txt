@@ -93,6 +93,10 @@ src/ov006/dialog.c:
     complete
     .text       start:0x02191f94 end:0x02192024
 
+src/ov006/dialog_input.c:
+    complete
+    .text       start:0x02192024 end:0x021923e8
+
 src/ov006/dialog_buttons.c:
     complete
     .text       start:0x021923e8 end:0x021924d0

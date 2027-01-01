@@ -922,6 +922,42 @@ notification. It does not test wireless delivery or screen rendering.
 Restore 0, run `ninja sha1 mod` and repeat the mod check without
 `--keep-options`.
 
+#### Shorten two-choice confirmations
+
+Set `DIALOG_CHOICE_FLASH_TICKS` in [dialog_input.c](../src/ov006/dialog_input.c)
+from 32 to 16. The allowed range is 1 through 32. This changes every
+overlay 6 mode 5 dialog that uses `LinkDialog_Update`. A and releasing
+the stylus over either option start the shorter flash. B still selects
+the second option and goes straight to the eight-step exit.
+
+```sh
+python tools/check_peer_events.py build/eur
+ninja mod
+python tools/check_peer_events.py build/eur/mod --choice-flash 16
+```
+
+| Input | Choice | Sound request | Timer after input, original → edited |
+| --- | --- | --- | --- |
+| A on the first option or release on the left | 0 | 74 | 40 → 24 |
+| A on the second option or release on the right | 1 | 78 | 40 → 24 |
+| B | 1 | 78 | 8 → 8 |
+| Left or right | Toggle | 73 | 8 → 8 |
+
+The timer includes the exit. A wins over B. Key input takes priority
+over touch. Mode 5 follows the current stylus position while held.
+The left button spans x = 43 through 84 and the right spans 171
+through 212. Both include 24 rows starting at
+`buttonY + (192 - height) / 2 - 6`. Moving outside clears the press
+and preserves the selection. Modes 3 and 4 check the last release
+position and keep their 32-step flash. Mode 4 ignores A and requests
+cue 76 for B but cue 74 for a tap.
+
+The ARM test supplies keys and touch state. It intercepts drawing,
+palette transfers, touch initialization and audio. Physical input
+and elapsed time in a connected session remain unverified. See the
+[link check](shift.md#two-choice-dialog-in-overlay-6). Restore 32
+and run `ninja mod` after testing.
+
 #### Shorten the reward confirmation flash
 
 In [peer_reward_dialog.c](../src/ov006/peer_reward_dialog.c), change

@@ -270,6 +270,15 @@ The test checks the local copy,
 the mode 1 advertisement buffer and a captured mode 2 message passed
 through the list builder. Mode 0 must leave both outputs untouched.
 
+For [two-choice dialogs](arm9_main.md#shorten-two-choice-confirmations),
+run `python tools/check_peer_events.py build/eur/mod --choice-flash 16`.
+The original expects 32. Check the first and last included pixels,
+all four outside edges, held and released samples, key priority,
+both choices, B cancellation and the final close tick. Modes 3 and 4
+still take 32 updates before sliding out. Run
+`python tools/check_download_confirmation.py build/eur/mod` for the
+download prompt and profile controls.
+
 For the [reward confirmation flash](arm9_main.md#shorten-the-reward-confirmation-flash),
 run `python tools/check_peer_events.py build/eur/mod --reward-flash 16`.
 The original expects 32. The edited path starts the countdown at 24

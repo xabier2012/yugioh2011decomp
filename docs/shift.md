@@ -1837,6 +1837,16 @@ call at 0x0218FC24 and no pointers into the span. The replay decodes
 the linked call. Both outgoing calls and the shared dialog pointer
 were checked against their linked addresses.
 
+#### Two-choice dialog in overlay 6
+
+[Shortening the two-choice flash](arm9_main.md#shorten-two-choice-confirmations)
+to 16 grows `dialog_input.o` from 964 to 972 bytes. With this edit
+alone, the mod link reserves the old span at 0x02192024 and moves
+`LinkDialog_Update` to 0x021C5A40. Overlay 6 grows by 992 bytes
+including alignment. The replay decodes all nine incoming ARM calls
+found in the original bytes. The moved routine preserves the targets
+of its fourteen calls and the pointer to `gDuelSetup`.
+
 #### Peer confirmation in overlay 6
 
 [Keeping the first quantity](arm9_main.md#use-the-first-card-quantity-in-a-peer-offer)

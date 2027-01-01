@@ -25,7 +25,7 @@ extern DownloadDialog data_ov006_02258f6c;
 BOOL LinkDialog_Show(DownloadDialog *dialog, const char *text, s32 mode);
 void LinkDialog_Close(DownloadDialog *dialog);
 BOOL LinkDialog_Shutdown(DownloadDialog *dialog);
-BOOL func_ov006_02192024(DownloadDialog *dialog);
+BOOL LinkDialog_Update(DownloadDialog *dialog);
 BOOL LinkDialog_DrawButtons(DownloadDialog *dialog);
 void LinkDialog_SetScroll(DownloadDialog *dialog, s32 y);
 

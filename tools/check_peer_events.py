@@ -116,7 +116,7 @@ def check_dialog(save, calls, reward, flash_ticks, *, shared=False, mode=3, befo
     def step(keys=0):
         cpu.mem_write(buttons, struct.pack("<H", keys))
         if shared:
-            save.call("func_ov006_02192024", dialog, thumb=False)
+            save.call("LinkDialog_Update", dialog, thumb=False)
         else:
             save.call("func_ov006_0218fbf8", reward, thumb=False)
 
@@ -149,7 +149,88 @@ def check_dialog(save, calls, reward, flash_ticks, *, shared=False, mode=3, befo
     calls.clear()
 
 
-def check_reward(save, calls, ids, quantity, owned, close_tick, flash_ticks, *, persist=False):
+def check_dialog_input(save, calls, choice_ticks):
+    """Supply touch samples to the actual input reader, with each layout opened by the game."""
+    cpu, addr = save.cpu, save.addr
+    dialog, touch = addr["data_ov006_02258f6c"], addr["gTouch"]
+    buttons = addr["gDuelSetup"] + 0x54
+    old_touch = bytes(cpu.mem_read(touch, 0x3C))
+
+    def step(keys=0):
+        calls.clear()
+        cpu.mem_write(buttons, struct.pack("<H", keys))
+        return save.call("LinkDialog_Update", dialog, thumb=False)
+
+    def verify(label, pressed, choice, cue=None, delay=0, phase=2):
+        actual = tuple(save.word(dialog + i) for i in (0x2C, 0x30, 0x34, 0x44))
+        expect(label, actual, (phase, pressed, choice, 8 + delay))
+        expect(label + " cue", calls, [] if cue is None else sound(cue))
+
+    for mode, width in ((3, 42), (4, 64), (5, 42)):
+        cpu.mem_write(touch, bytes(0x3C))
+        save.call("LinkDialog_Show", dialog, ARGUMENT, mode, thumb=False)
+        for _ in range(8):
+            expect("opening", step(), 0)
+        expect("button width", save.word(dialog + 0x38), width)
+        top = (192 - save.word(dialog + 0x3C)) // 2 - 6 + save.word(dialog + 0x40)
+        active = bytes(cpu.mem_read(dialog + 0x2C, 0x24))
+        delay = choice_ticks if mode == 5 else 32
+        for index, left in enumerate((43, 171) if mode == 5 else ((256 - width) // 2,)):
+            for x, y, inside in (
+                (left, top, True), (left + width - 1, top + 23, True),
+                (left - 1, top, False), (left + width, top, False),
+                (left, top - 1, False), (left, top + 24, False),
+            ):
+                label = f"mode {mode}, touch ({x}, {y})"
+                cpu.mem_write(dialog + 0x2C, active)
+                initial = 1 - index if mode == 5 else 0
+                save.store(dialog + 0x34, initial)
+                save.store(dialog + 0x30, 1)
+                # The last release was outside. Only mode 5 follows a held stylus.
+                cpu.mem_write(touch, bytes(0x3C))
+                cpu.mem_write(touch, struct.pack("<II", x, y))
+                save.store(touch + 0x24, 1)
+                save.store(touch + 0x28, 1)
+                step()
+                selected = index if inside else initial
+                verify(label + " held", int(mode == 5 and inside), selected)
+                cpu.mem_write(touch + 0x18, struct.pack("<II", x, y))
+                save.store(touch + 0x24, 0)
+                save.store(touch + 0x28, 0)
+                save.store(touch + 0x30, 1)
+                step()
+                cue = (78 if index else 74) if inside else None
+                verify(label + " released", int(inside), selected, cue, delay if inside else 0)
+
+        cpu.mem_write(dialog + 0x2C, active)
+        cpu.mem_write(touch, bytes(0x3C))
+        if mode == 5:
+            step(0x10)
+            verify("right", 0, 1, 73)
+            step(0x20)
+            verify("left", 0, 0, 73)
+            step(3)
+            verify("A before B", 0, 0, 74, delay)
+            cpu.mem_write(dialog + 0x2C, active)
+            step(0x10)
+            step(1)
+            verify("confirm second choice", 0, 1, 78, delay)
+        elif mode == 4:
+            step(1)
+            verify("ignore A", 0, 0)
+            step(2)
+            verify("back", 0, 0, 76, delay)
+        else:
+            step(2)
+            verify("acknowledge", 0, 0, 74, delay)
+        for left in reversed(range(8 + delay)):
+            expect("closed only on last tick", step(), int(left == 0))
+            expect("remaining ticks", save.word(dialog + 0x44), left)
+            expect("no repeated cue", calls, [])
+    cpu.mem_write(touch, old_touch)
+
+
+def check_reward(save, calls, ids, quantity, owned, close_tick, flash_ticks, choice_ticks, *, persist=False):
     """Run the session 17 handoff and advance the reward screen with A."""
     cpu, addr = save.cpu, save.addr
     parent = ARGUMENT + 0x5000
@@ -268,9 +349,10 @@ def check_reward(save, calls, ids, quantity, owned, close_tick, flash_ticks, *, 
             # Other callers of the common mode 3 dialog retain the original delay.
             save.call("LinkDialog_Show", dialog, ARGUMENT, 3, thumb=False)
             check_dialog(save, calls, reward, 32, shared=True)
-            # The same wrapper must leave a mode 5 confirmation at 32.
+            check_dialog_input(save, calls, choice_ticks)
+            # The reward wrapper respects the shared two-choice timer.
             save.call("LinkDialog_Show", dialog, ARGUMENT, 5, thumb=False)
-            check_dialog(save, calls, reward, 32, mode=5)
+            check_dialog(save, calls, reward, choice_ticks, mode=5)
             # B cancels immediately without a confirmation flash.
             save.call("LinkDialog_Show", dialog, ARGUMENT, 5, thumb=False)
             for _ in range(8):
@@ -300,7 +382,7 @@ def sound(number):
     return [("sound", number, 0xFFFFFFFF, 0, 1)]
 
 
-def check_confirm(save, calls, rom, target, first, close_tick, flash_ticks):
+def check_confirm(save, calls, rom, target, first, close_tick, flash_ticks, choice_ticks):
     cpu = save.cpu
     db = ARGUMENT + 0xB000
     save.call("Card_InitFiles", db)
@@ -376,7 +458,7 @@ def check_confirm(save, calls, rom, target, first, close_tick, flash_ticks):
         expect(label + " before reward", save.call("Card_GetOwnedCount", dragon), owned)
         if accepted:
             check_reward(save, calls, accepted, missing, {dragon: owned, elf: 1}, close_tick, flash_ticks,
-                         persist=persist)
+                         choice_ticks, persist=persist)
 
     for owned in range(4):
         confirm(4, owned, accepted=(dragon,) if owned < target else (), missing=target - owned)
@@ -392,7 +474,7 @@ def check_confirm(save, calls, rom, target, first, close_tick, flash_ticks):
         confirm(state, 1)
 
 
-def check(root, cue, single_target, first, close_tick, flash_ticks):
+def check(root, cue, single_target, first, close_tick, flash_ticks, choice_ticks):
     with ExitStack() as hooks:
         save = cartridge(root, hooks)
         rom = (root / "yugioh2011_eur.nds").read_bytes()
@@ -403,6 +485,17 @@ def check(root, cue, single_target, first, close_tick, flash_ticks):
             pc = save.addr[name] + offset
             expect("ARM BL", save.word(pc) >> 24, 0xEB)
             expect("confirmation call", destination("arm_call", pc, save.word(pc)), save.addr["PeerList_Confirm"])
+        # All nine callers must follow a resized dialog, including the movable reward wrapper.
+        for caller, offset in (
+            ("func_ov006_02168550", 0x10), ("func_ov006_02171658", 0x20),
+            ("func_ov006_0217a648", 0x2C), ("func_ov006_0217e074", 0x2C),
+            ("func_ov006_021823d0", 0x2C), ("func_ov006_02185fc8", 0x28),
+            ("func_ov006_0218d128", 0x28), ("PeerReward_UpdateDialog", 0x0C),
+            ("func_ov006_021a3e4c", 0x34),
+        ):
+            pc = save.addr[caller] + offset
+            expect(f"{caller} BL", save.word(pc) >> 24, 0xEB)
+            expect(f"{caller} dialog", destination("arm_call", pc, save.word(pc)), save.addr["LinkDialog_Update"])
         check_start(save)
         cpu = save.cpu
         calls = []
@@ -473,7 +566,7 @@ def check(root, cue, single_target, first, close_tick, flash_ticks):
         dispatch(14, 1, changed, sound(73), initial=rows, y=82, armed=1)
         check_view(save)
         check_pages(save)
-        check_confirm(save, calls, rom, single_target, first, close_tick, flash_ticks)
+        check_confirm(save, calls, rom, single_target, first, close_tick, flash_ticks, choice_ticks)
 
 
 if __name__ == "__main__":
@@ -484,10 +577,13 @@ if __name__ == "__main__":
     parser.add_argument("--first-quantity", action="store_true", help="use the first eligible card for the initial quantity")
     parser.add_argument("--close-tick", type=int, choices=(48, 64), default=64)
     parser.add_argument("--reward-flash", type=int, choices=range(1, 33), default=32)
+    parser.add_argument("--choice-flash", type=int, choices=range(1, 33), default=32)
     args = parser.parse_args()
     for root in args.links:
-        check(root, args.event_9_cue, args.single_target, args.first_quantity, args.close_tick, args.reward_flash)
-        print(f"{root} OK: reward flash {args.reward_flash}, shared flash 32, dialog open and close")
+        check(root, args.event_9_cue, args.single_target, args.first_quantity, args.close_tick, args.reward_flash,
+              args.choice_flash)
+        print(f"{root} OK: reward flash {args.reward_flash}, notice flash 32, dialog open and close")
+        print(f"{root} OK: choice flash {args.choice_flash}, key priority, touch edges and release")
         print(f"{root} OK: peer dispatch, event 9 cue {args.event_9_cue}, event 16, row edges and taps")
         print(f"{root} OK: single card target {args.single_target}, ten-ID limit, close tick {args.close_tick} and reload")
         print(f"{root} OK: initial quantity from the {'first' if args.first_quantity else 'last'} eligible ID")

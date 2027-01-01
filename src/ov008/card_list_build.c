@@ -9,7 +9,6 @@
 // In All Cards, prefer cards still owned over the full acquisition history.
 #define ALL_CARDS_OWNED_ONLY FALSE
 
-extern BOOL CardList_ClearRows(CardListMenu *menu, s32 list, BOOL filtered);
 extern BOOL CardList_RemoveExcludedCards(CardListMenu *menu);
 
 #pragma optimize_for_size off

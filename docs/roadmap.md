@@ -1394,7 +1394,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     shows an English row swap in both frame and ABC order. The
     [Spanish swap](formats/cards.md#swap-spanish-rows-across-frames)
     crosses frames and changes only ABC order in this list. Overlay 8
-    also links the [collection and booster row builders](formats/cards.md#hide-spent-cards-in-all-cards),
+    also links the [related card lookup and sort](formats/cards.md#prioritize-owned-links-in-deck-construction),
+    the [collection and booster row builders](formats/cards.md#hide-spent-cards-in-all-cards),
     [initial sort selection](formats/cards.md#open-all-cards-in-abc-order),
     [frame tie-breaking](formats/cards.md#break-frame-ties-by-cid),
     [missing cards first in a booster](formats/cards.md#show-missing-cards-first-in-a-booster),

@@ -187,3 +187,9 @@ BOOL CardList_MatchesFilters(s32 list, s32 cid)
     return TRUE;
 }
 #pragma optimize_for_size reset
+
+// Sort and deduplicate raw links by CID before applying display criteria.
+s32 CardList_CompareLinkCid(const void *left, const void *right)
+{
+    return *(const u16 *)left - *(const u16 *)right;
+}

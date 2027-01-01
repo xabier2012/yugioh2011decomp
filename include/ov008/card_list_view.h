@@ -41,6 +41,9 @@ typedef struct {
     /* 0x1D060 */ u8 unk_1D060[0x400];
     /* 0x1D460 */ u16 filteredCount[5];
     /* 0x1D46A */ u16 visibleCount[5];
+    /* 0x1D474 */ u8 unk_1D474[0x1D938 - 0x1D474];
+    /* 0x1D938 */ u16 *linkedCids;
+    /* 0x1D93C */ s32 linkedCount;
 } CardListMenu;
 
 typedef struct {
@@ -57,12 +60,19 @@ extern s32 data_ov008_0217c9a8;
 extern s16 gCardListSortModes[5];
 extern CardListMasks gCardListMasks;
 
+BOOL CardList_ClearRows(CardListMenu *menu, s32 list, BOOL filtered);
 BOOL CardList_BuildModeRows(CardListMenu *menu);
 BOOL CardList_BuildCollectionRows(CardListMenu *menu);
 BOOL CardList_BuildPackRows(CardListMenu *menu, s32 pack);
 BOOL CardList_MatchesFilters(s32 list, s32 cid);
 BOOL CardList_FilterRows(CardListMenu *menu, s32 list);
 BOOL CardList_CopyVisibleRows(CardListMenu *menu, s32 list, BOOL filtered);
+BOOL CardList_LoadLinks(CardListMenu *menu);
+BOOL CardList_FreeLinks(CardListMenu *menu);
+BOOL CardList_FindLinks(CardListMenu *menu, s32 cid, BOOL probe, BOOL display);
+s32 CardList_GetLinkCount(CardListMenu *menu);
+s32 CardList_GetLinkCid(CardListMenu *menu, s32 index);
+s32 CardList_CompareLinkCid(const void *left, const void *right);
 BOOL CardList_BuildSortMask(CardListMenu *menu, s32 list);
 s32 CardList_CompareRowCid(const void *left, const void *right);
 s32 CardList_CompareDeckCid(const void *left, const void *right);

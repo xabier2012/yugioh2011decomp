@@ -8,10 +8,12 @@
 // Show missing cards first within each frame in an individual booster list.
 #define CARD_LIST_MISSING_FIRST FALSE
 
+// In the related list, put cards still owned first within each frame.
+#define CARD_LINKS_OWNED_FIRST FALSE
+
 extern BOOL func_ov008_0215524c(CardListMenu *menu, s32 list); // Format sorted rows
 extern s32 func_ov008_02156324(const void *left, const void *right); // Booster comparison
 extern s32 func_ov008_02155f08(const void *left, const void *right); // Collection comparison
-extern void func_020948e8(void *base, u32 count, u32 size, ArrayCompare compare);
 
 #if CARD_LIST_MISSING_FIRST
 static s32 CompareMissingFirst(const void *left, const void *right)
@@ -28,6 +30,25 @@ static s32 CompareMissingFirst(const void *left, const void *right)
         }
     }
     return func_ov008_02156324(left, right);
+}
+#endif
+
+#if CARD_LINKS_OWNED_FIRST
+static s32 CompareOwnedLinks(const void *left, const void *right)
+{
+    const CardListRow *a = left;
+    const CardListRow *b = right;
+
+    // Linked rows always carry one copy, even after the last copy was spent.
+    if (Card_GetFrame(a->cid) == Card_GetFrame(b->cid)) {
+        BOOL ownedA = Card_GetOwnedCount(a->cid) > 0;
+        BOOL ownedB = Card_GetOwnedCount(b->cid) > 0;
+
+        if (ownedA != ownedB) {
+            return ownedB - ownedA;
+        }
+    }
+    return func_ov008_02155f08(left, right);
 }
 #endif
 
@@ -60,7 +81,13 @@ BOOL CardList_SortVisibleRows(CardListMenu *menu, s32 list)
 #endif
         func_020948e8(rows, count, sizeof(CardListRow), compare);
     } else {
-        func_020948e8(rows, count, sizeof(CardListRow), func_ov008_02155f08);
+        ArrayCompare compare = func_ov008_02155f08;
+#if CARD_LINKS_OWNED_FIRST
+        if (list == data_ov008_0217c9a8 && gCardListSortModes[list] == SORT_BY_FRAME) {
+            compare = CompareOwnedLinks;
+        }
+#endif
+        func_020948e8(rows, count, sizeof(CardListRow), compare);
     }
     func_ov008_0215524c(menu, list);
     return TRUE;

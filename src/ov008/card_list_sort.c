@@ -1,5 +1,73 @@
-// The list comparator uses CID as its last tie-break after all enabled comparisons.
+// Collect the linked CIDs before the visible rows get their own sort order.
 #include "ov008/card_list_view.h"
+
+#include "array.h"
+#include "card.h"
+#include "heap.h"
+
+extern BOOL CardList_TransferCopies(CardListMenu *menu, s32 dest, s32 source, s32 cid, s32 copies);
+
+#pragma optimize_for_size off
+BOOL CardList_LoadLinks(CardListMenu *menu)
+{
+    Card_LoadLinks();
+    if (menu->linkedCids == NULL) {
+        menu->linkedCids = Heap_Alloc(CARD_RECORD_COUNT * sizeof(u16), 16, 0);
+    }
+    return TRUE;
+}
+
+BOOL CardList_FreeLinks(CardListMenu *menu)
+{
+    if (menu->linkedCids != NULL) {
+        Heap_Free(menu->linkedCids);
+        menu->linkedCids = NULL;
+    }
+    return TRUE;
+}
+
+BOOL CardList_FindLinks(CardListMenu *menu, s32 cid, BOOL probe, BOOL display)
+{
+    s32 i;
+
+    // The menu probes before enabling the action. It only needs a yes or no.
+    if (probe) {
+        menu->linkedCount = Card_FindLinkedCards(cid, NULL) != 0;
+        return TRUE;
+    }
+    menu->linkedCount = Card_FindLinkedCards(cid, menu->linkedCids);
+    func_020948e8(menu->linkedCids, menu->linkedCount, sizeof(u16), CardList_CompareLinkCid);
+    menu->linkedCount = Array_RemoveAdjacentDuplicates(menu->linkedCids, menu->linkedCount,
+        sizeof(u16), CardList_CompareLinkCid);
+    if (display) {
+        CardList_ClearRows(menu, data_ov008_0217c9a8, FALSE);
+        // Each unique link adds one row, regardless of the number of copies owned.
+        for (i = 0; i < menu->linkedCount; i++) {
+            if (i >= 256) {
+                break;
+            }
+            CardList_TransferCopies(menu, data_ov008_0217c9a8, -1, CardList_GetLinkCid(menu, i), 1);
+        }
+        menu->sourceCount[data_ov008_0217c9a8] = menu->linkedCount;
+        menu->sourceTotal[data_ov008_0217c9a8] = menu->linkedCount;
+        CardList_SortVisibleRows(menu, data_ov008_0217c9a8);
+    }
+    return TRUE;
+}
+
+s32 CardList_GetLinkCount(CardListMenu *menu)
+{
+    return menu->linkedCount;
+}
+
+s32 CardList_GetLinkCid(CardListMenu *menu, s32 index)
+{
+    if (index >= menu->linkedCount) {
+        return 0;
+    }
+    return menu->linkedCids[index];
+}
+#pragma optimize_for_size reset
 
 #define SORT_BY_FRAME_AND_ICON 7
 #define SORT_THEN_FRAME 0x4000

@@ -1978,6 +1978,15 @@ card and a complete booster. A Normal Monster filter narrows the sample
 to one missing card or two acquired cards on the complete profile.
 The optional melonDS run uses the 42-card profile.
 
+## Check related cards in Deck Construction
+
+For the [owned links edit](formats/cards.md#prioritize-owned-links-in-deck-construction),
+run `python tools/check_card_links.py build/eur --owned-first build/eur/mod`.
+This compares the real link table, duplicate removal and the final rows.
+It supplies the file and heap and skips formatting. Add `--melonds path/to/melonDS.exe`
+to select Incubator in the English deck editor and check the linked cards.
+Omit `--owned-first build/eur/mod` to play the control.
+
 ## Check the All Cards order
 
 For the [owned cards view](formats/cards.md#hide-spent-cards-in-all-cards), run

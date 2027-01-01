@@ -1862,9 +1862,54 @@ what is pointed to (constants in `include/card.h`):
 | 125-158 | a group: the other records with the same target | 268 |
 | 0xD48 and up | that cid | 725 |
 
-Only cards with bit 0 of `Card_TestFlag` set are listed. Verified: code and data (the counts are
-from `BYYP`). The lists look like the cards that mention another card in their text, for a
-search or a "related cards" screen; that use is open.
+Only cards with bit 0 of `Card_TestFlag` set are listed. The counts above
+come from BYYP. Deck Construction uses this table for related cards.
+[CardList_FindLinks](../../src/ov008/card_list_sort.c) first probes with a null
+output pointer to decide whether to offer the action. When opened, it sorts
+16-bit CIDs, removes adjacent duplicates and adds one row per distinct card.
+[CardList_CompareLinkCid](../../src/ov008/card_list_match.c) compares just the
+CIDs. The menu then filters and sorts the visible rows separately.
+
+The original buffer holds 4,306 raw links. The display loop stops at 256,
+but both source counters keep the full unique count. Keep custom data
+within both limits. The game does not clamp these counts for later readers.
+
+### Prioritize owned links in Deck Construction
+
+Set `CARD_LINKS_OWNED_FIRST` to `TRUE` in
+[card_list_settings.c](../../src/ov008/card_list_settings.c). This affects
+the related view in frame order with acquisition grouping off. Every link
+row has a quantity of one, so the comparator reads the collection with
+`Card_GetOwnedCount`. Within each frame, cards with copies come first.
+Ties keep the original comparison. ABC order and booster lists stay unchanged.
+
+```sh
+ninja mod
+python tools/check_card_links.py build/eur --owned-first build/eur/mod
+```
+
+The [ARM check](../../tools/check_card_links.py) supplies the link file and
+heap, skips row formatting and checks the profile after release. For
+"A" Cell Scatter Burst (6994), two links to Alien Grey (6800) produce
+one row. Blue-Eyes White Dragon (4007) has no available links in this
+profile. The test checks the empty count after displaying a nonempty list.
+
+Add `--melonds path/to/melonDS.exe` on Windows to open the edited
+Deck Construction menu with an isolated English save. For the original
+screen, omit `--owned-first build/eur/mod`. Select "A" Cell Incubator in
+the collection, press A and choose the third action. The last copy of
+"A" Cell Breeding Device has been spent, but its acquisition flag remains.
+
+| Related row | Original | Owned first |
+| --- | --- | --- |
+| 1 | Alien Grey | Alien Grey |
+| 2 | "A" Cell Breeding Device | "A" Cell Scatter Burst |
+| 3 | "A" Cell Scatter Burst | "A" Cell Breeding Device |
+
+Press Down once to check the second card's title. Both orders were
+observed in melonDS. The ABC control runs in ARM. The edited settings
+unit moves to the end of the code section and grows overlay 8 by 512
+bytes after alignment. Restore `FALSE` and run `ninja mod sha1`.
 
 ## Language suffixes
 

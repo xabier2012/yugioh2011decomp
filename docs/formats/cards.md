@@ -811,6 +811,29 @@ alone would bypass that check.
 Restore the original row and run `ninja pac-sha1`. To stop using the CSV,
 rerun your original configure command without `--card-password-costs`.
 
+### Reserve DP after a password purchase
+
+Set `PASSWORD_DP_RESERVE` in [password_dialog.c](../../src/ov011/password_dialog.c)
+to 1. The default is 0. The value must be between 0 and 9,999,999.
+`Password_OpenDialog` offers the card only when the player has at least
+the listed price plus the reserve. It reads the price already loaded by
+the keypad. The confirmation routine still charges just the listed price.
+The copy limit and access checks run first.
+
+```sh
+ninja mod
+python tools/check_password_purchase.py build/eur/mod --reserve 1 --melonds C:/tools/melonDS.exe
+python tools/check_password_purchase.py build/eur/mod --reserve 1 --surplus --melonds C:/tools/melonDS.exe
+```
+
+Enter `89631139` in Password with Blue-Eyes White Dragon already acquired
+and no copies held. At 1,000 DP the ordinary insufficient funds message
+appears. GAME message 450 prints the listed price, so it still asks for
+1,000 DP without explaining the reserve. At 1,001 DP accept the 1,000 DP
+offer, leave the keypad and reload to find one copy and 1 DP.
+The [checks](../testing.md#check-a-password-purchase) use separate saves.
+Restore 0 and run `ninja mod` again to remove the edit.
+
 ### Lower the password copy limit
 
 In [password_keypad.c](../../src/ov011/password_keypad.c), set

@@ -29,21 +29,12 @@ typedef struct {
     /* 0x04 */ s32 frame;
 } PasswordPicture;
 
-typedef struct {
-    /* 0x00 */ s32 result;
-    /* 0x04 */ s32 close;
-} PasswordDialog;
-
 extern PasswordPicture gPasswordPreview;
-extern PasswordDialog gPasswordDialog;
 extern PasswordRect gPasswordPageRect;
 
-BOOL Password_UpdateDialog(PasswordDialog *dialog);
 void Password_SetPreviewVisible(PasswordPicture *picture, BOOL visible);
 void Password_ShowCard(PasswordPicture *picture, s32 cid, BOOL show);
-BOOL Password_OpenDialog(PasswordDialog *dialog, s32 request);
 void Password_DrawDialogControls(PasswordDialog *dialog);
-BOOL Password_CloseDialog(PasswordDialog *dialog);
 
 #define MOVE_SOUND() func_02034b80(0x49, -1, 0, 1)
 

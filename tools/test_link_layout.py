@@ -89,6 +89,7 @@ LAYOUT = """        OV003_TEXT_START = .;
         . = ALIGN(4);
         OV008_TEXT_END = .;
         OV011_TEXT_START = .;
+        password_dialog.o(.text)
         password_access.o(.text)
         keypad.o(.text)
         . = ALIGN(4);

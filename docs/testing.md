@@ -1863,6 +1863,16 @@ After exiting the keypad, the test runs the linked `Save_Load` on the
 cartridge written by melonDS and checks the active profile, DP and all
 collection bytes.
 
+For the [minimum balance](formats/cards.md#reserve-dp-after-a-password-purchase),
+run `python tools/check_password_purchase.py build/eur --reserve 0` for
+the original or use `build/eur/mod --reserve 1` for the one-DP example.
+The ARM check intercepts file access, drawing, sound and touch setup.
+It tests the 150 and 1,000 DP prices, cancellation, refusal priority,
+tile map clearing and sub-screen registers. With `--melonds C:/tools/melonDS.exe`,
+the modified game refuses the exact balance. Add `--surplus` to test
+the successful purchase with one extra DP. Both runs check the English
+screens and reload the resulting save to verify the balance and collection.
+
 For the [password copy limit](formats/cards.md#lower-the-password-copy-limit),
 run `python tools/check_password_purchase.py build/eur --limit 9` on
 the original and `python tools/check_password_purchase.py build/eur/mod --limit 3`

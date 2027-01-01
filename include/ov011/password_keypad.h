@@ -26,7 +26,28 @@ typedef struct {
     /* 0x0A */ u16 unk_0A;
 } PasswordRect;
 
+typedef struct {
+    /* 0x00 */ s32 result;
+    /* 0x04 */ BOOL close;
+    /* 0x08 */ s32 kind;
+    /* 0x0C */ s32 phase;
+    /* 0x10 */ s32 message;
+    /* 0x14 */ BOOL touching;
+    /* 0x18 */ s32 choice;
+    /* 0x1C */ s32 height;
+    /* 0x20 */ s32 buttonY;
+    /* 0x24 */ s32 tick;
+    /* 0x28 */ u16 blink;
+    /* 0x2A */ u16 unk_2A;
+} PasswordDialog;
+
+extern PasswordDialog gPasswordDialog;
+extern PasswordState gPasswordState;
 extern PasswordRect gPasswordKeyRects[15];
+
+BOOL Password_OpenDialog(PasswordDialog *dialog, s32 request);
+BOOL Password_CloseDialog(PasswordDialog *dialog);
+BOOL Password_UpdateDialog(PasswordDialog *dialog);
 
 BOOL Password_UpdateKeypad(PasswordState *state);
 BOOL Password_WasKeyReleased(PasswordState *state);

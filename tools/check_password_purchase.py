@@ -20,7 +20,7 @@ PASSWORDS = {DRAGON: 0x89631139, ELF: 0x15025844}  # Eight keypad nibbles
 COSTS = "card_pwcost.bin"
 HOOKS = (
     "File_Load", "Heap_Free", "G2S_GetBG0ScrPtr", "G2S_GetBG1ScrPtr", "Touch_Init", "func_02034b80",
-    "func_ov011_02141f04", "func_ov011_02142490", "Password_ShowCard", "Password_SetPreviewVisible",
+    "Password_SetupMessage", "func_ov011_02142490", "Password_ShowCard", "Password_SetPreviewVisible",
 )
 
 
@@ -66,7 +66,7 @@ class PasswordMachine(Machine):
             result = 0x02350000
         elif name == "G2S_GetBG1ScrPtr":
             result = 0x02351000
-        elif name == "func_ov011_02141f04":
+        elif name == "Password_SetupMessage":
             self.events.append((arg, message))
             self.store(target + 8, arg)
             self.store(target + 0x10, message)
@@ -75,7 +75,8 @@ class PasswordMachine(Machine):
         cpu.reg_write(ARGS[0], result)
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
-    def buy(self, cid, price, dp, *, count=0, lists=1, cancel=False, locked=False, acquired=False, limit=9):
+    def buy(self, cid, price, dp, *, count=0, lists=1, cancel=False, locked=False, acquired=False,
+            limit=9, reserve=0):
         profile = self.addr["gSaveProfile"]
         state = self.addr["gPasswordState"]
         dialog = self.addr["gPasswordDialog"]
@@ -110,7 +111,7 @@ class PasswordMachine(Machine):
             choice = (0, 13)
         elif not price:
             choice = (0, 11)
-        elif dp < price:
+        elif dp < price + reserve:
             choice = (0, 10)
         expect("wait and purchase dialogs", self.events, [(2, 2), choice])
         expect("insufficient funds flag", self.word(dialog + 0x18), int(choice == (0, 10)))
@@ -162,6 +163,28 @@ def check_keypad(machine):
     for digit in "89631139":
         call("ApplyAction", 5 + int(digit))
     expect("assembled digits", machine.word(state + 0x18), PASSWORDS[DRAGON])
+
+
+def check_reserve(link, reserve, rom):
+    machine = PasswordMachine(link, rom.read_bytes())
+    dialog = machine.addr["gPasswordDialog"]
+    for screen in (0x02350000, 0x02351000):
+        machine.cpu.mem_write(screen, b"\xAA" * 0x401)
+    for cid, price in ((DRAGON, 1000), (ELF, 150)):
+        for dp in (price - 1, price, price + 1, price + 2, 9999999):
+            machine.buy(cid, price, dp, acquired=True, reserve=reserve)
+        machine.buy(cid, price, price + reserve, cancel=True, acquired=True, reserve=reserve)
+        machine.buy(cid, price, 0, count=9, acquired=True, reserve=reserve)
+        machine.buy(cid, 0, 0, lists=0, locked=True, reserve=reserve)
+    for screen in (0x02350000, 0x02351000):
+        expect("dialog tile map", machine.cpu.mem_read(screen, 0x401) == bytes(0x400) + b"\xAA", True)
+    machine.store(0x04001000, 0xA5A51FFF)
+    machine.store(0x04001010, 0x12345678)
+    machine.store(0x04001014, 0x87654321)
+    expect("closed", machine.call("Password_CloseDialog", dialog, thumb=False), 1)
+    expect("disable only BG0 and BG1", machine.word(0x04001000), 0xA5A51CFF)
+    expect("reset scroll", machine.cpu.mem_read(0x04001010, 8) == bytes(8), True)
+    print(f"Password dialog ARM OK: {reserve} DP reserve, two prices, refusal priority, cancellation and cleanup")
 
 
 def check_limit(link, limit, rom):
@@ -225,8 +248,13 @@ def play(root, case):
 
     balance = (178, 199, 248, 211)
     initial = 0xAA515C42 if case == "short" else 0x1DC0C8AD
-    if case in ("original", "restricted", "known", "limit", "cancel", "notice"):
+    if case in ("original", "restricted", "known", "limit", "cancel", "notice", "reserve"):
         initial = 0xB05DCBAD  # Unedited 1,000 DP price and exact balance.
+    if case == "surplus":
+        initial = 0x1E6B1887  # 1001 DP
+    remaining = 0xBFB8C098 if case in ("buy", "original", "known") else initial
+    if case == "surplus":
+        remaining = 0x118E13B2  # 1 DP
     steps = [
         *STEPS[:3],
         ("Story", STORY, STEPS[4][2], "Down"),
@@ -245,8 +273,10 @@ def play(root, case):
     ), strict=True)):
         x = 37 + i * 24
         steps.append((f"digit {i + 1}", (x, 86, x + 14, 107), digits[digit], point))
-    if case == "short":
-        steps.append(("insufficient DP", (14, 258, 233, 283), 0x9899383C, "A"))
+    if case in ("short", "reserve"):
+        # Message 450 contains the listed price (1000 or 1234), not the required balance.
+        refusal = 0x7E489CD0 if case == "reserve" else 0x9899383C
+        steps.append(("insufficient DP", (14, 258, 233, 283), refusal, "A"))
     elif case == "notice":
         steps.append(("copy limit", (14, 258, 233, 283), 0x5CBD6962, "A"))
     elif case == "limit":
@@ -262,7 +292,7 @@ def play(root, case):
             ("acquired", (15, 266, 233, 277), 0xB9A94CDB, "A"),
         ])
     steps.extend([
-        ("remaining DP", balance, 0xBFB8C098 if case in ("buy", "original", "known") else initial, None),
+        ("remaining DP", balance, remaining, None),
         ("leave keypad", (166, 304, 210, 356), 0xE6DBE25A, (236, 173)),
         ("back in menu", HELP, 0xEC7466A4, None),
         ("save complete", (13, 264, 240, 290), 0xDF07AC16, None),
@@ -275,7 +305,9 @@ def play(root, case):
         elapsed = time.monotonic() - moved
         if moved and elapsed > 25:
             raise SystemExit(f"password machine stalled at {name}")
-        if elapsed < (2.5 if name == "save complete" else 0.7):
+        # A second Down can be lost while the menu scrolls to the next item.
+        menu = name in ("deck", "turbo deck", "Get Cards", "Card List", "Password")
+        if elapsed < (2.5 if name == "save complete" else 0.92 if menu else 0.7):
             return
         screen = image.crop((0, image.height - HEIGHT * 2, WIDTH, image.height)).convert("RGB")
         if zlib.crc32(screen.crop(box).tobytes()) != expected:
@@ -301,7 +333,7 @@ def play(root, case):
         raise SystemExit(f"password machine timed out at {steps[0][0]}")
 
 
-def check_saved(cart, output, balance, bought, *, acquired=True, list_unlocked=False, count=0):
+def check_saved(cart, output, balance, bought, *, remaining=0, acquired=True, list_unlocked=False, count=0):
     from check_melonds_menu_save import check_save
 
     # Continue writes profile 0. Only a completed purchase should then publish profile 1.
@@ -328,7 +360,7 @@ def check_saved(cart, output, balance, bought, *, acquired=True, list_unlocked=F
         collection[FLAGS] |= 2  # The picture flag also changes at index zero.
 
     cart.backup[:] = output
-    cart.load_copy(int(bought), 0 if bought else balance, False, language=1, story_index=1)
+    cart.load_copy(int(bought), remaining if bought else balance, False, language=1, story_index=1)
     expect("reloaded collection", cart.cpu.mem_read(cart.profile + COLLECTION, COLLECTION_SIZE) == collection, True)
 
 
@@ -340,8 +372,11 @@ def melonds(emulator, link, edited, case, count=0):
     deck = struct.pack("<3I5H170x", 5, 0, 0, *range(4023, 4028))
     access = case in ("original", "restricted", "known")
     acquired = case not in ("original", "restricted")
-    bought = case in ("buy", "original", "known")
+    bought = case in ("buy", "original", "known", "surplus")
+    remaining = int(case == "surplus")
     balance = 1000 if access or count else 1233 if case == "short" else 1234
+    if case in ("reserve", "surplus"):
+        balance = 1000 + remaining
     save = bytearray(start(link, deck, salida=True, pack_total=50, balance=balance, structure_deck=1))
     if count:
         offset = PROFILES[1] + COLLECTION + 245 // 2
@@ -354,11 +389,13 @@ def melonds(emulator, link, edited, case, count=0):
     struct.pack_into("<I", save, end, zlib.crc32(save[PROFILES[1]:end]))
     with field_session(emulator, link, save, trade=True, resume=True, keys=BUTTONS, rom=edited) as (cart, root, path):
         play(root, case)
-        check_saved(cart, path.read_bytes(), balance, bought, acquired=acquired, list_unlocked=access, count=count)
+        check_saved(cart, path.read_bytes(), balance, bought, remaining=remaining,
+                    acquired=acquired, list_unlocked=access, count=count)
     if bought:
-        print(f"Password machine melonDS OK: {balance} DP offer, zero remaining and one saved copy")
+        print(f"Password machine melonDS OK: {balance - remaining} DP offer, {remaining} remaining and one saved copy")
     else:
-        reason = {"short": "insufficient DP", "zero": "zero price", "restricted": "not acquired",
+        reason = {"short": "insufficient DP", "reserve": "insufficient DP", "zero": "zero price",
+                  "restricted": "not acquired",
                   "limit": "copy limit", "notice": "edited limit notice", "cancel": "cancelled offer"}[case]
         print(f"Password machine melonDS OK: {reason}, {balance} DP and collection unchanged")
 
@@ -374,8 +411,17 @@ if __name__ == "__main__":
     mode.add_argument("--access", choices=("original", "restricted", "known"),
                       help="test original access or acquisition-only access before or after acquiring the card")
     mode.add_argument("--limit", type=int, choices=range(1, 10), help="expected password copy limit")
+    mode.add_argument("--reserve", type=int, choices=(0, 1), help="stock balance rule or a one-DP reserve")
+    parser.add_argument("--surplus", action="store_true", help="use 1001 DP with --reserve 1 in melonDS")
     args = parser.parse_args()
-    if args.limit:
+    if args.surplus and (args.reserve != 1 or not args.melonds):
+        parser.error("--surplus requires --reserve 1 and --melonds")
+    if args.reserve is not None:
+        if args.edited:
+            parser.error("--reserve uses the linked ROM without a PAC edit")
+        rom = args.link / "yugioh2011_eur.nds"
+        check_reserve(args.link, args.reserve, rom)
+    elif args.limit:
         rom = args.edited or args.link / "yugioh2011_eur.nds"
         check_limit(args.link, args.limit, rom)
     elif args.access:
@@ -389,7 +435,10 @@ if __name__ == "__main__":
         check(args.link, args.edited, zero=args.case == "zero")
         rom = args.edited
     if args.melonds:
-        if args.limit:
+        if args.reserve is not None:
+            case = "surplus" if args.surplus else "reserve" if args.reserve else "known"
+            melonds(args.melonds, args.link, rom, case)
+        elif args.limit:
             # Keep the same three-copy save for the stock and reduced limits.
             refusal = "notice" if args.edited else "limit"
             melonds(args.melonds, args.link, rom, refusal if args.limit <= 3 else "cancel", count=3)

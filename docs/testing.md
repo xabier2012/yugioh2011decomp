@@ -1631,6 +1631,14 @@ monster instead of the permanent DEF control. It checks every node and
 the field head after each turn. The reverse case uses
 `--extra-turns 15 --def-extra-turns 0 --boosts 2` to remove the tail before the head.
 
+For the [field move filter](shift.md#keep-pyramid-energy-on-a-field-move), run
+`python tools/check_moved_effects.py build/eur`. For the edited mod
+use `python tools/check_moved_effects.py build/eur/mod --keep-pyramid`.
+Keep the original boost counts and durations. Check both players,
+the two bonuses, zones 4, 5 and 10, occupied and empty slots, the
+invalid zone 11 and expiry. The test also passes prepared choices
+to the Alien Infiltrator callback and verifies its linked address.
+
 For [independent bonus counts](shift.md#double-just-one-pyramid-energy-option),
 pass `--boosts 2 --def-boosts 1` to both `tools/check_pyramid_energy.py`
 and `tools/check_pyramid_replay.py` on the ATK-only edit. Omitting

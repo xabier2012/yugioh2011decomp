@@ -233,6 +233,9 @@ The option and stat callbacks now link from C. The [bonus edit](shift.md#double-
 runs from the generated AI request to the current ATK or DEF in ARM.
 The [two options](shift.md#double-just-one-pyramid-energy-option) can use different
 numbers of applications, including when only one effect record remains.
+The [field move filter](shift.md#keep-pyramid-energy-on-a-field-move) now links from C.
+The ARM check supplies destination choices. Find a normal duel route
+through the same zone boundary and verify the result on screen.
 A [recorded duel](shift.md#replay-a-direct-attack-with-pyramid-energy)
 covers both choices from the hand through direct damage in ARM and
 shows the ATK difference in a melonDS replay.

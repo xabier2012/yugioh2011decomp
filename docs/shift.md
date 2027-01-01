@@ -4028,6 +4028,55 @@ Both DEF nodes expire at the first turn end. ATK stays at 2900 through
 the fifteenth draw and returns to 2500 at the sixteenth.
 Restore the alias, 0 extra turns and 1 boost, then run `ninja sha1 mod`.
 
+#### Keep Pyramid Energy on a field move
+
+Set `PYRAMID_ENERGY_KEEP_ON_MOVE` from 0 to 1 in
+[duel_move_effects.c](../src/ov003/duel_move_effects.c). Command 60
+copies a field slot. For a transfer from zones 0–4 to 5–10, it calls
+`Duel_FilterMovedEffects` on the destination. The edit keeps type 2
+Pyramid Energy records with value 1 or 2. It preserves their remaining
+duration. A move between monster zones already skips this filter.
+
+```sh
+python tools/check_moved_effects.py build/eur
+# Set PYRAMID_ENERGY_KEEP_ON_MOVE to 1.
+ninja mod
+python tools/check_moved_effects.py build/eur/mod --keep-pyramid
+# Restore 0.
+ninja sha1 mod
+```
+
+With the original boost counts and durations, a face-up Dark Magician
+starts at 2500 ATK and 2100 DEF. Resolve one choice and move it out of
+zone 2 and back on the same turn.
+
+| Route | ATK choice on return | DEF choice on return |
+| --- | ---: | ---: |
+| Via zone 4, either build | 2700 | 2600 |
+| Via zone 5 or 10, original | 2500 | 2100 |
+| Via zone 5 or 10, edited | 2700 | 2600 |
+| After turn cleanup, either build | 2500 | 2100 |
+
+The [ARM check](../tools/check_moved_effects.py) builds the field,
+calls the move producer at 0x021C5C04 and runs the dispatcher. It
+also supplies zone 5 to Alien Infiltrator's effect callback. On return
+to zone 2 the monster has 800 ATK originally and 1000 with the edit.
+A stale instance or occupied destination prevents the move. These
+are supplied choices. The normal destination menu and an in-game
+route across this boundary remain unverified.
+
+The original filter checks the low nibble of the type and the source
+key. For types below 6, five keys survive unconditionally. Key 0x0FB6
+also survives on card 0x20C8. These numeric comparisons alone do
+not establish which cards create the records. Other nodes go through
+ordinary removal, which can leave a replacement.
+
+The edited routine grows from 136 to 164 bytes. With this edit alone
+it moves from 0x0219F480 to 0x0226C210. Overlay 3 grows by 160 bytes.
+The original Thumb call at 0x021BD522 follows it. The call to
+`Duel_RemoveEffectNode` and the relocated pool pointer were checked
+against the linked symbols.
+
 #### Double just one Pyramid Energy option
 
 In [duel_apply_slot_effect.c](../src/ov003/duel_apply_slot_effect.c),

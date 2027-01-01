@@ -4235,6 +4235,27 @@ bytes and moves it to the end of the code in the editable link.
 The last function moves another eight bytes within the unit.
 No relocation edits were needed.
 
+## Password keypad rectangles in overlay 11
+
+Both loops at 0x02144174 and 0x021441BC index 14 keys at
+`base + 12 * (i + 1)`. The first rectangle at 0x021457B0 is the
+exit arrow. The page rectangle at 0x02145864 is separate. The drawing
+code also points to four interior entries. Before naming the table
+`gPasswordKeyRects`, fold those entries into the original base.
+
+```sh
+python tools/dsd_fix.py fold-symbol ov011 data_ov011_021457bc data_ov011_021457b0
+python tools/dsd_fix.py fold-symbol ov011 data_ov011_021457c8 data_ov011_021457b0
+python tools/dsd_fix.py fold-symbol ov011 data_ov011_021457d4 data_ov011_021457b0
+python tools/dsd_fix.py fold-symbol ov011 data_ov011_021457e0 data_ov011_021457b0
+```
+
+The pointers at 0x02143948, 0x0214394C, 0x02143950 and 0x02143958
+now use addends 12, 24, 36 and 48 respectively. The 180 bytes
+in [password_touch.c](../src/ov011/password_touch.c) match the
+original data. Changing only the [copy limit](formats/cards.md#lower-the-password-copy-limit)
+from 9 to 3 changes only byte 0x02144078 in the linked overlay.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

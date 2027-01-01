@@ -5,6 +5,15 @@
     .data       start:0x02145620 end:0x021459e0 kind:data align:32
     .bss        start:0x021459e0 end:0x021d6060 kind:bss align:32
 
+src/ov011/password_keypad.c:
+    complete
+    .text       start:0x02143d74 end:0x02144530
+
 src/ov011/password_access.c:
     complete
     .text       start:0x02144530 end:0x02144608
+
+src/ov011/password_touch.c:
+    complete
+    .text       start:0x02144608 end:0x021446f8
+    .data       start:0x021457b0 end:0x02145864

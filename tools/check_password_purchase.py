@@ -20,7 +20,7 @@ PASSWORDS = {DRAGON: 0x89631139, ELF: 0x15025844}  # Eight keypad nibbles
 COSTS = "card_pwcost.bin"
 HOOKS = (
     "File_Load", "Heap_Free", "G2S_GetBG0ScrPtr", "G2S_GetBG1ScrPtr", "Touch_Init", "func_02034b80",
-    "func_ov011_02141f04", "func_ov011_02142490", "func_ov011_02142b1c", "func_ov011_02142d1c",
+    "func_ov011_02141f04", "func_ov011_02142490", "Password_ShowCard", "Password_SetPreviewVisible",
 )
 
 
@@ -70,16 +70,16 @@ class PasswordMachine(Machine):
             self.events.append((arg, message))
             self.store(target + 8, arg)
             self.store(target + 0x10, message)
-        elif name == "func_ov011_02142b1c":
+        elif name == "Password_ShowCard":
             self.store(target + 8, arg)
         cpu.reg_write(ARGS[0], result)
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
-    def buy(self, cid, price, dp, *, count=0, lists=1, cancel=False, locked=False, acquired=False):
+    def buy(self, cid, price, dp, *, count=0, lists=1, cancel=False, locked=False, acquired=False, limit=9):
         profile = self.addr["gSaveProfile"]
-        state = self.addr["data_ov011_02145a54"]
-        dialog = self.addr["data_ov011_021459ec"]
-        picture = self.addr["data_ov011_02145a24"]
+        state = self.addr["gPasswordState"]
+        dialog = self.addr["gPasswordDialog"]
+        picture = self.addr["gPasswordPreview"]
         dirty = self.addr["gGameState"] + 0x34
         self.cpu.mem_write(profile, bytes(PROFILE_SIZE))
         self.cpu.mem_write(dialog, bytes(state + 0x84 - dialog))
@@ -92,7 +92,7 @@ class PasswordMachine(Machine):
             self.call("Card_SetFlag", cid, 0, 1)
         self.call("Card_SetOwnedCount", cid, count)
         self.store(state + 0x18, PASSWORDS[cid])
-        self.call("func_ov011_02144424", state, thumb=False)
+        self.call("Password_Submit", state, thumb=False)
         expect("released tables", self.loaded, None)
         expect("password CID", self.word(state + 0x20), cid)
         expect("cost table reads", self.cost_reads, int(not locked))
@@ -103,10 +103,10 @@ class PasswordMachine(Machine):
         self.store(picture + 4, 0x181)
         self.store(dialog + 0xC, 2)
         self.store(dialog + 0x24, 1)
-        self.call("func_ov011_02143d74", state, thumb=False)
+        self.call("Password_UpdateKeypad", state, thumb=False)
         expect("decision", self.word(state + 0x28), 2)
         choice = (1, 9)
-        if count == 9:
+        if count >= limit:
             choice = (0, 13)
         elif not price:
             choice = (0, 11)
@@ -119,13 +119,62 @@ class PasswordMachine(Machine):
         self.store(dialog + 0xC, 1)
         self.store(dialog + 0x24, 8)
         self.store(self.addr["gDuelSetup"] + 0x54, 2 if cancel else 1)
-        self.call("func_ov011_02141850", dialog, thumb=False)
+        self.call("Password_UpdateDialog", dialog, thumb=False)
         bought = int(choice == (1, 9) and not cancel)
         expect("balance", self.word(profile + DUEL_POINTS), dp - bought * price)
         expect("copies", self.call("Card_GetOwnedCount", cid), count + bought)
         expect("password flag", self.call("Card_TestFlag", cid, 5), bought)
         expect("save request", self.word(dirty), bought)
         expect("acquired flag", self.call("Card_WasAcquired", cid), int(acquired or bought))
+
+
+def check_keypad(machine):
+    state = machine.addr["gPasswordState"]
+    touch = machine.addr["gTouch"]
+    rects = machine.addr["gPasswordKeyRects"]
+
+    def call(name, *args):
+        return machine.call("Password_" + name, state, *args, thumb=False)
+
+    machine.cpu.mem_write(state, bytes(0x8C))
+    machine.cpu.mem_write(touch, bytes(0x3C))
+    # Exit, arrows, Submit, Clear, 0 to 9. Action IDs differ from cursor key IDs.
+    for i in range(15):
+        rect = rects + 12 * i
+        x, y, width, height = struct.unpack("<4H", machine.cpu.mem_read(rect, 8))
+        for dx, dy, inside in ((0, 0, 1), (width - 1, height - 1, 1), (-1, 0, 0),
+                               (0, -1, 0), (width, 0, 0), (0, height, 0)):
+            for offset, flag, test in ((0, 0x24, "IsTouchInside"), (0x18, 0x30, "WasReleasedInside")):
+                machine.cpu.mem_write(touch + offset, struct.pack("<ii", x + dx, y + dy))
+                machine.store(touch + flag, 1)
+                expect(f"{test} key {i} at {dx}, {dy}", call(test, rect), inside)
+        machine.cpu.mem_write(touch, struct.pack("<ii", x, y))
+        machine.cpu.mem_write(touch + 0x18, struct.pack("<ii", x, y))
+        expect("key release", call("WasKeyReleased"), int(i != 0))
+        if i:
+            call("UpdateTouchCursor")
+            expect(f"key {i} action", call("GetKeyAction", call("GetCursorKey")), i)
+    machine.cpu.mem_write(touch, bytes(0x3C))
+    call("ApplyAction", 4)
+    expect("clear", (machine.word(state + 0x18), machine.word(state + 0x1C)), (0xFFFFFFFF, 7))
+    call("ApplyAction", 3)
+    expect("reject empty password", machine.word(state + 0x28), 0)
+    for digit in "89631139":
+        call("ApplyAction", 5 + int(digit))
+    expect("assembled digits", machine.word(state + 0x18), PASSWORDS[DRAGON])
+
+
+def check_limit(link, limit, rom):
+    machine = PasswordMachine(link, rom.read_bytes())
+    check_keypad(machine)
+    for cid, price in ((DRAGON, 1000), (ELF, 150)):
+        for count in sorted({0, limit - 1, limit, min(9, limit + 1), 9}):
+            machine.buy(cid, price, price, count=count, acquired=True, limit=limit)
+        machine.buy(cid, price, price, count=limit - 1, cancel=True, acquired=True, limit=limit)
+        machine.buy(cid, price, price - 1, count=limit - 1, acquired=True, limit=limit)
+        machine.buy(cid, price, price - 1, count=limit, acquired=True, limit=limit)
+        machine.buy(cid, 0, 0, count=limit, lists=0, locked=True, limit=limit)
+    print(f"Password machine ARM OK: 15 touch rectangles, digit entry, copy limit {limit}, cancellation and refusal")
 
 
 def check(link, edited, *, zero=False):
@@ -176,7 +225,7 @@ def play(root, case):
 
     balance = (178, 199, 248, 211)
     initial = 0xAA515C42 if case == "short" else 0x1DC0C8AD
-    if case in ("original", "restricted", "known"):
+    if case in ("original", "restricted", "known", "limit", "cancel", "notice"):
         initial = 0xB05DCBAD  # Unedited 1,000 DP price and exact balance.
     steps = [
         *STEPS[:3],
@@ -198,6 +247,12 @@ def play(root, case):
         steps.append((f"digit {i + 1}", (x, 86, x + 14, 107), digits[digit], point))
     if case == "short":
         steps.append(("insufficient DP", (14, 258, 233, 283), 0x9899383C, "A"))
+    elif case == "notice":
+        steps.append(("copy limit", (14, 258, 233, 283), 0x5CBD6962, "A"))
+    elif case == "limit":
+        steps.append(("copy limit", (14, 258, 233, 283), 0xBB3BFF03, "A"))
+    elif case == "cancel":
+        steps.append(("offer", (14, 258, 233, 283), 0xD578E1F4, "B"))
     elif case in ("zero", "restricted"):
         steps.append(("unavailable", (14, 258, 233, 283), 0x2520C4C6, "A"))
     else:
@@ -246,7 +301,7 @@ def play(root, case):
         raise SystemExit(f"password machine timed out at {steps[0][0]}")
 
 
-def check_saved(cart, output, balance, bought, *, acquired=True, list_unlocked=False):
+def check_saved(cart, output, balance, bought, *, acquired=True, list_unlocked=False, count=0):
     from check_melonds_menu_save import check_save
 
     # Continue writes profile 0. Only a completed purchase should then publish profile 1.
@@ -262,12 +317,12 @@ def check_saved(cart, output, balance, bought, *, acquired=True, list_unlocked=F
     start = PROFILES[1] + COLLECTION
     collection = bytearray(cart.backup[start:start + COLLECTION_SIZE])
     expect("initial collection", before[COLLECTION:COLLECTION + COLLECTION_SIZE] == collection, True)
-    expect("no initial copy", collection[245 // 2] >> 4, 0)
+    expect("initial copies", collection[245 // 2] >> 4, count)
     expect("previously acquired", collection[FLAGS + 245], int(acquired))
     if list_unlocked:
         expect("Blue-Eyes lists", struct.unpack_from("<I", before, 0x23A8)[0] & 0x80000001, 1 << 31)
     if bought:
-        collection[245 // 2] |= 0x10
+        collection[245 // 2] = (collection[245 // 2] & 15) | ((count + 1) << 4)
         # First acquisition also sets the acquired and new-card flags.
         collection[FLAGS + 245] |= 0x22 if acquired else 0x2B
         collection[FLAGS] |= 2  # The picture flag also changes at index zero.
@@ -277,7 +332,7 @@ def check_saved(cart, output, balance, bought, *, acquired=True, list_unlocked=F
     expect("reloaded collection", cart.cpu.mem_read(cart.profile + COLLECTION, COLLECTION_SIZE) == collection, True)
 
 
-def melonds(emulator, link, edited, case):
+def melonds(emulator, link, edited, case, count=0):
     from check_melonds_exchange import field_session
     from check_melonds_purchase import BUTTONS
     from check_melonds_shop import start
@@ -286,8 +341,11 @@ def melonds(emulator, link, edited, case):
     access = case in ("original", "restricted", "known")
     acquired = case not in ("original", "restricted")
     bought = case in ("buy", "original", "known")
-    balance = 1000 if access else 1233 if case == "short" else 1234
+    balance = 1000 if access or count else 1233 if case == "short" else 1234
     save = bytearray(start(link, deck, salida=True, pack_total=50, balance=balance, structure_deck=1))
+    if count:
+        offset = PROFILES[1] + COLLECTION + 245 // 2
+        save[offset] = (save[offset] & 15) | (count << 4)
     if acquired:
         save[PROFILES[1] + COLLECTION + FLAGS + 245] |= 1
     if access:
@@ -296,26 +354,31 @@ def melonds(emulator, link, edited, case):
     struct.pack_into("<I", save, end, zlib.crc32(save[PROFILES[1]:end]))
     with field_session(emulator, link, save, trade=True, resume=True, keys=BUTTONS, rom=edited) as (cart, root, path):
         play(root, case)
-        check_saved(cart, path.read_bytes(), balance, bought, acquired=acquired, list_unlocked=access)
+        check_saved(cart, path.read_bytes(), balance, bought, acquired=acquired, list_unlocked=access, count=count)
     if bought:
         print(f"Password machine melonDS OK: {balance} DP offer, zero remaining and one saved copy")
     else:
-        reason = {"short": "insufficient DP", "zero": "zero price", "restricted": "not acquired"}[case]
+        reason = {"short": "insufficient DP", "zero": "zero price", "restricted": "not acquired",
+                  "limit": "copy limit", "notice": "edited limit notice", "cancel": "cancelled offer"}[case]
         print(f"Password machine melonDS OK: {reason}, {balance} DP and collection unchanged")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("link", type=Path, help="link providing the code and ROM")
-    parser.add_argument("edited", nargs="?", type=Path, help="PAC ROM with ID 245 priced at 1234 DP, or 0 for --case zero")
+    parser.add_argument("edited", nargs="?", type=Path, help="PAC ROM with the edited price or the copy limit notice")
     parser.add_argument("--melonds", type=Path, help="also play the scenario in Windows melonDS 1.1")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--case", choices=("buy", "short", "zero"), default="buy",
                       help="exact balance, one DP short or an unavailable zero-priced card")
     mode.add_argument("--access", choices=("original", "restricted", "known"),
                       help="test original access or acquisition-only access before or after acquiring the card")
+    mode.add_argument("--limit", type=int, choices=range(1, 10), help="expected password copy limit")
     args = parser.parse_args()
-    if args.access:
+    if args.limit:
+        rom = args.edited or args.link / "yugioh2011_eur.nds"
+        check_limit(args.link, args.limit, rom)
+    elif args.access:
         if args.edited:
             parser.error("--access uses the linked ROM without a PAC edit")
         check_access(args.link, args.access != "original")
@@ -326,4 +389,9 @@ if __name__ == "__main__":
         check(args.link, args.edited, zero=args.case == "zero")
         rom = args.edited
     if args.melonds:
-        melonds(args.melonds, args.link, rom, args.access or args.case)
+        if args.limit:
+            # Keep the same three-copy save for the stock and reduced limits.
+            refusal = "notice" if args.edited else "limit"
+            melonds(args.melonds, args.link, rom, refusal if args.limit <= 3 else "cancel", count=3)
+        else:
+            melonds(args.melonds, args.link, rom, args.access or args.case)

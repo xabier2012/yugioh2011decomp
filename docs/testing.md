@@ -1861,7 +1861,22 @@ temporary cartridge. Choose the CSV price before building the PAC ROM.
 Continue writes profile 0. Only a purchase should publish profile 1.
 After exiting the keypad, the test runs the linked `Save_Load` on the
 cartridge written by melonDS and checks the active profile, DP and all
-collection bytes. Cancellation and the nine-copy limit are ARM checks.
+collection bytes.
+
+For the [password copy limit](formats/cards.md#lower-the-password-copy-limit),
+run `python tools/check_password_purchase.py build/eur --limit 9` on
+the original and `python tools/check_password_purchase.py build/eur/mod --limit 3`
+after changing the limit and running `ninja mod`. ARM checks all 15
+touch rectangles and their edges, action mapping, incomplete and full
+entry, and both cards below and at the limit. Message 13 takes priority
+over insufficient funds or a locked card. The nine-copy boundary is
+tested in ARM.
+
+Append `--melonds C:/tools/melonDS.exe` to use the same three-copy
+profile in both runs. The test cancels the offer with B for limits
+above three and dismisses a refusal with A otherwise. With the optional
+PAC ROM argument, the English refusal check expects the replacement
+wording in the example. Without it, the original message still says nine.
 
 The ARM test also counts reads of `card_pwcost.bin`. An accessible card
 priced at zero reads the table once, while a locked card skips it.

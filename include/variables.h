@@ -40,7 +40,8 @@ typedef struct {
     /* 0x050 */ u16 previousButtons;
     /* 0x052 */ u16 heldButtons;
     /* 0x054 */ u16 pressedButtons;
-    /* 0x056 */ u8 unk_056[0x64 - 0x56];
+    /* 0x056 */ u16 repeatButtons;
+    /* 0x058 */ u8 unk_058[0x64 - 0x58];
     /* 0x064 */ s32 overlayStage;
     /* 0x068 */ u32 unk_068;
     /* 0x06C */ u32 unk_06C;

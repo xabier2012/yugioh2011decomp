@@ -801,15 +801,59 @@ command above. The message shows the full 1,234 DP price. Dismiss it,
 check that the keypad still shows 1,233 DP and return to the menu.
 The save should contain the original balance and collection.
 
-To follow the decision in overlay 11, start at `02144424`. It converts
+To follow the decision in overlay 11, start at `Password_Submit` (`02144424`). It converts
 the keypad digits, calls `Card_FindByPassword` and checks `Password_IsAvailable` before
 `Password_GetPrice` at `021445F8` passes the CID to `Card_GetPasswordCost`. The update at
-`02143D74` handles the copy limit. The dialog setup at `02141708`
+`02143D74` handles the [copy limit](#lower-the-password-copy-limit). The dialog setup at `02141708`
 checks the balance. Calling the confirmation handler at `02141850`
 alone would bypass that check.
 
 Restore the original row and run `ninja pac-sha1`. To stop using the CSV,
 rerun your original configure command without `--card-password-costs`.
+
+### Lower the password copy limit
+
+In [password_keypad.c](../../src/ov011/password_keypad.c), set
+`PASSWORD_COPY_LIMIT` to 3. It accepts 1 through `CARD_OWNED_MAX`
+(default 9). This affects purchases by password only. Existing copies
+stay in the collection. A player with two copies can buy a third.
+At three or more, `Password_UpdateKeypad` opens message 13 before
+the price and balance checks. A lower limit also applies to cards
+acquired before the edit.
+
+The original English and Spanish messages say nine even when the
+limit changes. To avoid quoting a wrong count, edit GAME ID 7576
+in a fresh [game text export](game_text.md#edit-a-table). The dialog
+reads the ID at `02142380` through `GameText_Get` at `02142010`.
+
+```sh
+python tools/game_text.py export extract/eur_pac/Data_arc_pac/bin2 extract/password_notice --table game --language e
+python tools/game_text.py export extract/eur_pac/Data_arc_pac/bin2 extract/password_notice --table game --language s
+```
+
+Replace only the `text` of ID 7576 in each file.
+
+| File | Replacement |
+| --- | --- |
+| `game_e.jsonl` | You cannot buy any more copies of this card. |
+| `game_s.jsonl` | No puedes comprar más copias de esta carta. |
+
+```sh
+python tools/configure.py eur --game-text extract/password_notice
+ninja pac
+python tools/check_password_purchase.py build/eur/mod build/eur/pac/yugioh2011_eur.nds --limit 3 --melonds C:/tools/melonDS.exe
+```
+
+The [test](../testing.md#check-a-password-purchase) supplies three
+Blue-Eyes White Dragons and 1,000 DP. Enter `89631139` to see the
+refusal. The original offers the card at this count. Both canceling
+that offer with B and acknowledging the refusal leave the saved
+balance and collection unchanged. The English screen was checked
+in melonDS. Spanish was checked in the rebuilt table. Other languages
+retain their original text.
+
+Restore `PASSWORD_COPY_LIMIT` to `CARD_OWNED_MAX`, rerun the previous
+configure command without the notice directory, then run `ninja mod sha1`.
 
 ### Disable a password purchase
 

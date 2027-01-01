@@ -1,0 +1,41 @@
+#ifndef OV011_PASSWORD_KEYPAD_H
+#define OV011_PASSWORD_KEYPAD_H
+
+#include "ov011/password_access.h"
+
+struct PasswordState {
+    /* 0x00 */ s32 price;
+    /* 0x04 */ u8 unk_04[0x18 - 4];
+    /* 0x18 */ u32 digits; // One nibble per digit, 0xF for an empty position.
+    /* 0x1C */ s32 digit;
+    /* 0x20 */ s32 cid;
+    /* 0x24 */ s32 unk_24;
+    /* 0x28 */ s32 phase;
+    /* 0x2C */ u8 unk_2C[0x80 - 0x2C];
+    /* 0x80 */ s32 unk_80;
+    /* 0x84 */ s32 column;
+    /* 0x88 */ s32 row;
+};
+
+typedef struct {
+    /* 0x00 */ u16 x;
+    /* 0x02 */ u16 y;
+    /* 0x04 */ u16 width;
+    /* 0x06 */ u16 height;
+    /* 0x08 */ u16 unk_08;
+    /* 0x0A */ u16 unk_0A;
+} PasswordRect;
+
+extern PasswordRect gPasswordKeyRects[15];
+
+BOOL Password_UpdateKeypad(PasswordState *state);
+BOOL Password_WasKeyReleased(PasswordState *state);
+void Password_UpdateTouchCursor(PasswordState *state);
+s32 Password_GetCursorKey(PasswordState *state);
+s32 Password_GetKeyAction(PasswordState *state, s32 key);
+BOOL Password_ApplyAction(PasswordState *state, s32 action);
+BOOL Password_Submit(PasswordState *state);
+BOOL Password_IsTouchInside(PasswordState *state, const PasswordRect *rect);
+BOOL Password_WasReleasedInside(PasswordState *state, const PasswordRect *rect);
+
+#endif // OV011_PASSWORD_KEYPAD_H

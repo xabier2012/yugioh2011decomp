@@ -205,11 +205,11 @@ from:0x021438ac kind:arm_call_thumb to:0x020211d0 module:main
 from:0x021438e8 kind:arm_call to:0x02144608 module:overlay(11)
 from:0x02143934 kind:arm_call_thumb to:0x0201d0cc module:main
 from:0x02143944 kind:load to:0x021457b0 module:overlay(11)
-from:0x02143948 kind:load to:0x021457bc module:overlay(11)
-from:0x0214394c kind:load to:0x021457c8 module:overlay(11)
-from:0x02143950 kind:load to:0x021457d4 module:overlay(11)
+from:0x02143948 kind:load to:0x021457b0 add:0xc module:overlay(11)
+from:0x0214394c kind:load to:0x021457b0 add:0x18 module:overlay(11)
+from:0x02143950 kind:load to:0x021457b0 add:0x24 module:overlay(11)
 from:0x02143954 kind:load to:0x0212606c module:main
-from:0x02143958 kind:load to:0x021457e0 module:overlay(11)
+from:0x02143958 kind:load to:0x021457b0 add:0x30 module:overlay(11)
 from:0x0214395c kind:load to:0x0212406c module:main
 from:0x02143964 kind:load to:0x02145864 module:overlay(11)
 from:0x0214397c kind:arm_call_thumb to:0x0201b400 module:main

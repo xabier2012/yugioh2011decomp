@@ -11,14 +11,11 @@
 #error Choose FILTER_OFF or CARD_FRAME_SPELL for All Cards
 #endif
 
-#define SORT_BY_NAME 0
-#define SORT_BY_FRAME 1
 #define ALL_CARDS_SORT_MODE SORT_BY_FRAME
 #if ALL_CARDS_SORT_MODE != SORT_BY_NAME && ALL_CARDS_SORT_MODE != SORT_BY_FRAME
 #error Choose SORT_BY_NAME or SORT_BY_FRAME for All Cards
 #endif
 
-extern s32 data_ov008_0217c9a0; // Card List slot among the five list views
 extern BOOL func_ov008_02154570(CardListMenu *menu, s32 pack); // Build the card rows
 extern BOOL func_ov008_021541f0(CardListMenu *menu, s32 list); // Sort and format rows
 

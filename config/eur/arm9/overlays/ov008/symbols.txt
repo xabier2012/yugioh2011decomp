@@ -183,9 +183,9 @@ func_ov008_02155cdc kind:function(arm,size=0x30) addr:0x02155cdc
 func_ov008_02155d0c kind:function(arm,size=0x158) addr:0x02155d0c
 func_ov008_02155e64 kind:function(arm,size=0xc) addr:0x02155e64
 func_ov008_02155e70 kind:function(arm,size=0x20) addr:0x02155e70
-func_ov008_02155e90 kind:function(arm,size=0x58) addr:0x02155e90
-func_ov008_02155ee8 kind:function(arm,size=0x10) addr:0x02155ee8
-func_ov008_02155ef8 kind:function(arm,size=0x10) addr:0x02155ef8
+CardList_BuildSortMask kind:function(arm,size=0x58) addr:0x02155e90
+CardList_CompareRowCid kind:function(arm,size=0x10) addr:0x02155ee8
+CardList_CompareDeckCid kind:function(arm,size=0x10) addr:0x02155ef8
 func_ov008_02155f08 kind:function(arm,size=0x41c) addr:0x02155f08
 func_ov008_02156324 kind:function(arm,size=0x618) addr:0x02156324
 func_ov008_0215693c kind:function(arm,size=0x368) addr:0x0215693c
@@ -1504,8 +1504,8 @@ data_ov008_021fcc04 kind:bss addr:0x021fcc04
 data_ov008_021fcc10 kind:bss addr:0x021fcc10
 data_ov008_021fd138 kind:bss addr:0x021fd138
 data_ov008_021fd148 kind:bss addr:0x021fd148
-data_ov008_021fd18c kind:bss addr:0x021fd18c
-data_ov008_021fd190 kind:bss addr:0x021fd190
+gCardListMasks kind:bss addr:0x021fd18c
+gCardListSortModes kind:bss addr:0x021fd190
 data_ov008_021fd19c kind:bss addr:0x021fd19c
 data_ov008_021fd1a8 kind:bss addr:0x021fd1a8
 data_ov008_021fd1aa kind:bss addr:0x021fd1aa

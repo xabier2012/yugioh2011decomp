@@ -51,7 +51,7 @@ def prepare_menu(link, save, ranks):
     return menu
 
 
-def check_order(link, save, ranks, expected, frame):
+def check_order(link, save, ranks, expected, frame, *, frame_mask=0x8002):
     menu = prepare_menu(link, save, ranks)
     cpu = menu.cpu
     before = cpu.mem_read(menu.profile, PROFILE_SIZE)
@@ -69,13 +69,13 @@ def check_order(link, save, ranks, expected, frame):
     cpu.mem_write(menu.addr["data_ov008_021fd1a8"], b"\xff" * 14)
     visible = CONTEXT + 0x16D18
     # Exercise both pure name order and the frame-first comparison used at entry.
-    for mode, mask, order in ((0, 1, expected), (1, 0x8002, frame)):
-        cpu.mem_write(menu.addr["data_ov008_021fd190"], struct.pack("<H", mode))
+    for mode, mask, order in ((0, 1, expected), (1, frame_mask, frame)):
+        cpu.mem_write(menu.addr["gCardListSortModes"], struct.pack("<H", mode))
         expect("sort All Cards", menu.call("func_ov008_021541f0", CONTEXT, 0, thumb=False), 1)
-        expect("sort mask", int.from_bytes(cpu.mem_read(menu.addr["data_ov008_021fd18c"], 2), "little"), mask)
+        expect("sort mask", int.from_bytes(cpu.mem_read(menu.addr["gCardListMasks"], 2), "little"), mask)
         expect("visible count", int.from_bytes(cpu.mem_read(CONTEXT + 0x1D46A, 2), "little"), count)
         expect(f"mode {mode}", rows(visible), [(cid, 1) for cid in order])
-    menu.call("func_020948e8", visible, count, 4, menu.addr["func_ov008_02155ee8"])
+    menu.call("func_020948e8", visible, count, 4, menu.addr["CardList_CompareRowCid"])
     expect("CID order", rows(visible), [(cid, 1) for cid in sorted(expected)])
     expect("unchanged profile", cpu.mem_read(menu.profile, PROFILE_SIZE) == before, True)
 
@@ -83,7 +83,7 @@ def check_order(link, save, ranks, expected, frame):
 def initial_rows(link, save, ranks, pack, mode):
     menu = prepare_menu(link, save, ranks)
     cpu = menu.cpu
-    modes = menu.addr["data_ov008_021fd190"]
+    modes = menu.addr["gCardListSortModes"]
     filters = menu.addr["data_ov008_021fd1a8"]
     cpu.mem_write(modes, struct.pack("<5h", *([2] * 5)))
     cpu.mem_write(filters, b"\x22" * 70)
@@ -97,6 +97,45 @@ def initial_rows(link, save, ranks, pack, mode):
     count = int.from_bytes(cpu.mem_read(CONTEXT + 0x1D46A, 2), "little")
     expect("visible count", count, 50 if pack else len(CIDS))
     return list(struct.iter_unpack("<HBx", cpu.mem_read(CONTEXT + 0x16D18, count * 4)))
+
+
+def check_masks(link, save, ranks, *, cid):
+    menu = prepare_menu(link, save, ranks)
+    cpu = menu.cpu
+    masks = menu.addr["gCardListMasks"]
+    for slot in range(5):
+        for grouped in (0, 1):
+            cpu.mem_write(CONTEXT + 0xD9FC, struct.pack("<I", grouped))
+            for mode in range(10):
+                menu.call("CardList_SetSortMode", CONTEXT, slot, mode, thumb=False)
+                cpu.mem_write(masks, b"\x55" * 4)
+                expect("build mask", menu.call("CardList_BuildSortMask", CONTEXT, slot, thumb=False), 1)
+                expected = (1 << mode) | (0 if mode == 0 else 0x8000 if mode in (1, 7) else 0xC000)
+                if cid and slot == 0 and not grouped and mode == 1:
+                    expected = 2
+                expect(f"slot {slot}, grouping {grouped}, mode {mode}",
+                       struct.unpack("<HH", cpu.mem_read(masks, 4)), (expected, 0x5555))
+
+    cpu.mem_write(CONTEXT, struct.pack("<4H", *CIDS))
+    menu.call("func_020948e8", CONTEXT, len(CIDS), 2, menu.addr["CardList_CompareDeckCid"])
+    expect("deck CID order", struct.unpack("<4H", cpu.mem_read(CONTEXT, 8)), tuple(sorted(CIDS)))
+
+
+def check_frame_cid(link, mod, save):
+    original = tables(link / "yugioh2011_eur.nds")
+    expect("unchanged card tables", tables(mod / "yugioh2011_eur.nds") == original, True)
+    ranks = original["card_sort_e.bin"]
+    check_masks(link, save, ranks, cid=False)
+    check_masks(mod, save, ranks, cid=True)
+    check_order(link, save, ranks, CIDS, (4007, 7128, 7315, 6994))
+    check_order(mod, save, ranks, CIDS, (4007, 6994, 7128, 7315), frame_mask=2)
+    # The English example alone would also pass if all four rows were sorted by CID.
+    spanish = cartridge(link, SPANISH_INDICES, language=5)
+    for root, mask in ((link, 0x8002), (mod, 2)):
+        check_order(root, spanish, original["card_sort_s.bin"], SPANISH_CIDS,
+                    (4007, 8315, 5839, 6443), frame_mask=mask)
+    expect("pack 32", initial_rows(mod, save, ranks, 32, 1), initial_rows(link, save, ranks, 32, 1))
+    print("All Cards ARM OK: CID within frames, ABC, Spanish frame priority, deck and pack 32")
 
 
 def check_initial(link, mod, save):
@@ -240,7 +279,7 @@ def row_names(screen):
     return tuple(name(y) for y in range(232, 329, 32))
 
 
-def play(root, *, initial_abc=False, spells=False, tap_clear=False, language="EN"):
+def play(root, *, initial_abc=False, spells=False, tap_clear=False, frame_cid=False, language="EN"):
     from check_melonds_exchange import STEPS, STORY, press
     from check_melonds_purchase import HELP, TITLE
     from check_melonds_shop import tap_screen
@@ -281,8 +320,14 @@ def play(root, *, initial_abc=False, spells=False, tap_clear=False, language="EN
             ("ABC order", (32, 194, 51, 221), 0x89EEA562, (112, 81)),
             ("second card", TITLE, 0x148F3702, None),
         ])
-    elif initial_abc:
+    elif initial_abc or frame_cid:
         abc = (BREEDING, INCUBATOR, SCATTER, DRAGON)
+        if frame_cid:
+            frame = (DRAGON, SCATTER, BREEDING, INCUBATOR)
+            steps.extend([
+                ("frame order", TITLE, 0x5CCDB588, (40, 14)),
+                ("sort menu", (32, 223, 52, 241), 0xA3192279, (42, 39)),
+            ])
         steps.extend([
             ("ABC order", TITLE, 0x82F87AB9, (112, 81)),
             ("second card", TITLE, 0x148F3702, None),
@@ -342,6 +387,7 @@ def main():
     parser.add_argument("link", type=Path, help="original link with main and overlay 8")
     case = parser.add_mutually_exclusive_group(required=True)
     case.add_argument("edited", type=Path, nargs="?", help="PAC ROM with the first two name rows swapped")
+    case.add_argument("--frame-cid", type=Path, metavar="LINK", help="break frame ties by CID in the collection")
     case.add_argument("--initial-abc", type=Path, metavar="LINK", help="mod link with All Cards opening in ABC order")
     case.add_argument("--spells", type=Path, metavar="LINK", help="mod link with All Cards filtered to spells")
     parser.add_argument("--melonds", type=Path, help="also open All Cards in Windows melonDS 1.1")
@@ -357,6 +403,9 @@ def main():
     if args.spells:
         check_spells(args.link, args.spells, save, tap_clear=args.tap_clear)
         rom = args.spells / "yugioh2011_eur.nds"
+    elif args.frame_cid:
+        check_frame_cid(args.link, args.frame_cid, save)
+        rom = args.frame_cid / "yugioh2011_eur.nds"
     elif args.initial_abc:
         check_initial(args.link, args.initial_abc, save)
         rom = args.initial_abc / "yugioh2011_eur.nds"
@@ -369,7 +418,7 @@ def main():
         with field_session(args.melonds, args.link, save, trade=True, resume=True,
                            rom=rom, language=args.language) as (_, root, _):
             play(root, initial_abc=bool(args.initial_abc), spells=bool(args.spells),
-                 tap_clear=args.tap_clear, language=args.language)
+                 tap_clear=args.tap_clear, frame_cid=bool(args.frame_cid), language=args.language)
         print(f"All Cards melonDS OK: {args.language} row order and selected card titles")
 
 

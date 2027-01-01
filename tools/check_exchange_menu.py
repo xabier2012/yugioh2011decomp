@@ -128,12 +128,15 @@ class ExchangeMenu(FontCache):
         self.before = bytes(initial)
         cpu.mem_write(self.collection, self.before)
         cpu.mem_write(self.variable - 2, struct.pack("<3H", 7, 123, 8))
+        # The field reuses these addresses even after menu functions acquire descriptive names.
+        start = addr["func_ov008_0214c840"]
+        end = start + (root / "build/arm9_ov008.bin").stat().st_size
         self.menu_hooks = []
         for name in (*self.skip, "TextPage_Render", "GameText_Get", "Script_Start", "Script_Stop",
                      "Card_GetCid", "Card_RemoveCopies", "Save_SetVariable"):
             pc = addr[name]
             handle = cpu.hook_add(UC_HOOK_CODE, self.observe, name, begin=pc, end=pc)
-            if name.startswith("func_ov008_"):
+            if start <= pc < end:
                 self.menu_hooks.append(handle)
 
     def store(self, address, *values):

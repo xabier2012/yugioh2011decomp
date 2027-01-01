@@ -1464,6 +1464,32 @@ enabled for booster lists. The [ARM check](../testing.md#check-the-all-cards-ord
 also compares all 50 rows of pack 32 before and after the edit.
 Restore `SORT_BY_FRAME` and run `ninja mod sha1`.
 
+### Break frame ties by CID
+
+Set `CARD_LIST_FRAME_THEN_CID` to `TRUE` in
+[card_list_sort.c](../../src/ov008/card_list_sort.c). Keep the original
+sort CSVs and the default frame setting. Start from a matching base.
+
+```sh
+ninja mod
+python tools/check_card_order.py build/eur --frame-cid build/eur/mod --melonds C:/tools/melonDS.exe
+```
+
+Open **Duelist Menu → Card List → All Cards**. Blue-Eyes White Dragon
+stays first. The three `"A" Cell` Spells now follow in ascending CID
+order, Scatter Burst (6994), Breeding Device (7128) and Incubator (7315).
+Choose **ABC** to see Breeding Device, Incubator and Scatter Burst
+followed by the Dragon, just as on the original ROM.
+
+The switch skips the name comparison in frame mode for the Card List
+slot when acquisition grouping is off. Other screens using this slot
+with the same settings can also see the change. Booster lists turn
+grouping on before the first sort. The pack number is only stored
+afterwards, so it cannot identify that first sort reliably.
+The [ARM check](../testing.md#check-the-all-cards-order) compares all
+50 rows of pack 32 and checks the other four slots. Restore `FALSE`
+and run `ninja mod sha1`.
+
 ### Open All Cards with spells only
 
 Set `ALL_CARDS_FRAME_FILTER` to `CARD_FRAME_SPELL` in

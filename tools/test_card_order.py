@@ -45,7 +45,7 @@ def test_frame_priority(tmp_path, monkeypatch, language, suffix, indices, cids, 
     assert len(calls) == 2
 
 
-@pytest.mark.parametrize("option", ["--initial-abc", "--spells"])
+@pytest.mark.parametrize("option", ["--initial-abc", "--spells", "--frame-cid"])
 def test_spanish_requires_pac(monkeypatch, capsys, option):
     monkeypatch.setattr(sys, "argv", ["check_card_order.py", "link", option, "mod", "--language", "SP"])
     with pytest.raises(SystemExit) as exc:

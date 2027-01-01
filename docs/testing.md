@@ -1334,7 +1334,11 @@ offering it. Without `--skip-roll` the emulator expects the original rule
 and checks a completed trade.
 
 Use the Helio trade in `tools/check_exchange_entry.py --melonds`
-for the return to dialogue after the card award.
+for the return to dialogue after the card award. For changes to exchange menu hooks
+or overlay 8 layout, run `python tools/check_exchange_entry.py build/eur build/eur/mod`
+and `python tools/check_exchange_return.py build/eur build/eur/mod`
+on the affected links. The ARM harness removes menu hooks by address range
+before loading the field, which reuses menu addresses.
 
 For the [cyan underline](formats/nclr.md#recolor-the-speaker-underline),
 pass `--cyan-rom build/eur/pac/yugioh2011_eur.nds` to
@@ -1935,7 +1939,7 @@ run `python tools/check_card_order.py build/eur build/eur/pac/yugioh2011_eur.nds
 It compares the members of `bin2.pac`, checks both inverse tables and
 runs the linked overlay 8 list builder at `02154570` with four acquired
 cards. The harness supplies cached ranks and intercepts allocation,
-release and row formatting. The sort at `021541F0` uses `02155E90` to
+release and row formatting. The sort at `021541F0` uses `CardList_BuildSortMask` at `02155E90` to
 set the comparison mask. In `02155F08`, mask `0x8002` compares frames
 before name ranks and mask `1` uses name ranks directly. The separate
 CID comparator at `02155EE8` gives the same order with both ROMs.
@@ -1950,6 +1954,18 @@ add `--language SP` to the PAC check. Only `card_sort_s.bin` and
 8315 and 5839. Frame order must remain 4007, 8315, 5839, 6443.
 The emulator uses a temporary Spanish profile and firmware language.
 The initial ABC and spell filter examples below use English only.
+
+For the [CID tie-break](formats/cards.md#break-frame-ties-by-cid),
+run `python tools/check_card_order.py build/eur --frame-cid build/eur/mod`.
+The original and edited links exercise ten modes in five slots with
+both acquisition settings. Only ungrouped frame mode in the collection
+changes from `0x8002` to `2`. This omits the final name comparison,
+letting the row comparator fall through to CID. The English Spells
+change order. The Spanish Effect Monster (8315) stays ahead of the
+Spell (5839), which would fail under a global CID sort. Both ABC lists,
+the packed deck sort, the adjacent filter mask and pack 32 are controls.
+Add `--melonds C:/tools/melonDS.exe` to check the edited English
+collection before and after selecting ABC.
 
 For the [initial ABC setting](formats/cards.md#open-all-cards-in-abc-order),
 run `python tools/check_card_order.py build/eur --initial-abc build/eur/mod`.

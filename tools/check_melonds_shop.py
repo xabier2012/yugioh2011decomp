@@ -130,6 +130,14 @@ def tile_centers(crc):
                  for y in (246, 297, 348) for x in (146, 186, 226))
 
 
+def prize_art_visible(crc, offset):
+    # Interior of CID 5389 in slot zero, away from the flashing border.
+    def art(dx):
+        return crc((135 + dx, 234, 151 + dx, 250)) == 0x7C52E656
+
+    return art(offset) and not art(4 - offset) and tile_centers(crc)[1] == CARD_BACK
+
+
 def present_visible(crc, factor, badge_x=56):
     # The indicator rotates and pulses. Wait for its unscaled frame.
     caption, badge = {
@@ -672,7 +680,8 @@ def starter_hand(crc, cid):
 def play(root, count, value, first_spell=None, fossil_target=None, ravine_target=None, *, salida=False,
          after_win=None, memory_stars=1, prize_row=None, collect=False, clear_pairs=None, save_next=False,
          fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume=None,
-         hint_display=None, banish_target=False, summon_turn=None, deal_order=None, take_double=False, present_factor=2, badge_x=56,
+         hint_display=None, banish_target=False, summon_turn=None, deal_order=None, take_double=False, present_factor=2,
+         badge_x=56, art_offset=None,
          marker_column=None, hand_repeat=None, marker_min=None, charity_draw=None, charity_text=False,
          charity_keep=1, robo_return=None, charity_min=None, sanctity_hand=None, sanctity_empty=False,
          starter_card=None, campaign=None, jurassic_hand=None, charity_mixed=None, sanctity_min=None, sanctity_free=False,
@@ -1245,7 +1254,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                 tap_tile(user, hwnd, slots[pair][0])
                 phase = "present card"
         elif phase == "present card":
-            if crc(CAPTION) == 0xDD2FE3A5:
+            if crc(CAPTION) == 0xDD2FE3A5 and (art_offset is None or prize_art_visible(crc, art_offset)):
                 time.sleep(1.0)
                 tap_tile(user, hwnd, slots[pair][1])
                 phase = "matched prize"
@@ -1356,7 +1365,8 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
           salida=False, after_win=None, memory_stars=1, prize_row=None, board=None, multiplier=1, clear_pairs=None, save_next=False,
           fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume_next=None,
           hint_display=None, banish_target=False, summon_turn=None, deal_order=None, save_resumed=False, hint_count=3,
-          double_factor=None, present_factor=2, badge_x=56, marker_column=None, hand_repeat=None, marker_min=None, charity_draw=None, charity_text=False,
+          double_factor=None, present_factor=2, badge_x=56, art_offset=None,
+          marker_column=None, hand_repeat=None, marker_min=None, charity_draw=None, charity_text=False,
           charity_keep=1, robo_return=None, charity_min=None, sanctity_hand=None, sanctity_empty=False,
           starter_card=None, jurassic_hand=None, charity_mixed=None, sanctity_min=None, sanctity_free=False):
     with duel_session(emulator, rom, save, limit_fps=not after_win or board is not None) as root:
@@ -1366,7 +1376,7 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
              reply=reply, set_only=set_only, return_target=return_target, summon_turn=summon_turn, deal_order=deal_order,
              resume=struct.unpack_from("<9H", board, 8) if hint_display else None, hint_display=hint_display,
              banish_target=banish_target, take_double=double_factor is not None, present_factor=present_factor,
-             badge_x=badge_x,
+             badge_x=badge_x, art_offset=art_offset,
              marker_column=marker_column, hand_repeat=hand_repeat, marker_min=marker_min, charity_draw=charity_draw,
              charity_text=charity_text, charity_keep=charity_keep, robo_return=robo_return, charity_min=charity_min,
              sanctity_hand=sanctity_hand, sanctity_empty=sanctity_empty, starter_card=starter_card,
@@ -1524,6 +1534,7 @@ def main():
     special = parser.add_mutually_exclusive_group()
     special.add_argument("--double-factor", type=int, choices=range(1, 10),
                          help="take the Present 2x Card after matching a pair with --collect")
+    parser.add_argument("--art-offset", type=int, choices=(0, 4), help="check the first prize's horizontal offset")
     parser.add_argument("--badge-x", type=int, choices=(56, 64), help="expected center of the collected reward badge")
     special.add_argument("--skip-double", action="store_true", help="leave the same Present 2x Card untouched with --collect")
     play_board = parser.add_mutually_exclusive_group()
@@ -1646,6 +1657,8 @@ def main():
         parser.error("--fusion-top requires --salida --first-spell fusion")
     if args.memory_stars is not None and args.after_win != "memory":
         parser.error("--memory-stars requires --after-win memory")
+    if args.art_offset is not None and (not args.collect or args.rom or args.memory_stars not in (None, 1)):
+        parser.error("--art-offset requires --collect on the original one-star prize pool")
     if args.badge_x is not None and args.double_factor is None:
         parser.error("--badge-x requires --double-factor")
     present_rom = args.quadruple_rom or args.triple_rom
@@ -1714,7 +1727,8 @@ def main():
               multiplier=args.multiplier or 1, clear_pairs=args.clear_pairs, save_next=args.save_next,
               resume_next=args.resume_next, hint_display=args.hint_display, deal_order=args.deal_order,
               save_resumed=args.save_resumed, hint_count=args.hint_count or 3,
-              double_factor=args.double_factor, present_factor=present_factor, badge_x=args.badge_x or 56)
+              double_factor=args.double_factor, present_factor=present_factor, badge_x=args.badge_x or 56,
+              art_offset=args.art_offset)
         return
     reply = None
     if args.reply_rom:

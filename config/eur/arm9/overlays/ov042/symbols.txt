@@ -163,7 +163,7 @@ data_ov042_02163184 kind:bss addr:0x02163184
 data_ov042_021632a0 kind:bss addr:0x021632a0
 data_ov042_0216338c kind:bss addr:0x0216338c
 data_ov042_02163650 kind:bss addr:0x02163650
-data_ov042_0216365c kind:bss addr:0x0216365c
+gMemoryCellMatrix kind:bss addr:0x0216365c
 data_ov042_0216366c kind:bss addr:0x0216366c
 data_ov042_02163690 kind:bss addr:0x02163690
 data_ov042_02163c90 kind:bss addr:0x02163c90

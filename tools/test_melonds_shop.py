@@ -716,6 +716,18 @@ def test_present_requires_caption_face_and_badge(factor, caption, badge):
     assert not shop.present_visible(screen.get, factor)
 
 
+@pytest.mark.parametrize("offset", [0, 4])
+def test_prize_art_requires_unique_position_and_neighboring_back(offset):
+    region = (135 + offset, 234, 151 + offset, 250)
+    neighbor = (176, 234, 196, 258)
+    screen = {region: 0x7C52E656, neighbor: shop.CARD_BACK}
+    assert shop.prize_art_visible(screen.get, offset)
+    assert not shop.prize_art_visible(screen.get, 4 - offset)
+    assert not shop.prize_art_visible({**screen, neighbor: 0}.get, offset)
+    screen[139 - offset, 234, 155 - offset, 250] = screen[region]
+    assert not shop.prize_art_visible(screen.get, offset)
+
+
 def test_tile_taps_keep_their_screen_coordinates(monkeypatch):
     tap = Mock()
     monkeypatch.setattr(shop, "tap_screen", tap)
@@ -746,6 +758,8 @@ def test_tile_taps_keep_their_screen_coordinates(monkeypatch):
     ["--collect", "--multiplier", "10"],
     ["--clear-pairs", "3", "--multiplier", "2"],
     ["--clear-pairs", "2", "--collect"],
+    ["--art-offset", "0"],
+    ["--collect", "--art-offset", "4", "--memory-stars", "2"],
     ["--collect", "--badge-x", "64"],
     ["--clear-pairs", "1"],
     ["--clear-pairs", "4"],

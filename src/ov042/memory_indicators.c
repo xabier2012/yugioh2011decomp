@@ -1,4 +1,4 @@
-// Draw the memory board's reward badge and page indicator.
+// Draw the memory board's indicators and tile layers.
 #pragma optimize_for_size off
 
 #include "ov042/memory_game.h"
@@ -7,6 +7,11 @@
 #define MEMORY_BADGE_X 56
 #define MEMORY_BADGE_Y 144
 #define MEMORY_ANIMATE (-1)
+
+MtxFx22 gMemoryCellMatrix;
+
+// Initialize the two-dimensional identity matrix.
+void func_0203c30c(MtxFx22 *matrix);
 
 void MemoryGame_DrawRewardBadge(MemoryGame *game)
 {
@@ -50,6 +55,31 @@ void MemoryGame_DrawAnimatedCell(MemoryGame *game, s32 display, NNSG2dCellAnimat
     }
     Display_DrawCell(display, animation->cell, position, 0, FALSE, NULL, bucket, priority,
                      tileOffset, paletteOffset, 0, FALSE);
+    if (frame == MEMORY_ANIMATE) {
+        Display_SetCellAnimationActive(animation, TRUE);
+        NNS_G2dTickCellAnimation(animation, 1 << 12);
+    }
+}
+
+void MemoryGame_DrawCell(MemoryGame *game, s32 display, NNSG2dCellAnimation *animation, s32 frame,
+                         s32 x, s32 y, s32 bucket, s32 priority, s32 tileOffset, s32 paletteOffset,
+                         s32 affineIndex)
+{
+    fx32 position[2];
+    MtxFx22 *matrix;
+
+    func_0203c30c(&gMemoryCellMatrix);
+    position[0] = x * (1 << 12);
+    position[1] = y * (1 << 12);
+    if (frame != MEMORY_ANIMATE) {
+        Display_SetCellFrame(animation, frame);
+    }
+    matrix = &gMemoryCellMatrix;
+    if (affineIndex == -1) {
+        matrix = NULL;
+    }
+    Display_DrawCellAnimation(display, animation, position, affineIndex, FALSE, matrix,
+                              bucket, priority, tileOffset, paletteOffset, 0, FALSE);
     if (frame == MEMORY_ANIMATE) {
         Display_SetCellAnimationActive(animation, TRUE);
         NNS_G2dTickCellAnimation(animation, 1 << 12);

@@ -162,6 +162,9 @@ For [badge placement](formats/rpg_ws.md#move-the-memory-reward-badge),
 `check_memory_game.py LINK --badge-x 64` tests just the two indicators
 and their shared drawing code. Add `--badge-x 64` to the melonDS
 collection run with `--double-factor 2`. The original X is 56.
+For [prize pictures](formats/rpg_ws.md#move-the-memory-prize-artwork),
+use `--art-offset 4` in both checks. The ARM run covers three pictures,
+the DP tile and backs. The melonDS run checks CID 5389 and its neighbor.
 
 For tool changes, run the relevant unit tests and affected workflows.
 For changes to shared code, follow callers across modules and check

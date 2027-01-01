@@ -8,14 +8,12 @@
 #define MEMORY_MOVE_CUE 98
 #define MEMORY_BACK 0
 #define MEMORY_PRIZE_ART 2
+#define MEMORY_PRIZE_ART_X_OFFSET 0
 #define MEMORY_KEEP_FRAME (-1)
 #define MEMORY_HINT_BLINK 1
 
 s32 MemoryTile_GetTileBase(s32 kind);
 s32 MemoryTile_GetPalette(s32 kind);
-void MemoryGame_DrawCell(MemoryGame *game, s32 display, NNSG2dCellAnimation *animation, s32 frame,
-                         s32 x, s32 y, s32 bucket, s32 priority, s32 tileOffset, s32 paletteOffset,
-                         s32 affineIndex);
 void func_0203ed70(NNSG2dCellAnimation *animation);
 
 void MemoryTile_SetOwner(MemoryTile *tile, MemoryGame *game, s32 index)
@@ -143,8 +141,8 @@ void MemoryTile_DrawFace(MemoryTile *tile)
             break;
         }
         MemoryGame_DrawCell(tile->game, DISPLAY_SUB, tile->game->graphics[MEMORY_PRIZE_ART].animation,
-                            MEMORY_KEEP_FRAME, tile->x, tile->y, 1, 1, base << 7, palette << 9,
-                            tile->kind - 5);
+                            MEMORY_KEEP_FRAME, tile->x + MEMORY_PRIZE_ART_X_OFFSET, tile->y, 1, 1,
+                            base << 7, palette << 9, tile->kind - 5);
     }
     game = tile->game;
     base = MemoryTile_GetTileBase(tile->kind);

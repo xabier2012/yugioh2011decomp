@@ -89,6 +89,9 @@ void MemoryTile_Draw(MemoryTile *tile);
 void MemoryTile_DrawFace(MemoryTile *tile);
 void MemoryTile_DrawHidden(MemoryTile *tile);
 void MemoryTile_DrawFlip(MemoryTile *tile);
+void MemoryGame_DrawCell(MemoryGame *game, s32 display, NNSG2dCellAnimation *animation, s32 frame,
+                         s32 x, s32 y, s32 bucket, s32 priority, s32 tileOffset, s32 paletteOffset,
+                         s32 affineIndex);
 void MemoryGame_DrawRewardBadge(MemoryGame *game);
 void MemoryGame_DrawPageIndicator(MemoryGame *game);
 void MemoryGame_DrawAnimatedCell(MemoryGame *game, s32 display, NNSG2dCellAnimation *animation, s32 frame,

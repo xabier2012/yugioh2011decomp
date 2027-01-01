@@ -899,6 +899,7 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    and verify the saved count with and without the tile. [Build the ×3 badge](formats/rpg_ws.md#match-the-badge-and-captions-to-a-triple-reward)
    or the [×4 badge](formats/rpg_ws.md#quadruple-the-memory-reward) with English
    and Spanish captions. [Move the badge](formats/rpg_ws.md#move-the-memory-reward-badge)
+   or [shift the prize picture](formats/rpg_ws.md#move-the-memory-prize-artwork)
    from C without changing the payout. Check other languages and factors separately.
 5. [All six Forbidden and Limited Lists](formats/cards.md#edit-a-list)
    can be edited in JSON.

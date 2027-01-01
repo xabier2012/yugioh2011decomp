@@ -6121,6 +6121,38 @@ ninja sha1 mod pac-sha1
 python tools/configure.py eur
 ```
 
+#### Move the memory prize artwork
+
+Set `MEMORY_PRIZE_ART_X_OFFSET` from 0 to 4 in
+[memory_draw.c](../../src/ov042/memory_draw.c). This shifts the picture
+four pixels right inside each prize tile. The frame, back, touch target
+and reward badge use their original positions. Use the original one-star
+prizes and ×2 reward.
+
+```sh
+ninja mod
+python tools/check_memory_game.py build/eur/mod --art-offset 4
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --after-win memory --collect --double-factor 2 --art-offset 4
+```
+
+`MemoryTile_DrawFace` draws a separate picture for kinds 14–16 before
+drawing the frame. The DP tile (13) has no picture layer. The ARM check
+runs [MemoryGame_DrawCell](../../src/ov042/memory_indicators.c) and the
+matrix initializer. It intercepts the display and animation calls and
+checks the two positions, affine slots 9–11 for the pictures, palettes,
+backs and frame selection. Passing −1 as the affine index disables the
+matrix. Passing −1 as the frame advances the animation after drawing.
+
+In melonDS, flip the top-left card on Salida's prepared board. The check
+looks for the same 16×16 patch of CID 5389 at (139, 234) instead of
+(135, 234) across both screens. Its neighbor must still be face down.
+Match the pair, take the special tile and surrender. Expect the original
+×2 badge and two saved copies. The other two pictures are checked in ARM.
+The verifier supports offsets 0 and 4. Larger offsets can clip the art.
+
+Restore the offset to 0, run `ninja sha1 mod` and check the original with
+`python tools/check_memory_game.py build/eur --art-offset 0`.
+
 #### Move the memory reward badge
 
 In [memory_indicators.c](../../src/ov042/memory_indicators.c), set

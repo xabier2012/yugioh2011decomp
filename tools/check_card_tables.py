@@ -319,31 +319,36 @@ def run(root: Path, archive: bytes, exhaustive: bool = False, *, selection=None)
         check_selection(cpu, addresses, cids, allocations, selection == "edited")
 
 
-def play(root, edited):
+def play(root, edited, *, language="EN"):
     from check_melonds_exchange import STEPS, STORY, press
     from check_melonds_purchase import HELP, TITLE
     from check_melonds_shop import tap_screen
     from check_melonds_title import HEIGHT, WIDTH, run_window
 
-    title = 0x31025862 if edited else 0x9D4CDB1B
-    labels = 0x21BF7478 if edited else 0xDD2F180B
-    artwork = 0x4A4FC3CC if edited else 0x81C59B8D
+    spanish = language == "SP"
+    if edited:
+        title = 0x5B668BD3 if spanish else 0x31025862
+        labels = 0x7E0A7D38 if spanish else 0x21BF7478
+        artwork = 0x4A4FC3CC
+    else:
+        title, labels, artwork = 0x9D4CDB1B, 0xDD2F180B, 0x81C59B8D
     prompt = (22, 242, 189, 259)
     selection = (96, 312, 166, 324)
     steps = [
-        STEPS[0], STEPS[2],
+        ("Continue", STEPS[0][1], 0x88E3EAAE if spanish else STEPS[0][2], "A"),
+        ("structure deck", STEPS[2][1], 0x2A06D983 if spanish else STEPS[2][2], "A"),
         ("Story", STORY, STEPS[4][2], "Down"),
-        ("Duelist Menu", (55, 197, 196, 211), 0x738047C9, "A"),
-        ("Deck Construction", HELP, 0x3B6241BA, "Up"),
-        ("Forbidden/Limited", HELP, 0xD57CE0B9, "Up"),
-        ("Duel Puzzle", HELP, 0x786304A8, "A"),
-        ("New", HELP, 0x4338999C, "A"),
+        ("Duelist Menu", (55, 197, 196, 211), 0x8538F903 if spanish else 0x738047C9, "A"),
+        ("Deck Construction", HELP, 0xBE13D5E3 if spanish else 0x3B6241BA, "Up"),
+        ("Forbidden/Limited", HELP, 0x002904D3 if spanish else 0xD57CE0B9, "Up"),
+        ("Duel Puzzle", HELP, 0x72075BBE if spanish else 0x786304A8, "A"),
+        ("New", HELP, 0x85B03CAE if spanish else 0x4338999C, "A"),
         ("empty hand", (1, 192, 24, 214), 0x0A933582, "A"),
-        ("Select Card", selection, 0x5DB20923, "A"),
-        ("first letter", prompt, 0x481662B0, (192, 116)),
+        ("Select Card", selection, 0x1A297C75 if spanish else 0x5DB20923, "A"),
+        ("first letter", prompt, 0xA343ED13 if spanish else 0x481662B0, (192, 116)),
         # Wait for the orange edge on the chosen letter before confirming.
         ("Z", (185, 304, 186, 312), 0x8B714500, "A"),
-        ("second letter", prompt, 0x9746A84A, (80, 84)),
+        ("second letter", prompt, 0x96D7FFA6 if spanish else 0x9746A84A, (80, 84)),
         ("A", (73, 272, 74, 280), 0x8B714500, "A"),
         ("results", TITLE, title, "A"),
         ("added", selection, 0x6127F998, None),
@@ -364,8 +369,12 @@ def play(root, edited):
             return
         if name in ("Continue", "Story", "Duelist Menu", "New", "empty hand"):
             time.sleep(1.3)
-        if name == "results" and crc(selection) != labels:
-            return
+        if name == "results":
+            if crc(selection) != labels:
+                return
+            # Zanki has the same title in both languages.
+            if spanish and crc((22, 218, 162, 234)) != 0x8A773861:
+                return
         if action is None:
             if crc(TITLE) == title and crc((102, 355, 124, 373)) == artwork:
                 return True
@@ -389,8 +398,11 @@ def main():
     parser.add_argument("--rom", type=Path, help="use this ROM's bin2.pac for every link")
     parser.add_argument("--all", action="store_true", help="check every CID and every position in all eight languages")
     parser.add_argument("--selection", choices=("original", "edited"), help="test ID 245 in English and Spanish menus")
-    parser.add_argument("--melonds", type=Path, help="also check the English Duel Puzzle menu in melonDS 1.1")
+    parser.add_argument("--melonds", type=Path, help="also check the Duel Puzzle menu in melonDS 1.1")
+    parser.add_argument("--language", choices=("EN", "SP"), help="melonDS menu language (default EN)")
     args = parser.parse_args()
+    if args.language and not args.melonds:
+        parser.error("--language requires --melonds")
     if args.melonds and not args.selection:
         parser.error("--melonds requires --selection")
     if args.selection == "edited" and not args.rom:
@@ -407,10 +419,13 @@ def main():
             from check_card_list import cartridge
             from check_melonds_exchange import field_session
 
-            save = cartridge(root, COLLECTION)
-            with field_session(args.melonds, root, save, trade=True, resume=True, rom=rom) as (_, directory, _):
-                play(directory, args.selection == "edited")
-            print(f"{root} melonDS OK: {args.selection} Za results and card added to the puzzle hand")
+            language = args.language or "EN"
+            suffix = "s" if language == "SP" else "e"
+            save = cartridge(root, COLLECTION, language=card_kana.LANGUAGES.index(suffix))
+            with field_session(args.melonds, root, save, trade=True, resume=True,
+                               rom=rom, language=language) as (_, directory, _):
+                play(directory, args.selection == "edited", language=language)
+            print(f"{root} melonDS OK: {language} {args.selection} Za results and card added to the puzzle hand")
 
 
 if __name__ == "__main__":

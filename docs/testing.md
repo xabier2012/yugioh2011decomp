@@ -1920,8 +1920,13 @@ in mode 0x4D. That mode filters by card type after the first letter.
 The ARM harness supplies file reads and allocations, keeps the property
 tables resident and skips clock reads and file releases.
 
-Windows melonDS 1.1 uses an isolated English save. It checks the Za
-result labels, the selected title and the card artwork in the hand.
+With `--melonds`, the test uses an isolated Windows melonDS 1.1
+session. English is the default. Add `--language SP` to select Spanish
+in both the firmware and the temporary save. The ARM checks still
+cover both languages. The screen test checks the Za result labels,
+the selected title and the card artwork in the hand. In Spanish it
+also checks the localized selection prompt because Zanki has the same
+name in both languages. It stops before saving the puzzle.
 
 ## Check the All Cards order
 

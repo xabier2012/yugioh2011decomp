@@ -1297,6 +1297,27 @@ python tools/check_card_tables.py build/eur --selection original --melonds C:/to
 python tools/check_card_tables.py build/eur --selection edited --rom build/eur/pac/yugioh2011_eur.nds --melonds C:/tools/melonDS.exe
 ```
 
+For Spanish, use the same ROMs and add `--language SP` to the emulator
+commands. The test sets the firmware and the temporary profile to
+Spanish. It opens **Menú de Duelista → Duelo de Puzle → Mi proyecto →
+Nuevo** and chooses **Selec. carta** on the empty hand.
+
+```sh
+python tools/check_card_tables.py build/eur --selection original --melonds C:/tools/melonDS.exe --language SP
+python tools/check_card_tables.py build/eur --selection edited --rom build/eur/pac/yugioh2011_eur.nds --melonds C:/tools/melonDS.exe --language SP
+```
+
+| Spanish search | Original | Edited |
+| --- | --- | --- |
+| Dr | Dragón Blanco de Ojos Azules | No cards |
+| Du | Duende Místico | Duende Místico |
+| Za | Zanki | Dragón Blanco de Ojos Azules, Zanki |
+| Zo | Zoa | Zoa |
+
+The ARM test checks these lists with five acquired cards. The Spanish
+melonDS test follows **Za** and confirms that the first card enters
+the hand. The card still has its original Spanish name.
+
 On the English test save, open **Duelist Menu → Duel Puzzle → My Edit →
 NEW**. Press A on the empty hand, choose **Select Card**, then select
 **Z** and **A**, confirming each letter. The original ROM shows only

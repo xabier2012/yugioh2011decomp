@@ -39,11 +39,14 @@ def members(table, pack):
     return [i for i, value in enumerate(table[3 + slot::8]) if value == pack]
 
 
-def cartridge(link, indices):
-    """Keep 42 acquired cards, leaving both candidates for the first row unowned."""
+def cartridge(link, indices, *, language=1):
+    """Sign a temporary collection with the requested three-bit profile language."""
+    if not 0 <= language <= 7:
+        raise ValueError("invalid profile language")
     deck = struct.pack("<3I5H170x", 5, 0, 0, *range(4023, 4028))
     data = bytearray(stage_card_list(start(link, deck, salida=True, pack_total=50)))
     profile = PROFILES[1]
+    data[profile + 0x2439] = (data[profile + 0x2439] & 0xF8) | language
     for index in indices:
         data[profile + COLLECTION + index // 2] |= 1 << (4 * (index % 2))
         data[profile + COLLECTION + FLAGS + index] = 0x19

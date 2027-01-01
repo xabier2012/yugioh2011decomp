@@ -200,7 +200,7 @@ def play(root, trade, resume, *, panels=None):
 
 
 @contextmanager
-def field_session(emulator, link, backup, *, trade, resume=False, keys=None, rom=None):
+def field_session(emulator, link, backup, *, trade, resume=False, keys=None, rom=None, language="EN"):
     """Sign a fixture or reuse the emulator's bytes unchanged on an isolated desktop."""
     with ExitStack() as hooks:
         cart = StorySave(Replay(link), hooks)
@@ -220,7 +220,7 @@ def field_session(emulator, link, backup, *, trade, resume=False, keys=None, rom
             keyboard = "".join(f"{button} = {key}\n" for button, (key, _) in keys.items())
             (root / "melonDS.toml").write_text(
                 f"LimitFPS = {str(trade).lower()}\n[Instance0]\n[Instance0.Keyboard]\n{keyboard}"
-                f"[Instance0.Firmware]\nLanguage = {FIRMWARE.index('EN')}\n", encoding="ascii",
+                f"[Instance0.Firmware]\nLanguage = {FIRMWARE.index(language)}\n", encoding="ascii",
             )
             path = root / "test.sav"
             path.write_bytes(cart.backup)

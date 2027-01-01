@@ -1403,9 +1403,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     in Password_UpdateDialog and check non-English layouts in game.
 72. [Card name search keys](formats/cards.md#edit-card-name-search-keys)
     rebuild all 18 tables. [Duel Puzzle](formats/cards.md#find-a-card-in-duel-puzzle)
-    uses both keys to add a card to the hand. English is verified in
-    melonDS and Spanish in ARM. Check the Spanish screen and trace
-    any users of the unsuffixed pair.
+    uses both keys to add a card to the hand in English and Spanish,
+    verified in ARM and melonDS. Check persistence after reopening
+    the puzzle and trace any users of the unsuffixed pair.
 73. [Internal IDs and flags](formats/cards.md#edit-internal-ids-and-flags)
     are editable for all 6,049 CIDs. The ARM readers distinguish field
     spells and monsters. The Gravekeeper filter responds to a monster

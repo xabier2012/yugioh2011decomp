@@ -4030,10 +4030,12 @@ Restore the alias, 0 extra turns and 1 boost, then run `ninja sha1 mod`.
 
 #### Extend Alien Infiltrator's movement
 
-In [duel_zone_filter.c](../src/ov003/duel_zone_filter.c), change
+In [duel_zone_move.h](../include/ov003/duel_zone_move.h), change
 `ALIEN_MOVE_RANGE` from 1 to 2. This adds destinations two slots away
 for Alien Infiltrator (0x1AF1). The destination must be available
-on the same side. The filter does not check the intervening slot.
+on the same side. The [filter](../src/ov003/duel_zone_filter.c) lets
+the card jump over an occupied slot. The [activation check](../src/ov003/duel_zone_check.c)
+also accepts this move when both adjacent slots are occupied.
 
 | Starting zone | Original choices | Extended choices |
 | --- | --- | --- |
@@ -4059,12 +4061,31 @@ and zone. [The resolver](../src/ov003/duel_zone_move.c) rechecks
 the source and destination availability before queuing command 60.
 It trusts the supplied distance. The [ARM check](../tools/check_zone_move.py)
 sets up an active query and checks the moved card and its instance.
-Activation conditions, AI decisions and the on-screen menu remain
-unverified.
+The [marker callback](../src/ov003/duel_slot_marker.c) queues command
+53 with key 0x0FB6. The marker follows the card to its new zone.
+[The guard](../src/ov003/duel_slot_guard.c) prevents another activation
+until turn cleanup removes it.
 
-With this edit alone the filter grows from 58 to 100 bytes and moves
-from 0x022386F0 to 0x0226C210. Overlay 3 grows by 96 bytes. The pointer
-at 0x022387B0 follows the new Thumb entry.
+The [AI](../src/ov005/duel_ai_alien.c) looks for an available zone
+with both opposing slots empty. It checks higher numbers first at
+each distance. If the current column is already clear, it returns
+no proposal. Otherwise the original callback proposes one step
+toward its target, even when that step is occupied. At range 2 it
+tries two steps when the target is at least that far away, then
+one step. If neither step in that direction is available, it declines.
+
+For example, place the card in zone 2 with allies in 1 and 3 and
+an opposing monster in 2. Leave all other slots clear. The original
+activation fails. Calling the AI separately yields zone 3. With the
+edit, activation succeeds and the AI proposes zone 4. The ARM check
+exercises the callbacks and dispatcher with prepared state. The
+on-screen menu and a complete AI turn remain unverified.
+
+With this edit alone, overlay 3 grows by 224 bytes. The activation
+check moves to 0x0226C210 and the filter to 0x0226C284. Overlay 5
+starts 224 bytes later and grows by 288 bytes. Its column search
+and move proposal move together. The check verifies the shared
+callers as well as the table entries.
 
 #### Keep Pyramid Energy on a field move
 

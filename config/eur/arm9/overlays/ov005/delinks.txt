@@ -256,6 +256,10 @@ src/ov005/duel_ai_effect.c:
     complete
     .text       start:0x023683e8 end:0x02368614
 
+src/ov005/duel_ai_alien.c:
+    complete
+    .text       start:0x02374ae8 end:0x02374bd4
+
 src/ov005/duel_ai_field_refresh.c:
     complete
     .text       start:0x023830f4 end:0x023832b4

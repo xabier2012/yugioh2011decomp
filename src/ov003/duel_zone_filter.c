@@ -2,13 +2,6 @@
 
 #include "ov003/duel_zone_move.h"
 
-#define CID_ALIEN_INFILTRATOR 0x1AF1
-#define ALIEN_MOVE_RANGE 1
-
-#if ALIEN_MOVE_RANGE < 1 || ALIEN_MOVE_RANGE > 2
-#error ALIEN_MOVE_RANGE must be 1 or 2
-#endif
-
 BOOL Duel_CanMoveToZone(DuelEffectSource *source, s32 side, s32 zone)
 {
     if (side != source->side) {

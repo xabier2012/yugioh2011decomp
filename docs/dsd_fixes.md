@@ -4080,6 +4080,35 @@ moves the function to 0x02391590 and grows it from 0x370 to 0x37C bytes.
 Check both incoming calls, six outgoing calls and nine data references
 after moving the code.
 
+## Zone move activation and AI in overlays 3 and 5
+
+Recover the Thumb callbacks with the following commands. Preview
+each correction with `-n` before applying it.
+
+```sh
+python tools/dsd_fix.py merge-function ov003 0x021e5060 0x021e5084
+python tools/dsd_fix.py merge-function ov003 0x021f01c0 0x021f01e0
+python tools/dsd_fix.py merge-function ov003 0x021fb810 0x021fb850
+python tools/dsd_fix.py merge-function ov005 0x02374b9c 0x02374bd2
+```
+
+Add the two missing Thumb functions at 0x02374AE8 (0x6C bytes) and
+0x02374B54 (0x48). The final two bytes before 0x02374BD4 are padding.
+The original calls below were missing from the relocation tables.
+
+| Overlay | Call sites | Destination |
+| --- | --- | --- |
+| 3 | 0x021E5064 | Duel_CheckFieldEffectSource |
+| 3 | 0x021E5E20 | Duel_CanActivateZoneMove |
+| 3 | 0x021FB814 | Duel_LacksSlotEffect0FB6 |
+| 5 | 0x02374B5C, 0x02374B70, 0x02374B82 | DuelAI_IsColumnOpen |
+| 5 | 0x02374BA2, 0x02374C76 | DuelAI_FindOpenColumn |
+
+The last call comes from outside the AI unit. Check it at the
+actual overlay 5 load address when overlay 3 grows. Keep the shared
+0x0FB6 guard in place. Its other direct callers still need a full
+relocation audit before moving it.
+
 ## Field zone moves in overlay 3
 
 Effect rows 266, 267 and 269 at 0x02279D74 share the Thumb pointers

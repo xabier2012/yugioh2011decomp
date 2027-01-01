@@ -51,6 +51,9 @@ s32 DuelAI_GuessHandCardType(s32 side, s32 index);
 #if DUEL_AI_ORDEAL_HIDDEN_CALL >= 0
 s32 DuelAI_GuessOminousType(s32 side, s32 index);
 #endif
+BOOL DuelAI_IsColumnOpen(const DuelEffectSource *source, s32 offset);
+s32 DuelAI_FindOpenColumn(const DuelEffectSource *source);
+s32 DuelAI_ChooseAlienMove(const DuelEffectSource *source, s32 cid, s32 side);
 s32 DuelAI_CallOminousType(const DuelEffectSource *source, s32 cid, u32 mask);
 u32 DuelAI_CompareEffectDetails(const DuelAIEffectDetails *next, const DuelAIEffectDetails *best);
 

@@ -1636,7 +1636,12 @@ For [Alien Infiltrator](shift.md#extend-alien-infiltrators-movement), run
 run `python tools/check_zone_move.py build/eur/mod --distance 2`.
 The ARM test covers five origins, occupied destinations, both sides
 and the other two keys sharing the callbacks. It prepares the query
-state, retries an unanswered prompt and dispatches commands 40 and 60.
+state, retries an unanswered prompt and dispatches commands 40, 53
+and 60. With both adjacent zones occupied, check activation and the
+two-slot move. The marker must follow the card and expire at turn end.
+The AI test calls the linked dispatcher with nine field layouts per side,
+including blocked steps, both opposing rows and a clear starting column.
+It also checks the direct calls to the activation and column helpers.
 For resolver changes also run `python tools/check_moved_effects.py build/eur`
 to check stale instances and occupied destinations.
 

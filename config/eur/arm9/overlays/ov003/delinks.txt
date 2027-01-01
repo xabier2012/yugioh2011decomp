@@ -222,6 +222,10 @@ src/ov003/duel_last_turn_target.c:
     complete
     .text       start:0x021de730 end:0x021de740
 
+src/ov003/duel_slot_marker.c:
+    complete
+    .text       start:0x021e5060 end:0x021e5084
+
 src/ov003/duel_sanctity_cost.c:
     complete
     .text       start:0x021e8c40 end:0x021e8cc8
@@ -229,6 +233,10 @@ src/ov003/duel_sanctity_cost.c:
 src/ov003/duel_hand_cost.c:
     complete
     .text       start:0x021f0134 end:0x021f01c0
+
+src/ov003/duel_slot_guard.c:
+    complete
+    .text       start:0x021f01c0 end:0x021f01e0
 
 src/ov003/duel_draw_check.c:
     complete
@@ -249,6 +257,10 @@ src/ov003/duel_sanctity_check.c:
 src/ov003/duel_designator_check.c:
     complete
     .text       start:0x021f7624 end:0x021f7644
+
+src/ov003/duel_zone_check.c:
+    complete
+    .text       start:0x021fb810 end:0x021fb850
 
 src/ov003/duel_destruction.c:
     complete

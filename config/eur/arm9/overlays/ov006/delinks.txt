@@ -29,9 +29,17 @@ src/ov006/peer_list_init.c:
     complete
     .text       start:0x0215d738 end:0x0215d7b8
 
+src/ov006/peer_dispatch.c:
+    complete
+    .text       start:0x0215e0c0 end:0x0215e13c
+
 src/ov006/peer_list.c:
     complete
     .text       start:0x0215ee28 end:0x0215f140
+
+src/ov006/peer_events.c:
+    complete
+    .text       start:0x0215f140 end:0x0215f46c
 
 src/ov006/download_cursor.c:
     complete

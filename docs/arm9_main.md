@@ -922,6 +922,46 @@ notification. It does not test wireless delivery or screen rendering.
 Restore 0, run `ninja sha1 mod` and repeat the mod check without
 `--keep-options`.
 
+#### Change the peer list event sound
+
+In [peer_events.c](../src/ov006/peer_events.c), set
+`PEER_EVENT_9_CUE` from 74 to 73 to reuse the row change sound.
+Keep `PEER_ROW_CUE` and `PEER_EVENT_16_CUE` unchanged.
+
+```sh
+python tools/check_peer_events.py build/eur
+ninja mod
+python tools/check_peer_events.py build/eur/mod --event-9-cue 73
+```
+
+The caller at 0x021523DC uses slot +0x1C of the view table.
+For the table at 0x021D0DE8 this selects
+[PeerList_DispatchEvent](../src/ov006/peer_dispatch.c).
+The arguments are the view, a nonzero phase from 0x02154320,
+a pointer to the event and a pointer to caller scratch space.
+State 1 at view +0x1850 routes the first byte of the event to
+`PeerList_HandleEvent`. The table below describes phase 1.
+
+| Event | Effect | Sound request after the edit |
+| --- | --- | --- |
+| 9 | Set byte +0x185C to 1 and clear word +0x1860. | 73 |
+| 16 | Enter state 14. Preserve both fields above. | 75 |
+| 14, different row | Select the new row and disarm the tap. | 73 |
+| 14, selected row | Arm the first tap. An armed tap calls 0x0215F85C. | None from this handler |
+
+Event 9 also clears +0x1860 in phase 3, without requesting a sound.
+The touch scan tests rows in reverse order. A row starting at 17
+accepts Y from 18 through 81. A miss clears the armed flag and returns
+before recording the event at +0x18F0.
+
+The ARM check intercepts the sound function, the armed tap action and
+other state handlers. It checks the four sound arguments and the full
+view buffer. The edit changes two bytes in overlay 6 at 0x0215F200 and
+0x0215F20C. The second keeps the next argument at -1. Requests from
+the subsequent callback at 0x0215F46C are outside this edit.
+Playback, physical button assignments and live wireless input remain
+unverified. Restore 74 and rebuild with `ninja mod` after testing.
+
 #### Shorten the peer list timeout
 
 Set `PEER_LIST_TIMEOUT` from 120 to 60 in

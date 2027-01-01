@@ -270,6 +270,12 @@ The test checks the local copy,
 the mode 1 advertisement buffer and a captured mode 2 message passed
 through the list builder. Mode 0 must leave both outputs untouched.
 
+For the [peer list event sound](arm9_main.md#change-the-peer-list-event-sound),
+run `python tools/check_peer_events.py build/eur` on the original and
+`python tools/check_peer_events.py build/eur/mod --event-9-cue 73` on
+the edit. Omitting the flag on the edit must fail on event 9. The
+test supplies events and captures requests before sound playback.
+
 For the [peer list timeout](arm9_main.md#shorten-the-peer-list-timeout),
 run `python tools/check_peer_records.py build/eur/mod --list-timeout 60`
 for the shorter interval or use 120 on the original. This mode isolates

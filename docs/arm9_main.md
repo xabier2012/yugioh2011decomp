@@ -922,6 +922,45 @@ notification. It does not test wireless delivery or screen rendering.
 Restore 0, run `ninja sha1 mod` and repeat the mod check without
 `--keep-options`.
 
+#### Use the first card quantity in a peer offer
+
+Set `PEER_KEEP_FIRST_QUANTITY` to 1 in
+[peer_confirm.c](../src/ov006/peer_confirm.c). Leave both targets at
+three. The original loop overwrites the initial quantity for every
+eligible ID. Only the first award uses that value. Each later ID gets
+a fresh calculation when the player advances with A.
+
+| Copies owned in list order | Original after both awards | Edited after both awards |
+| --- | --- | --- |
+| 2, 1 | 4, 3 | 3, 3 |
+| 0, 1 | 2, 3 | 3, 3 |
+| 1, 0 | 4, 3 | 3, 3 |
+
+For example, with two copies of the first card and one of the second,
+the original stores 2 for the first award. The edit stores 1. It keeps
+the same list order, filtering, terminator and single card behavior.
+
+```sh
+python tools/check_peer_events.py build/eur
+ninja mod
+python tools/check_peer_events.py build/eur/mod --first-quantity
+```
+
+The ARM replay supplies peer messages and taps the selected row twice.
+State 13 requests overlay 6, entry 1. The test supplies storage for
+the constructor at 0x0218DDD8. Session 17 selects the reward child at
+0x0218DEBC. Its update at 0x0218F604 calls 0x0218F8CC. Tick 32 adds
+copies. A later A press advances the index and recalculates three
+minus the current count for the next nonzero ID. Changing only
+`PEER_LIST_CARD_TARGET` would leave that later calculation at three.
+
+For the 0, 1 case the test supplies the close flag, checks that the
+profile is written once and reloads the collection from a simulated
+cartridge. Rendering, resource loads and sound playback are intercepted.
+Live radio and the physical input sequence remain unverified. See the
+[link checks](shift.md#peer-confirmation-in-overlay-6). Restore the
+flag to 0 and run `ninja mod` after testing.
+
 #### Limit a single peer card offer to two copies
 
 Set `PEER_SINGLE_CARD_TARGET` from 3 to 2 in
@@ -960,12 +999,10 @@ holds eligible IDs followed by zero. Its count field holds the missing
 quantity for the **last** eligible ID, even when several qualify.
 
 The ARM check builds two rows from slots 0 and 2, taps the second row
-twice and checks the session and pending data. For accepted single
-offers it then enters 0x0218F8CC at tick 32 with the first ID selected.
-It skips rendering and text calls, runs `Card_AddCopies` and checks
-the collection in memory. It stops at sound request 193. This leaves
-the intervening screen transition, wireless exchange, subsequent IDs
-and saving unverified. Restore 3 and run `ninja mod` to undo the edit.
+twice and checks the session and pending data. It follows the
+[reward updates](#use-the-first-card-quantity-in-a-peer-offer) through
+`Card_AddCopies` and the zero terminator. Restore 3 and run `ninja mod`
+to undo the edit.
 
 #### Change the peer list event sound
 

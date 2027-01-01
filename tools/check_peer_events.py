@@ -9,8 +9,7 @@ import pac
 from check_display_cells import ARGS, expect
 from check_download_results import cartridge
 from check_peer_import import load_overlay
-from check_rpg_paths import RETURN
-from check_shift import overlays
+from check_shift import destination, overlays
 from check_story_save import ARGUMENT
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
@@ -39,33 +38,90 @@ def check_start(save):
     expect("callbacks", cpu.mem_read(VIEW + 0x2088, 16), steps)
 
 
-def check_reward(save, calls, cid, target):
-    """Supply the pending reward screen at tick 32 and stop after the real Card_AddCopies."""
-    cpu = save.cpu
-    reward = ARGUMENT + 0x5000
-    cpu.mem_write(reward, bytes(0x200))
-    save.store(reward + 0x118, 32)
-    save.store(save.addr["data_ov006_02258f5c"], 0)
+def check_reward(save, calls, ids, quantity, owned, *, persist=False):
+    """Run the session 17 handoff and advance the reward screen with A."""
+    cpu, addr = save.cpu, save.addr
+    parent = ARGUMENT + 0x5000
+    reward = parent + 0x20
+    pending = addr["data_020b8cd8"]
+    cursor = addr["data_ov006_02258f5c"]
+    buttons = addr["gDuelSetup"] + 0x54
+    overlay = addr["gOverlayState"]
+    save.store(addr["gOverlayContext"], ARGUMENT + 0x7000)
+    save.store(overlay + 0x20, 0)
+    expect("leave list", save.call("func_ov006_0215e564", VIEW, thumb=False), 1)
+    expect("overlay request", tuple(save.word(overlay + i) for i in (0, 4, 0x20, 0x24)),
+           (6, 1, 1, addr["func_ov006_02152090"]))
 
     def skip(cpu, pc, size, data):
+        cpu.reg_write(ARGS[0], 0)
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    def tick(pressed=0):
+        cpu.mem_write(buttons, struct.pack("<H", pressed))
+        save.call("func_ov006_0218f604", reward, thumb=False)
 
     with ExitStack() as ui:
         for name in ("func_ov006_02190550", "TextPage_Init", "Display_GetCharBase", "GameText_Get",
-                     "Card_GetName", "OS_SPrintf", "func_ov006_02191f94"):
-            address = save.addr[name] & ~1
+                     "Card_GetName", "OS_SPrintf", "func_ov006_02191f94", "func_ov006_02191fa4",
+                     "func_ov006_02190a94", "CardInfo_HasPagePrompt", "func_ov006_02152a7c", "func_ov006_0218f4e8",
+                     "Card_InitFiles", "Card_LoadAll", "GameText_Load", "Link_GetLevel", "func_ov006_02152e7c"):
+            address = addr[name] & ~1
             ui.callback(cpu.hook_del, cpu.hook_add(UC_HOOK_CODE, skip, begin=address, end=address))
-        save.call("func_ov006_0218f8cc", reward, thumb=False)
-    expect("reward sound", calls, sound(193))
-    expect("quantity consumed", save.word(save.addr["data_020b8cd8"]), 0)
-    expect("copies after reward", save.call("Card_GetOwnedCount", cid), target)
+        # Supply storage for the overlay constructor and keep the bound card database.
+        cpu.mem_write(parent, bytes(0xEA0))
+        save.call("func_ov006_0218ddd8", parent, thumb=False)
+        save.call("func_ov006_0218debc", parent, thumb=False)
+        expect("reward child", save.word(parent + 4), reward)
+        expect("session mode", save.word(parent + 0xE80), 1)
+        expect("reward route", cpu.mem_read(reward + 0x2C, 1), b"\0")
+        expect("pending after handoff", save.word(pending), quantity)
+        save.store(cursor, 99)
+        for index, cid in enumerate(ids):
+            calls.clear()
+            if index:
+                tick()
+                expect("idle cursor", save.word(cursor), index - 1)
+                expect("idle quantity", save.word(pending), 0)
+                tick(1)
+                quantity = 3 - owned[cid]
+                expect("new quantity", save.word(pending), quantity)
+                expect("new tick", save.word(reward + 0x118), 1)
+            for _ in range(32 - int(index > 0)):
+                tick()
+            expect("cursor", save.word(cursor), index)
+            expect("reward tick", save.word(reward + 0x118), 32)
+            expect("no early reward", calls, [])
+            expect("before reward", save.call("Card_GetOwnedCount", cid), owned[cid])
+            tick()
+            expect("reward sound", calls, sound(193))
+            expect("quantity consumed", save.word(pending), 0)
+            owned[cid] += quantity
+            for card, count in owned.items():
+                expect(f"copies of {card} after reward {index}", save.call("Card_GetOwnedCount", card), count)
+        calls.clear()
+        tick(1)
+        expect("terminator", save.word(cursor), len(ids))
+        expect("no extra reward", calls, [])
+        expect("no next quantity", save.word(pending), 0)
+        if persist:
+            # Supply the close flag. The reward routine commits the profile only once.
+            cpu.mem_write(reward + 0x11C, b"\x01")
+            tick()
+            expect("closed", cpu.mem_read(reward + 0x11D, 1), b"\x01")
+            expect("wrote profile", bool(save.transfers), True)
+            tick()
+            expect("no repeated commit", save.transfers, [])
+            save.load_copy(0, 0, False, story_index=1)
+            for card, count in owned.items():
+                expect(f"reloaded copies of {card}", save.call("Card_GetOwnedCount", card), count)
 
 
 def sound(number):
     return [("sound", number, 0xFFFFFFFF, 0, 1)]
 
 
-def check_confirm(save, calls, rom, target):
+def check_confirm(save, calls, rom, target, first):
     cpu = save.cpu
     db = ARGUMENT + 0xB000
     save.call("Card_InitFiles", db)
@@ -80,10 +136,13 @@ def check_confirm(save, calls, rom, target):
     expect("shared quantity", save.addr["data_020b8cd8"], deck)
     expect("shared IDs", save.addr["data_020b8ce4"], deck + 12)
 
-    def confirm(state, owned, listed=None, accepted=(), missing=0):
+    def confirm(state, owned, listed=None, accepted=(), missing=0, *, persist=False):
         label = f"profile {state}, owned {owned}, list {listed}"
         save.call("Card_SetOwnedCount", dragon, owned)
         save.call("Card_SetOwnedCount", elf, 1)
+        if persist:
+            save.call("Save_ResetDirectory")
+            expect("initial save", save.call("Save_CommitStory"), 0)
         # Row 1 comes from source slot 2. A nonzero first name byte selects the single ID.
         profile = bytearray(48)
         struct.pack_into("<II", profile, 0, state, dragon)
@@ -136,15 +195,16 @@ def check_confirm(save, calls, rom, target):
         expect(label + " deck", cpu.mem_read(deck, len(expected)), expected)
         expect(label + " option", cpu.mem_read(option, 1)[0], {5: 0, 6: 0x81}.get(state, 0xA5))
         expect(label + " before reward", save.call("Card_GetOwnedCount", dragon), owned)
-        if accepted and listed is None:
-            check_reward(save, calls, dragon, target)
-        expect(label + " other card", save.call("Card_GetOwnedCount", elf), 1)
+        if accepted:
+            check_reward(save, calls, accepted, missing, {dragon: owned, elf: 1}, persist=persist)
 
     for owned in range(4):
         confirm(4, owned, accepted=(dragon,) if owned < target else (), missing=target - owned)
     confirm(4, 2, (dragon, 0, elf), (dragon,), 1)
     confirm(4, 3, (dragon, elf, dragon), (elf,), 2)
-    confirm(4, 2, (dragon, elf), (dragon, elf), 2)
+    confirm(4, 2, (dragon, elf), (dragon, elf), 1 if first else 2)
+    confirm(4, 0, (dragon, elf), (dragon, elf), 3 if first else 2, persist=True)
+    confirm(4, 0, (elf, dragon), (elf, dragon), 2 if first else 3)
     confirm(4, 2, (dragon,) * 10, (dragon,) * 10, 1)
     confirm(4, 3, (dragon,))
     confirm(4, 0, ())
@@ -152,12 +212,17 @@ def check_confirm(save, calls, rom, target):
         confirm(state, 1)
 
 
-def check(root, cue, single_target):
+def check(root, cue, single_target, first):
     with ExitStack() as hooks:
         save = cartridge(root, hooks)
         rom = (root / "yugioh2011_eur.nds").read_bytes()
         table = overlays(rom)
         load_overlay(root, table, save, "ov006")
+        save.cpu.mem_map(0x04000000, 0x2000)
+        for name, offset in (("PeerList_HandleEvent", 0x19C), ("func_ov006_0215f46c", 0x200)):
+            pc = save.addr[name] + offset
+            expect("ARM BL", save.word(pc) >> 24, 0xEB)
+            expect("confirmation call", destination("arm_call", pc, save.word(pc)), save.addr["PeerList_Confirm"])
         check_start(save)
         cpu = save.cpu
         calls = []
@@ -166,8 +231,7 @@ def check(root, cue, single_target):
         def record(cpu, pc, size, name):
             registers = ARGS[:{"02159b48": 3, "02161f0c": 2}.get(name, 4)]
             calls.append((name, *(cpu.reg_read(reg) for reg in registers)))
-            stop = name == "sound" and calls[-1][1] == 193
-            cpu.reg_write(UC_ARM_REG_PC, RETURN if stop else cpu.reg_read(UC_ARM_REG_LR))
+            cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
         for name in ("sound", "02159b48", "02161f0c", *routes.values()):
             target = save.addr["func_02034b80" if name == "sound" else f"func_ov006_{name}"]
@@ -227,7 +291,7 @@ def check(root, cue, single_target):
         dispatch(14, 1, tap, initial=rows, y=81)
         changed = {**tap, 0x2098: 0, 0x1890: 1}
         dispatch(14, 1, changed, sound(73), initial=rows, y=82, armed=1)
-        check_confirm(save, calls, rom, single_target)
+        check_confirm(save, calls, rom, single_target, first)
 
 
 if __name__ == "__main__":
@@ -235,8 +299,10 @@ if __name__ == "__main__":
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--event-9-cue", type=int, choices=(73, 74), default=74)
     parser.add_argument("--single-target", type=int, choices=(2, 3), default=3)
+    parser.add_argument("--first-quantity", action="store_true", help="use the first eligible card for the initial quantity")
     args = parser.parse_args()
     for root in args.links:
-        check(root, args.event_9_cue, args.single_target)
+        check(root, args.event_9_cue, args.single_target, args.first_quantity)
         print(f"{root} OK: peer dispatch, event 9 cue {args.event_9_cue}, event 16, row edges and taps")
-        print(f"{root} OK: single card target {args.single_target}, collection update and ten-ID limit")
+        print(f"{root} OK: single card target {args.single_target}, ten-ID limit and profile reload")
+        print(f"{root} OK: initial quantity from the {'first' if args.first_quantity else 'last'} eligible ID")

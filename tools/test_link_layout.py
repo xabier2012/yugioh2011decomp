@@ -83,6 +83,11 @@ LAYOUT = """        OV003_TEXT_START = .;
         ai.o(.text)
         . = ALIGN(4);
         OV005_TEXT_END = .;
+        OV006_TEXT_START = .;
+        peer_confirm.o(.text)
+        peer.o(.text)
+        . = ALIGN(4);
+        OV006_TEXT_END = .;
         OV008_TEXT_START = .;
         card_list_view.o(.text)
         card_list_touch.o(.text)
@@ -106,7 +111,10 @@ LAYOUT = """        OV003_TEXT_START = .;
 """
 
 
-ANCHORS = {"OV003": "original.o", "OV005": "ai.o", "OV008": "menu.o", "OV011": "keypad.o", "OV029": "race.o"}
+ANCHORS = {
+    "OV003": "original.o", "OV005": "ai.o", "OV006": "peer.o",
+    "OV008": "menu.o", "OV011": "keypad.o", "OV029": "race.o",
+}
 
 
 @pytest.mark.parametrize("name", MOVABLE_TEXT)

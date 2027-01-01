@@ -1826,6 +1826,18 @@ the loop at 0x021640A0 through the linked import and save functions.
 python tools/check_peer_import.py build/eur build/eur/shift-ov006
 ```
 
+#### Peer confirmation in overlay 6
+
+[Keeping the first quantity](arm9_main.md#use-the-first-card-quantity-in-a-peer-offer)
+grows `peer_confirm.o` from 544 to 552 bytes. The mod link reserves
+the old span at 0x0215F85C and places the function at 0x021C5A40.
+Overlay 6 grows by 576 bytes including alignment. The preceding
+function returns at 0x0215F858. Scanning the original overlay for
+branches and pointers into the span identified two ARM calls, at
+0x0215F324 and 0x0215F66C. The replay decodes both destinations
+before exercising the tap path. All 18 outgoing relocations in the
+edited function were checked against the linked symbols and addends.
+
 #### Deck checks in overlay 6
 
 Run the [deck replay](../tools/check_deck_limits.py) as part of the transition tests.

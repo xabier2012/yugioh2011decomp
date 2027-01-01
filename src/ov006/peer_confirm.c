@@ -9,6 +9,9 @@
 #define PEER_SINGLE_CARD_TARGET 3
 #define PEER_LIST_CARD_TARGET 3
 
+// Keep the first eligible card's quantity for the first reward instead of overwriting it.
+#define PEER_KEEP_FIRST_QUANTITY 0
+
 void func_ov006_02152750(PeerList *list, s32 value);
 void func_ov006_02159b48(PeerListSource *source, s32 index, u32 value);
 void func_ov006_02161f0c(PeerList *list, s32 value);
@@ -56,8 +59,10 @@ void PeerList_Confirm(PeerList *list, s32 position)
             while (cid != 0 && offset < 20) {
                 if (Card_GetOwnedCount(cid) < PEER_LIST_CARD_TARGET) {
                     gGameState.duelSetup.decks[1].main[count] = cid;
-                    // The last eligible card determines the shared quantity.
-                    *missing = PEER_LIST_CARD_TARGET - Card_GetOwnedCount(cid);
+                    // Later rewards recalculate their own quantity when the player advances.
+                    if (!PEER_KEEP_FIRST_QUANTITY || count == 0) {
+                        *missing = PEER_LIST_CARD_TARGET - Card_GetOwnedCount(cid);
+                    }
                     accepted = TRUE;
                     count++;
                 }

@@ -152,6 +152,7 @@ MOVABLE_TEXT = {
     "duel_ai_race_rank.o": ("OV005", 0x1AC),
     "duel_ai_attribute_rank.o": ("OV005", 0xCC),
     "duel_ai_hand_guess.o": ("OV005", 0xD8),
+    "peer_confirm.o": ("OV006", 0x220),
     "card_list_view.o": ("OV008", 0x11C),
     "card_list_touch.o": ("OV008", 0x4C),
     "trade_rewards.o": ("OV008", 0x2C),

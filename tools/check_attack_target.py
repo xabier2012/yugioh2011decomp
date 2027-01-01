@@ -195,7 +195,7 @@ def card(word):
     return word & 0x3FFF, instance(word)
 
 
-def target_controls(m, before, pair, damage_first):
+def target_controls(m, before, pair, damage_first, tolerance):
     """Repeat the real forced comparison on copies, changing one input at a time."""
     candidate = RETURN - 0xA00
     current = candidate + 0x30
@@ -206,6 +206,18 @@ def target_controls(m, before, pair, damage_first):
     expect("normal comparison", m.call(prefer, 1, candidate, current, 0), 0)
     expect("forced comparison", m.call(prefer, 1, candidate, current, 1), int(damage_first))
     expect("reversed defenders", m.call(prefer, 1, current, candidate, 1), int(not damage_first))
+    # Keep both real forecasts except for the cost of attacking Gilasaurus.
+    # An unfiltered status on Guaiba counts against that attack before damage is compared.
+    m.call("DuelAI_SetBattleStatus", current, 1, 14)
+    row = m.call("func_ov005_022cc958", 1, 2)
+    for cached in (0, 1, 2, 6, 7):
+        m.cpu.mem_write(row + 0x26, bytes((7 | cached << 5,)))
+        affected = cached == 7 or cached <= tolerance
+        for force in (0, 1):
+            skull = int(affected or (force and damage_first))
+            expect("status comparison", m.call(prefer, 1, candidate, current, force), skull)
+            expect("reverse status comparison", m.call(prefer, 1, current, candidate, force), 1 - skull)
+    m.call("DuelAI_SetBattleStatus", current, 1, 0)
     m.store(candidate + 0x10, m.word(current + 0x10))
     expect("equal damage keeps the larger total", m.call(prefer, 1, candidate, current, 1), 0)
     m.store(candidate + 0x10, 1400)
@@ -213,7 +225,67 @@ def target_controls(m, before, pair, damage_first):
     expect("lower outcome still loses", m.call(prefer, 1, candidate, current, 1), 0)
 
 
-def search_controls(m, before):
+def cache_controls(m, before, work, side, tolerance):
+    """Read an uncomputed filter twice, including a dirty record and the clamp at six."""
+    m.cpu.mem_write(0x02000000, before)
+    m.cpu.mem_write(work, bytes(0x30))
+    m.call("DuelAI_SetBattleZone", work, side, 2)
+    row = m.call("func_ov005_022cc958", side, 2)
+    expect("AI record", row, m.addr["data_ov003_0229deac"] + 0x5138 + (side * 5 + 2) * 0x34)
+    expect("record zone", m.call("DuelAI_GetRecordZone", row), 2)
+    filtered = "DuelAI_GetFilteredBattleStatus"
+    for cached in range(7):
+        m.call("DuelAI_SetBattleStatus", work, side, 14)
+        m.cpu.mem_write(row + 0x26, bytes((6 | side | cached << 5,)))
+        expect("cached value", m.call("DuelAI_GetBattleStatusFilter", row), cached)
+        expect("filtered status", m.call(filtered, work, side), 0 if cached > tolerance else 14)
+        expect("raw status unchanged", m.call("DuelAI_GetBattleStatus", work, side), 14)
+
+    def observe(cpu, pc, size, name):
+        calls.append(name)
+        expect("record arguments", tuple(cpu.reg_read(reg) for reg in ARGS[:3]), (side, 2, row))
+        if name == calculate:
+            expect("cleared before calculation", cpu.mem_read(row + 0x26, 1)[0], 6 | side)
+            if supplied:
+                cpu.reg_write(ARGS[0], supplied.pop(0))
+                cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    refresh, calculate = "DuelAI_RefreshBattleRecord", "func_ov005_022dfba8"
+    hooks = [m.cpu.hook_add(UC_HOOK_CODE, observe, name, begin=m.addr[name], end=m.addr[name])
+             for name in (refresh, calculate)]
+    try:
+        # Use the actual evaluator first. Supply only its return values for the last three cases.
+        for dirty, values, resolved in ((False, (), 0), (True, (), 0), (False, (6, 6), 6),
+                                        (False, (7,), 6), (False, (1, 2), 2)):
+            calls, supplied = [], list(values)
+            initial = bytes((0xE6 | side | dirty << 4,))
+            m.cpu.mem_write(row + 0x26, initial)
+            m.call("DuelAI_SetBattleStatus", work, side, 0)
+            expect("zero bypass", m.call(filtered, work, side), 0)
+            expect("untouched sentinel", m.cpu.mem_read(row + 0x26, 1), initial)
+            expect("no work on zero", calls, [])
+            m.call("DuelAI_SetBattleStatus", work, side, 14)
+            expected = ([refresh] if dirty else []) + [calculate] * (len(values) or 2)
+            for _ in range(2):
+                expect("resolved status", m.call(filtered, work, side), 0 if resolved > tolerance else 14)
+                expect("refresh and evaluation calls", calls, expected)
+                expect("stored filter", m.cpu.mem_read(row + 0x26, 1)[0], 6 | side | resolved << 5)
+                expect("prediction retained", m.call("DuelAI_GetBattleStatus", work, side), 14)
+
+        # No field card or no assigned zone must leave even a dirty record untouched.
+        calls = []
+        m.store(slot(m, side, 2), 0)
+        for tag in (0xF6 | side, 0xF0 | side):
+            m.cpu.mem_write(row + 0x26, bytes((tag,)))
+            expect("no card", m.call("DuelAI_GetBattleStatusFilter", row), 0)
+            expect("no refresh", calls, [])
+            expect("record untouched", m.cpu.mem_read(row + 0x26, 1)[0], tag)
+    finally:
+        for hook in hooks:
+            m.cpu.hook_del(hook)
+
+
+def search_controls(m, before, tolerance):
     """Distinguish a forced fallback from a live candidate. Keep the two masks separate."""
     work = RETURN - 0xA00
     for force, cursor in ((0, 7), (1, 3)):
@@ -223,26 +295,14 @@ def search_controls(m, before):
         expect("search initialized", status, 0xFFFFFFFF)
         expect("legal but excluded", m.cpu.mem_read(work, 4), bytes((8 | cursor, 12, 0, 0)))
 
-    # Hold the physical card and zone constant. Bits 5..7 at +0x26 cache the filter value.
     for side in (0, 1):
-        m.cpu.mem_write(0x02000000, before)
-        m.cpu.mem_write(work, bytes(0x30))
-        m.call("DuelAI_SetBattleZone", work, side, 2)
-        row = m.call("func_ov005_022cc958", side, 2)
-        expect("AI record", row, m.addr["data_ov003_0229deac"] + 0x5138 + (side * 5 + 2) * 0x34)
-        for status, cached in ((0, 0), (14, 0), (14, 1), (6, 6)):
-            m.call("DuelAI_SetBattleStatus", work, side, status)
-            m.cpu.mem_write(row + 0x26, bytes(((m.cpu.mem_read(row + 0x26, 1)[0] & 0x0F) | cached << 5,)))
-            expect("cached value", m.call("func_ov005_022cc6ec", row), cached)
-            expect("filtered status", m.call("DuelAI_GetFilteredBattleStatus", work, side),
-                   0 if cached else status)
-            expect("raw status unchanged", m.call("DuelAI_GetBattleStatus", work, side), status)
+        cache_controls(m, before, work, side, tolerance)
 
 
-def controls(m, before, prefer):
+def controls(m, before, prefer, tolerance):
     # Replay only the search against the snapshot taken before the target prompt.
     out = RETURN - 0x900
-    search_controls(m, before)
+    search_controls(m, before, tolerance)
     for mask, force, expected in ((1 << 15, 1, (1, 2)), (1 << 14, 1, (1, 3)),
                                   (3 << 14, 1, (1, 2)), (0, 0, (0, 5))):
         m.cpu.mem_write(0x02000000, before)
@@ -1336,7 +1396,8 @@ def check_gemini(m, root, summon):
           f"second summon: {second}")
 
 
-def check(root, prefer, fixed, passes, salida, attack_order=None, target_damage=False, summon=None, deck_rom=None):
+def check(root, prefer, fixed, passes, salida, attack_order=None, target_damage=False, summon=None, deck_rom=None,
+          tolerance=0):
     if summon in ALTERNATE_CASES:
         last = summon == "alternate-last"
         main = [APOCATEQUIL] * 20 + [SKYBLASTER] * 20
@@ -1394,7 +1455,7 @@ def check(root, prefer, fixed, passes, salida, attack_order=None, target_damage=
     if summon:
         check_summon(m, root, summon)
         return
-    check_attack(m, root, prefer, passes, salida, attack_order, target_damage)
+    check_attack(m, root, prefer, passes, salida, attack_order, target_damage, tolerance)
 
 
 def play_to_opponent(m):
@@ -1413,7 +1474,7 @@ def play_to_opponent(m):
     m.call("func_ov003_0224c4cc", 5)
 
 
-def check_attack(m, root, prefer, passes, salida, attack_order, target_damage):
+def check_attack(m, root, prefer, passes, salida, attack_order, target_damage, tolerance):
     if salida:
         check_pass(m, advance(m, 560), True)
         print(f"{root} OK: Salida reached turn 3 without attacking")
@@ -1500,8 +1561,8 @@ def check_attack(m, root, prefer, passes, salida, attack_order, target_damage):
     if attack_order:
         check_order(m, attack_order)
     if not prefer:
-        target_controls(m, before, pairs[0], target_damage)
-    controls(m, before, prefer)
+        target_controls(m, before, pairs[0], target_damage, tolerance)
+    controls(m, before, prefer, tolerance)
     plan_controls(m, snapshot, passes, compare=attack_order in COMPARE_ALL)
     print(f"{root} OK: Guaiba attacked zone {target}, {damage} damage, {8000 - damage} LP")
 
@@ -1515,6 +1576,8 @@ def main():
                         help="check the summon rule on turn two or four")
     parser.add_argument("--deck-rom", type=Path, help="check the packed Narumi deck from ninja pac")
     choice.add_argument("--prefer-skull", action="store_true")
+    choice.add_argument("--status-tolerance", type=int, choices=range(7), default=0,
+                        help="expect this DUEL_AI_STATUS_FILTER_TOLERANCE in the battle filter")
     choice.add_argument("--target-damage", action="store_true", help="compare both targets by immediate damage")
     choice.add_argument("--pass-guaiba", action="store_true", help="expect Narumi to decline Guaiba's attack")
     choice.add_argument("--attack-order", choices=("first", "last", "guaiba", *COMPARE_ALL),
@@ -1527,7 +1590,7 @@ def main():
     if args.deck_rom and args.summon not in packed_cases:
         parser.error(f"--deck-rom requires --summon with one of {', '.join(packed_cases)}")
     check(args.link, args.prefer_skull, args.fixed_deal, args.pass_guaiba, args.salida, args.attack_order,
-          args.target_damage, args.summon, args.deck_rom)
+          args.target_damage, args.summon, args.deck_rom, args.status_tolerance)
     if args.save:
         from check_melonds_shop import start
 

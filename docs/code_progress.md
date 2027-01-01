@@ -207,6 +207,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x0235AAE4–0x0235AB04, 0x023909A4–0x02390A70 | Game | [AI attribute votes](#ai-attribute-votes), two linked functions in 236 bytes. |
 | Overlay 5 | 0x023512D4–0x02351450, 0x02352638–0x023526C4 | Game | [AI attack targets](#ai-battle-predictions). The target mask and both cache readers link from C, 520 bytes. |
 | Overlay 5 | 0x022DCB00–0x022DCED0 | Game | [Hand summon options](shift.md#choose-the-last-copy-in-hand). Five functions, 972 code bytes and four alignment bytes. Mode adjustment, reset, duplicate selection, [alternate option pruning](shift.md#break-a-tie-between-alternate-summons) and the one-pass caller. |
+| Overlay 5 | 0x022CC6B4–0x022CC790 | Game | Three [battle cache helpers](../src/ov005/duel_ai_battle_cache.c) link 218 bytes and two alignment bytes from C. [Adjust the status filter](shift.md#adjust-the-battle-status-filter). |
 | Overlay 5 | 0x022DC804–0x022DCA00, 0x022E0050–0x022E0080, 0x022F0524–0x022F05C0, 0x022F1BB8–0x022F2248, 0x022F28D0–0x022F2948, 0x022F3430–0x022F3B94, 0x02307A60–0x02307A88 | Game | [AI battle predictions](#ai-battle-predictions). Eighteen result helpers, status filter, battle preview, two tie checks, the result comparator, two attack search functions, attacker ordering and adjustment, the plan step and update, and attacker selection link from C, 4,424 bytes plus 20 alignment bytes. |
 | Overlay 5 | 0x02351484–0x02351508 | Game | [AI revival preview](#ai-revival-preview). Two functions in 132 bytes including alignment. |
 | Overlay 5 | 0x023830F4–0x023832B4 | Game | [Field score refresh](../src/ov005/duel_ai_field_refresh.c). One function in 448 bytes. |
@@ -2349,10 +2350,18 @@ predicted damage on the defending side. The meaning of the marker is open.
 [DuelAI_GetFilteredBattleStatus](../src/ov005/duel_ai_battle_status.c)
 returns zero immediately for a zero status. For a nonzero status,
 it looks up the AI record for that side and zone at 0x022CC958.
-A positive result from 0x022CC6EC suppresses the status without
-modifying the prediction. The [ARM check](../tools/check_attack_target.py)
-sets the cached bits 5–7 at record +0x26 to 0, 1 or 6 on both sides.
-Value 7 triggers a separate calculation that the test does not cover.
+By default a positive result from [DuelAI_GetBattleStatusFilter](../src/ov005/duel_ai_battle_cache.c)
+at 0x022CC6EC suppresses the status without modifying the prediction.
+The record halfword at +0x26 holds the side in bit 0, zone plus one
+in bits 1–3, a refresh request in bit 4 and the filter in bits 5–7.
+An unassigned zone or empty field slot returns zero before refresh.
+
+Filter 7 requests a fresh calculation. The game clears the field before
+calling 0x022DFBA8. Above six it caches six. Otherwise it calls the
+evaluator again and stores the second result in three bits. The
+[ARM check](../tools/check_attack_target.py) counts calls on both
+sides and checks that a second read reuses the value. The meaning of
+individual positive values remains open.
 
 The target search, attack plan and 0x02371994 call the comparator at
 0x022F2828, 0x022F3968 and 0x02371A94. Only the plan call is used to

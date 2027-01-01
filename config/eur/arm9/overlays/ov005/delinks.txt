@@ -3,6 +3,10 @@
     .ctor       start:0x0239a114 end:0x0239a114 kind:rodata align:4
     .bss        start:0x0239a120 end:0x0239a120 kind:bss align:32
 
+src/ov005/duel_ai_battle_cache.c:
+    complete
+    .text       start:0x022cc6b4 end:0x022cc790
+
 src/ov005/duel_ai_conditional_priority.c:
     complete
     .text       start:0x022da6ec end:0x022da7a8

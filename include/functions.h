@@ -44,6 +44,7 @@ BOOL Duel_CheckEffectTarget(DuelEffectSource *source, s32 side, s32 slot);
 u32 func_ov003_02269b00(s32 side, s32 index);
 
 s32 func_ov005_022c5aa4(s32 side, s32 zone);
+void *func_ov005_022cc958(s32 side, s32 zone);
 s32 DuelAI_GetSummonPriority(s32 side, s32 cid, s32 mode);
 BOOL DuelAI_BeginSimulation(s32 id);
 void func_ov005_022dc58c(void);

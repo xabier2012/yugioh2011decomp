@@ -2257,6 +2257,7 @@ def check_ai_turn_calls(original, image, growth, records=None, *, base_delta=0, 
 
 
 AI_LIST_CALL_COUNTS = {
+    0x022CC6B4: 13, 0x022CC6E0: 5, 0x022CC6EC: 1,
     0x022DA6EC: 2, 0x022DA7A8: 13, 0x022DBF2C: 43,
     0x022DC804: 218, 0x022DC814: 2, 0x022DC82C: 21, 0x022DC848: 11, 0x022DC858: 17,
     0x022DC870: 1, 0x022DC880: 2, 0x022DC89C: 3, 0x022DC8A8: 5, 0x022DC8C4: 11,

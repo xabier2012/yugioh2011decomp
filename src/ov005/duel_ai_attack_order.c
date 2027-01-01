@@ -25,7 +25,6 @@ s32 func_ov005_022f2948(s32 side, s32 zone, s32 *value, s32 count, s32 opposingC
 s32 Duel_CountAvailableMonsterZones(s32 side);
 s32 func_ov005_022cf4ac(s32 side, s32 zone, s32 cid, s32 mode, s32 a, s32 b, u32 excluded,
                         s32 c, s32 d, s32 e, s32 f, s32 g);
-void *func_ov005_022cc958(s32 side, s32 zone);
 void func_ov005_022c5d64(s32 mode, s32 side, s32 zone, s32 option);
 void func_ov005_02347fc0(s32 side, s32 zone, s32 mode, s32 cid, s32 value);
 s32 func_ov005_022dab80(s32 side, s32 cid, s32 mode);

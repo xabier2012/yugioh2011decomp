@@ -271,6 +271,7 @@ RANGES = {
         (0x0226B93C, 0x0226B950, "game"),
     ),
     "ov005": (
+        (0x022CC6B4, 0x022CC790, "game"),
         (0x022DA6EC, 0x022DA7EC, "game"),
         (0x022DADC8, 0x022DAE08, "game"),
         (0x022DBF2C, 0x022DBF40, "game"),

@@ -21,7 +21,6 @@ typedef struct {
 } DuelAIRefreshState;
 
 extern DuelAIRefreshState data_ov003_022c412c;
-extern DuelAIRefreshState data_ov003_022c412c;
 
 #define FIELD_MASK_COUNT 16
 #define AI_CANDIDATE_CID_COUNT 16
@@ -57,7 +56,13 @@ typedef struct {
     u8 unk_04[0x10 - 4];
     s32 value;
     s32 unk_14;
-    u8 unk_18[0x34 - 0x18];
+    u8 unk_18[0x26 - 0x18];
+    /* 0x26 */ u16 side : 1;
+    /* 0x26 */ u16 zonePlusOne : 3;
+    /* 0x26 */ u16 needsRefresh : 1;
+    /* 0x26 */ u16 statusFilter : 3;
+    /* 0x26 */ u16 unk_26 : 8;
+    u8 unk_28[0x34 - 0x28];
 } DuelAIAttacker;
 
 typedef struct {
@@ -69,6 +74,10 @@ typedef struct {
 #define ATTACKER_AT(side, zone) ((const DuelAIAttacker *)(ATTACKER_ROWS[side] + (zone)))
 
 #define FIELD_WORK ((DuelAIFieldWork *)data_ov003_0229deac)
+
+void DuelAI_RefreshBattleRecord(s32 side, s32 zone, DuelAIAttacker *entry);
+s32 DuelAI_GetRecordZone(const DuelAIAttacker *entry);
+s32 DuelAI_GetBattleStatusFilter(DuelAIAttacker *entry);
 
 void DuelAI_ClearCandidateCids(void);
 BOOL DuelAI_AddCandidateCid(s32 cid);

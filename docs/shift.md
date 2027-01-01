@@ -10075,6 +10075,43 @@ Restore all three assignments, run `ninja sha1 mod` and check
 `python tools/check_attack_target.py build/eur/mod`. The unmodified
 selector must again produce the attack on Gilasaurus.
 
+#### Adjust the battle status filter
+
+To let the AI count a predicted status even when the cached filter
+value is 1, set `DUEL_AI_STATUS_FILTER_TOLERANCE` to `1` in
+[duel_ai_battle_status.c](../src/ov005/duel_ai_battle_status.c).
+Choose 0 through 6. The original value of 0 suppresses the status
+for every positive filter. The rule is shared by all callers of
+`DuelAI_GetFilteredBattleStatus`. It leaves the raw prediction intact.
+A [cached 7](code_progress.md#ai-battle-predictions) requests a new
+calculation and is independent of battle outcome 7.
+
+Keep the deal and all other AI options at their defaults.
+
+```sh
+ninja mod
+python tools/check_attack_target.py build/eur/mod --status-tolerance 1
+```
+
+On turn 2 Narumi still attacks Gilasaurus for 300 damage. To isolate
+the filter, the ARM test copies the two [forecasts](#choose-a-defender-by-damage)
+from the target prompt. It gives Guaiba a predicted status of 14 only
+against Gilasaurus and sets Guaiba's cached value. Counting that
+status makes the attack on Gilasaurus less attractive.
+
+| Cached value | Original target | Target at tolerance 1 |
+| --- | --- | --- |
+| 0 | Skull Servant | Skull Servant |
+| 1 | Gilasaurus | Skull Servant |
+| 2 or 6 | Gilasaurus | Gilasaurus |
+| 7, recalculated to 0 | Skull Servant | Skull Servant |
+
+These choices hold in both orders and with the force argument off
+or on. The changed choice uses a prepared forecast in ARM. The
+ordinary duel does not demonstrate a different attack in melonDS.
+
+Restore the tolerance to 0 and run `ninja sha1 mod`.
+
 #### Choose a defender by damage
 
 To choose between two monster targets for one attacker, enable

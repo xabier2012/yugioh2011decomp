@@ -558,6 +558,13 @@ the two story setup edits. The test checks the four external calls,
 the search arguments, target, damage, LP and graveyard instance.
 Use `--save PATH` to create a fresh shop save for the manual duel.
 
+For the [battle status filter](shift.md#adjust-the-battle-status-filter),
+pass `--status-tolerance 1` on the edited link. The test checks the
+normal attack first. On copies it varies the attacker's predicted
+status, compares both orders in ordinary and forced mode and checks
+both sides' cache entries. It runs the linked evaluator on these cards
+and supplies return values separately to test the cap and second call.
+
 For [AI battle predictions](shift.md#value-one-direct-attack-in-the-ai-preview),
 run `python tools/check_battle_preview.py build/eur/mod`. Add
 `--prefer-idol` for the one-point edit and `--accept-zero` for the

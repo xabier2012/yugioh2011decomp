@@ -226,6 +226,9 @@ The preliminary rules now cover 20 card IDs in C, including an
 [editable Pyramid Energy choice](shift.md#prefer-the-second-pyramid-energy-option).
 The option and stat callbacks now link from C. The [bonus edit](shift.md#double-the-pyramid-energy-bonus)
 runs from the generated AI request to the current ATK or DEF in ARM.
+A [recorded duel](shift.md#replay-a-direct-attack-with-pyramid-energy)
+covers both choices from the hand through direct damage in ARM and
+shows the ATK difference in a melonDS replay.
 The [duration edit](shift.md#extend-pyramid-energy-through-the-next-turn)
 covers expiration across ARM turn changes, including [independent ATK and DEF timers](shift.md#time-the-atk-and-def-bonuses-independently)
 on the same monster. Command 53 and both

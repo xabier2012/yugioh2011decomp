@@ -183,6 +183,12 @@ def record_servant(root, cards, archives, slots, friendly_only, *, return_entry=
 
 
 def record_duel(root, cards, archives, slots, play, log, count, *, seed, rival=False, return_entry=None):
+    pair = servant_slots(cards, archives, slots, rival=rival)
+    return record_pair(root, cards, pair, play, log, count, seed=seed, return_entry=return_entry)
+
+
+def record_pair(root, cards, pair, play, log, count, *, seed, return_entry=None):
+    """Check a live duel's complete action stream, then play it back with the same two decks."""
     def run(source, replay):
         m = Turns(root, cards, source, replay=replay)
         pc = m.addr["File_ReadPart"]
@@ -190,7 +196,6 @@ def record_duel(root, cards, archives, slots, play, log, count, *, seed, rival=F
         play(m, replay)
         return m
 
-    pair = servant_slots(cards, archives, slots, rival=rival)
     source = Recorder(root, cards, seed=seed)
     header, offset = source.header(pair, turn=1, profile=PROFILE)
     expect("first action", offset, START)

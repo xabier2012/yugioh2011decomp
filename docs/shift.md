@@ -4009,6 +4009,48 @@ entries and tests both one and two free nodes among indices 1 through
 255. An instance command ahead of the bonus takes one of the two.
 In that case the double bonus leaves the last node free.
 
+#### Replay a direct attack with Pyramid Energy
+
+To see how a [double bonus](#double-the-pyramid-energy-bonus) changes
+damage, run the same duel on both links. Start with the original settings
+in `src/ov003/duel_apply_slot_effect.c`. Each optional `--export` needs a
+new directory.
+
+```sh
+ninja sha1
+python tools/check_pyramid_replay.py build/eur --export ../pyramid-original
+python tools/check_melonds_replays.py path/to/melonDS.exe build/eur --pyramid-energy 1
+# Set PYRAMID_ENERGY_BOOSTS to 2.
+ninja mod
+python tools/check_pyramid_replay.py build/eur/mod --boosts 2 --export ../pyramid-double
+python tools/check_melonds_replays.py path/to/melonDS.exe build/eur/mod --pyramid-energy 2
+# Restore PYRAMID_ENERGY_BOOSTS to 1.
+ninja sha1 mod
+```
+
+The test replaces the only 0x15A8 in a memory copy of
+`rpg001_0_syoki.ydc` with Pyramid Energy (0x153D). It keeps the other
+deck (`rtlr009.ydc`) intact. With seed 10, player 1 passes. On turn 2
+player 0 summons Gem-Knight Garnet (0x22BD) to slot 2, activates the
+spell from hand index 3 in slot 7, chooses a bonus and attacks directly.
+Player 0 then surrenders. Read the opponent's LP after damage, before
+the surrender sets the other counter to zero.
+
+| Choice | Original ATK / DEF | Original LP left | Double ATK / DEF | Double LP left |
+| --- | --- | --- | --- | --- |
+| ATK | 2100 / 0 | 5900 | 2300 / 0 | 5700 |
+| DEF | 1900 / 500 | 6100 | 1900 / 1000 | 6100 |
+
+The exported `atk.bin` and `def.bin` are unpacked replay entries of
+873 bytes each. All 44 actions match apart from the argument at 0x33F
+following tag 8. The entries for a given choice are identical across
+builds. The link determines the bonus at playback.
+
+The [ARM test](testing.md) covers both choices during recording and
+playback. The English melonDS check uses the ATK replay in an isolated
+save. It checks the spell title, direct damage, remaining LP, victory
+and return to the replay list. This route ends before turn cleanup.
+
 #### Prefer the second Pyramid Energy option
 
 Set `DUEL_AI_PYRAMID_SECOND` to `TRUE` in

@@ -213,6 +213,21 @@ class ServantReplay:
 
 
 @dataclass(frozen=True)
+class PyramidReplay:
+    boosts: int
+
+    def steps(self):
+        damage, remaining = (0x5BCB3457, 0x84EFD79B) if self.boosts == 1 else (0xA61B4391, 0x127DEA12)
+        return (
+            LAST_TURN[0], LAST_TURN[1], LAST_TURN[3],
+            ("Pyramid Energy title", (68, 3, 187, 20), 0xCE73DC76, None),
+            ("Garnet direct damage", (152, 64, 233, 90), damage, None),
+            ("remaining LP", (8, 152, 40, 164), remaining, None),
+            FIVE_TURNS[-2], BACK_TO_LIST,
+        )
+
+
+@dataclass(frozen=True)
 class EquipReplay:
     allow_axe: bool
     rival: bool = False
@@ -335,7 +350,7 @@ def play(root, count, playback=None):
     if isinstance(playback, CoinReplay):
         actions = playback.steps()
         row = EIGHT_BLOCK_ROW
-    elif isinstance(playback, (DnaReplay, ServantReplay, EquipReplay)):
+    elif isinstance(playback, (DnaReplay, ServantReplay, EquipReplay, PyramidReplay)):
         actions = playback.steps()
         row = RECORDED[count][2]
     elif isinstance(playback, BattleReplay):
@@ -455,6 +470,11 @@ def initial_save(link, count, playback=None, *, lp=1000, rom=None):
             if playback.case.no_defender:
                 size = 862
             expect("battle record length", len(record), size)
+        elif isinstance(playback, PyramidReplay):
+            from check_pyramid_replay import record_pyramid
+
+            record, turn = record_pyramid(link, cards, archives, slots, playback.boosts)
+            expect("Pyramid Energy recording length", len(record), 873)
         elif isinstance(playback, EquipReplay):
             from check_servant_equip import record_equip
 
@@ -580,6 +600,9 @@ def check_replays(emulator, link, count=0, *, playback=None, lp=1000, rom=None):
     elif isinstance(playback, DnaReplay):
         trap = "DNA Transplant" if playback.transplant else "DNA Surgery"
         result = f"turns 1-2, {trap}, Darius, YOU WIN and replay list"
+    elif isinstance(playback, PyramidReplay):
+        damage = 1900 + 200 * playback.boosts
+        result = f"turns 1-2, Pyramid Energy, {damage} damage, {8000 - damage} LP, YOU WIN and replay list"
     elif isinstance(playback, EquipReplay):
         field = "Axe of Despair equipped" if playback.allow_axe else "both cards in graveyard"
         target = "opposing Servant" if playback.rival else "Servant"
@@ -612,6 +635,8 @@ def main():
                        help="play Ryko against the edited Last Turn target filter")
     group.add_argument("--drop-off", dest="playback", action="store_const", const="drop",
                        help="play a two-turn duel through the draw, discard and surrender")
+    group.add_argument("--pyramid-energy", type=int, choices=(1, 2), metavar="BOOSTS",
+                       help="replay Garnet's direct attack with one or two Pyramid Energy boosts")
     group.add_argument("--servant-equip", action="store_true", help="target Servant with Axe of Despair")
     group.add_argument("--rival-equip", action="store_true", help="equip the other player's Servant")
     parser.add_argument("--allow-rival-axe", action="store_true", help="expect the edited rule with --rival-equip")
@@ -637,6 +662,8 @@ def main():
     parser.add_argument("--rom", type=Path, help="use one PAC build for recording and playback with --last-turn")
     parser.add_argument("--garnet-atk", type=int, choices=(1800, 1900), help="expected row 0 ATK (default 1900)")
     args = parser.parse_args()
+    if args.pyramid_energy:
+        args.playback = PyramidReplay(args.pyramid_energy)
     if args.last_turn_lp is not None and (args.playback != "battle" or not 1 <= args.last_turn_lp <= 32767):
         parser.error("--last-turn-lp requires --last-turn and a value from 1 to 32767")
     if args.playback == "battle":

@@ -1564,6 +1564,18 @@ double bonus skips the target. With two free nodes the double bonus
 links 254 to 255. A queued instance effect can take 254 first. These
 are staged limits in ARM, independent of how often a duel reaches them.
 
+For a [direct attack from a shuffled deck](shift.md#replay-a-direct-attack-with-pyramid-energy),
+run `python tools/check_pyramid_replay.py build/eur` and use
+`build/eur/mod --boosts 2` for the edit. The ARM harness supplies
+controller input, intercepts the genre file read and skips rendering.
+On request (54, 4, 127, 0) it checks labels 408 and 409 and answers
+through the option window handler. Playback must consume the recorded
+answer without asking for input. Check command 8 for index 0 or 1,
+command 53 for value 1 or 2, damage, LP and the spell in the graveyard.
+Use `--pyramid-energy 1` or `--pyramid-energy 2` with
+`tools/check_melonds_replays.py` for the ATK replay. The number selects
+the expected boost count. It does not change the ROM.
+
 For the [effect option edit](shift.md#choose-a-fallback-effect-option),
 run `python tools/check_hand_guess.py build/eur/mod --fallback 1` with
 the chosen index. The test checks both callers, all 16 low masks,

@@ -128,6 +128,22 @@ def test_servant_checks_both_destinations(monkeypatch, edited):
     assert playback.steps()[-1] == replays.BACK_TO_LIST
 
 
+@pytest.mark.parametrize("boosts", [1, 2])
+def test_pyramid_replay_checks_damage_and_remaining_lp(monkeypatch, boosts):
+    run = Mock()
+    monkeypatch.setattr(replays, "check_replays", run)
+    monkeypatch.setattr("sys.argv", ["check", "emu", "link", "--pyramid-energy", str(boosts)])
+    replays.main()
+    playback = run.call_args.kwargs["playback"]
+    assert playback == replays.PyramidReplay(boosts)
+    control = replays.PyramidReplay(3 - boosts).steps()
+    steps = playback.steps()
+    assert steps[:4] == control[:4]
+    assert steps[4][2] != control[4][2]
+    assert steps[5][2] != control[5][2]
+    assert steps[6:] == control[6:]
+
+
 @pytest.mark.parametrize("edited", [False, True])
 @pytest.mark.parametrize("rival", [False, True])
 def test_equip_replay_uses_the_same_activation(monkeypatch, edited, rival):
@@ -297,6 +313,7 @@ def test_servant_return_requires_the_right_destination(monkeypatch, tmp_path):
     *((game, game.steps()) for game in (
         replays.EquipReplay(edited, rival) for edited in (False, True) for rival in (False, True)
     )),
+    *((game, game.steps()) for game in (replays.PyramidReplay(1), replays.PyramidReplay(2))),
     *((coin, coin.steps()) for coin in (replays.CoinReplay(0, False), replays.CoinReplay(1, False))),
 ])
 def test_playback_requires_each_frame_without_sending_duel_input(monkeypatch, playback, sequence):

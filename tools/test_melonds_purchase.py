@@ -74,6 +74,20 @@ def test_counter_writeback_uses_the_drawn_tier(purchase, rarity, cleared):
         run("pack", cleared)
 
 
+@pytest.mark.parametrize("price,remaining", [(9999, 1), (10000, 0)])
+def test_large_purchase_uses_all_digits(purchase, price, remaining):
+    cart, output, packs = purchase
+    for offset, balance in zip(PROFILES, (10000, remaining)):
+        struct.pack_into("<I", output, offset + DUEL_POINTS, balance)
+        end = offset + PROFILE_SIZE - 4
+        struct.pack_into("<I", output, end, zlib.crc32(output[offset:end]))
+    cart.cpu.mem_read.return_value = output[PROFILES[1]:PROFILES[1] + PROFILE_SIZE]
+    with pytest.raises(SystemExit, match="payment"):
+        check_purchase(cart, output, packs, 10000 if price == 9999 else 9999)
+    check_purchase(cart, output, packs, price)
+    cart.load_copy.assert_called_once_with(1, remaining, False, language=1)
+
+
 def test_repeated_card_counts_twice_but_only_once_for_coverage(purchase):
     cart, output, packs = purchase
     assert check_purchase(cart, output, packs, 150) == {1: 2, 2: 1, 3: 1, 4: 1}

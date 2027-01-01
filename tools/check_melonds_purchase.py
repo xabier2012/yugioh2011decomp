@@ -33,10 +33,27 @@ EMPTY = 0xE1C09428
 PRICES = {150: (0x277742E6, 0x419C2351), 100: (0xB0C985FC, 0x7765107D)}
 
 
+# Include all five digit positions in the unit price, cart and balance.
+WIDE_UNIT = (29, 198, 98, 210)
+WIDE_TOTAL = (41, 365, 115, 377)
+WIDE_BALANCE = (175, 198, 251, 210)
+# Unit price, selected total and remaining balance after one purchase from 10,000 DP.
+WIDE_PRICES = {
+    9999: (0xFA9A1A79, 0x6DA6D08B, 0x538FBF79),
+    10000: (0x5D7D2DE0, 0xC44F2ECA, 0x727609C4),
+}
+
+
 DRAGON = 0x9903FF81
 STARTER = 0xAEBDB022
 DECK_ICON = (24, 260, 46, 300)
 DIGITS = {"0": 0x8FB97834, "1": 0xEC46D9D1, "2": 0xFEFB48BC, "3": 0x17BFA316, "5": 0x3B1FC917}
+
+
+def starting_balance(price, deck):
+    if price in WIDE_PRICES:
+        return 10000
+    return 3000 if deck else 500
 
 
 def check_amount(crc, x, y, amount):
@@ -56,7 +73,11 @@ def play(root, price, deck_price=None, boosters=1, *, starter=False, split=False
     title = STARTER if starter else DRAGON
     box_icon, selected_icon = (0x6B5DAB0F, 0xDDEC32D2) if starter else (0xC7F72325, 0x9C1FD6D6)
     preview = 0x2710C4B1 if starter else 0xB065EE7F
-    label, total = PRICES[price]
+    wide = price in WIDE_PRICES
+    if wide:
+        label, total, remaining = WIDE_PRICES[price]
+    else:
+        label, total = PRICES[price]
     pair = price + price32
     # Match the English captions, not the animated NEW markers or random cards.
     steps = [
@@ -83,7 +104,8 @@ def play(root, price, deck_price=None, boosters=1, *, starter=False, split=False
         steps.extend(through_rise)
     steps.extend([
         ("box", (15, 229, 60, 243), 0x60C0D05A if beginning else 0xDB78F314, "A"),
-        ("one booster", TOTAL, total, "Right" if boosters == 2 and not split else "B" if deck_price else "X"),
+        ("one booster", WIDE_TOTAL if wide else TOTAL, total,
+         "Right" if boosters == 2 and not split else "B" if deck_price else "X"),
     ])
     if reopen:
         # The one-box counter fixture unlocks a pack list before the second visit.
@@ -233,11 +255,11 @@ def play(root, price, deck_price=None, boosters=1, *, starter=False, split=False
         if name in ("box", "one booster", "second slot", "two boosters", "second box", "split cart"):
             expect("pack title", crc(TITLE), second_title if name in ("second box", "split cart") else first_title)
             unit = PRICES[price32][0] if name in ("second box", "split cart") else label
-            expect("unit price", crc((52, 198, 98, 210)), unit)
+            expect("unit price", crc(WIDE_UNIT if wide else (52, 198, 98, 210)), unit)
             balance = 0xAF48C460 if deck_price else 0x01173829
             if reopen:
                 balance = 0xB5C18943 if split else 0xA2E840EB
-            expect("starting DP", crc(BALANCE), balance)
+            expect("starting DP", crc(WIDE_BALANCE if wide else BALANCE), 0xC1CEA4C5 if wide else balance)
         if beginning and name == "one booster":
             expect("pack 1 check mark", crc((22, 240, 50, 268)), first_mark)
         if beginning and name == "pack 32":
@@ -261,6 +283,8 @@ def play(root, price, deck_price=None, boosters=1, *, starter=False, split=False
             return
         if key is None:
             if crc(TOTAL) == EMPTY and crc(ACTIONS) == 0xA1CD92BF:
+                if wide:
+                    expect("remaining DP", crc(WIDE_BALANCE), remaining)
                 if reopen and split:
                     balances = {200: 0x01173829, 250: 0x5C873917, 300: 0x5F3C9BCB}
                     expect("balance after two boosters", crc(BALANCE), balances[pair])
@@ -373,7 +397,7 @@ def check_cards(before, after, packs, deck=None, boosters=1, *, split=False, rep
 
 def check_purchase(cart, output, packs, price, *, deck=None, deck_price=0, boosters=1,
                    starter=False, split=False, counters=None, overlap=None, boxes=(6, 33), existing_rise=False):
-    balance = 3000 if deck else 500
+    balance = starting_balance(price, deck)
     remaining = balance - boosters * price - deck_price
     # Continue writes copy 0. The purchase replaces copy 1 without a story write.
     menu = bytearray(output)
@@ -474,7 +498,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("emulator", type=Path)
     parser.add_argument("link", type=Path)
-    parser.add_argument("--price", type=int, choices=PRICES, default=150)
+    parser.add_argument("--price", type=int, choices=(*PRICES, *WIDE_PRICES), default=150,
+                        help="pack 6 price (9999 and 10000 start with 10000 DP)")
     parser.add_argument("--tier", type=int, choices=(1, 2, 3), help="expect this pack 6 tier override")
     parser.add_argument("--tier32", type=int, choices=(1, 2, 3), help="expect this pack 32 tier with --split")
     parser.add_argument("--reopen-price", type=int, choices=PRICES,
@@ -513,7 +538,7 @@ def main():
     cards = dict(pac.parse_pac(files["Data_arc_pac/bin2.pac"]))
     packs = cards["card_pack.bin"]
     order = structure_cards(files, cards, args.starter) if args.deck_price else None
-    balance = 3000 if order else 500
+    balance = starting_balance(args.price, order)
     cost = args.boosters * args.price + (args.deck_price or 0)
     deck = struct.pack("<3I5H170x", 5, 0, 0, *range(4023, 4028))
     save = start(args.link, deck, salida=True, pack_total=50, balance=balance,

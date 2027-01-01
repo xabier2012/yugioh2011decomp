@@ -813,6 +813,40 @@ after adding the five drawn cards. The ARM loader checks that value
 against the resulting collection, including duplicate draws. The
 percentage after purchase varies with the draw.
 
+## Check a five-digit booster price
+
+In [shop_list.c](../../src/ov010/shop_list.c), set `SHOP_PACK_6_PRICE`
+to 9999, then 10000. Leave both collection thresholds at zero and
+pack 32 at 150. Run these commands for each price, substituting 10000
+in both checks for the second build.
+
+```sh
+ninja mod
+python tools/check_shop_list.py build/eur/mod --single-price 9999
+python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod --price 9999
+# After both trials, restore SHOP_PACK_6_PRICE to 150.
+ninja sha1 mod
+```
+
+The ARM check builds the rows with pack 5 locked, verifies pack 32
+and selects one RISE OF DESTINY booster. The X handler rejects a
+balance one DP short and accepts the exact price. It stops before
+confirmation. The [single purchase](#change-the-price-of-rise-of-destiny)
+in melonDS starts with 10,000 DP for these two prices.
+
+| Label and cart | Rejected on ARM | Accepted on ARM | Balance in the shop and on ARM reload |
+| ---: | ---: | ---: | ---: |
+| 9,999 | 9,998 | 9,999 | 1 |
+| 10,000 | 9,999 | 10,000 | 0 |
+
+In the original overlay 10, calls at 0x0214F758, 0x0214F788 and
+0x0214F7A8 pass the balance, row price and cart total to 0x0214DD6C.
+Digits extend left by 11 pixels each. The fifth digit starts at x=30
+for the price and x=42 for the total. Check the full amounts since
+the last three digits of 10,000 alone would read 000. The row stores
+an unsigned 16-bit price. This example tests the transition to five
+digits with one booster. It leaves the balance limit unchanged.
+
 ## Change the price of RISE OF DESTINY
 
 In [shop_list.c](../../src/ov010/shop_list.c), change `SHOP_PACK_6_PRICE`

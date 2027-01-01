@@ -151,6 +151,15 @@ class ShopList(Shop):
         self.cpu.emu_start(base + 0x40C, stop, count=10)
         expect(f"checkout with {balance} DP", self.cpu.reg_read(UC_ARM_REG_PC), stop)
 
+    def single_booster(self, price):
+        """Check pack 6 in isolation, with pack 32 still at the original price."""
+        packs = self.build_rows(50, False, price, 2000)
+        self.cpu.mem_write(ROWS + STRIDE * packs.index(6) + 0x10, b"\x01")
+        self.call("ShopList_UpdateTotal", WORK, thumb=False)
+        expect("one booster", self.read(WORK + 0x10A8), price)
+        self.checkout(price - 1, False)
+        self.checkout(price, True)
+
     def cart(self, packs, price, deck_price, price32=150):
         def total(value):
             self.call("ShopList_UpdateTotal", WORK, thumb=False)
@@ -286,6 +295,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--rom", type=Path, help="read deck.pac from this rebuilt ROM")
+    parser.add_argument("--single-price", type=int, choices=(100, 150, 9999, 10000),
+                        help="only check one pack 6 booster at this price, with other prices unchanged")
     parser.add_argument("--price", type=int, choices=(150, 100), default=150)
     parser.add_argument("--deck-price", type=int, choices=(2000, 1000), default=2000)
     parser.add_argument("--by-pack", action="store_true", help="expect counters indexed by available pack ID")
@@ -293,6 +304,14 @@ def main():
     parser.add_argument("--price32", type=int, choices=(150, 100), default=150)
     parser.add_argument("--min-percent32", type=int, default=0, help="minimum pack 32 coverage for --price32")
     args = parser.parse_args()
+    if args.single_price is not None:
+        if (args.price != 150 or args.price32 != 150 or args.deck_price != 2000 or args.min_percent
+                or args.min_percent32 or args.by_pack or args.rom):
+            parser.error("--single-price is a standalone price check")
+        for link in args.links:
+            ShopList(link).single_booster(args.single_price)
+            print(f"{link} OK: pack 6 at {args.single_price} DP, pack 32 at 150 DP, single checkout")
+        return
     minimums = (args.min_percent, args.min_percent32)
     if not all(0 <= m <= 100 for m in minimums):
         parser.error("minimum percentages must be between 0 and 100")

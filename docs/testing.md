@@ -1214,6 +1214,11 @@ To verify payment and delivery, run
 `python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur`
 or use `build/eur/mod --price 100`. The test buys one booster in
 melonDS and checks the five copies and balance again on ARM reload.
+For a [four- or five-digit price](formats/save.md#check-a-five-digit-booster-price),
+use `python tools/check_shop_list.py build/eur/mod --single-price 10000`
+and `python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod --price 10000`.
+Use 9999 in both commands for the four-digit edit. The focused ARM
+check skips deck delivery, rotation variants and random draws.
 
 For [shop pack eligibility](formats/save.md#unlock-pack-6-earlier-in-the-shop), run
 `python tools/check_shop_packs.py build/eur`. Pass `build/eur/mod --pack6 49`

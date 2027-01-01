@@ -5,7 +5,6 @@
 #include "ov005/duel_ai_field_score.h"
 
 void func_ov003_0214c1e8(void *dest, const void *src, u32 size);
-BOOL func_ov005_022c5bb8(s32 side, s32 zone);
 BOOL func_ov005_02356c94(s32 mode);
 BOOL func_ov003_0224d441_unk(s32 side, s32 zone);
 
@@ -74,7 +73,7 @@ __declspec(noinline) s32 DuelAI_StepAttackPlan(s32 side, u32 excluded, s32 mode,
                         if (queue->cursor == queue->count) {
                             return 1;
                         }
-                        if (target <= 4 && search->best.outcome >= 3 && !func_ov005_022c5bb8(1 - side, target)) {
+                        if (target <= 4 && search->best.outcome >= 3 && !DuelAI_IsFieldCardHidden(1 - side, target)) {
                             if (search->best.outcome == 7 || TOTAL(search->best.sides[side]) == 0) {
                                 return 1;
                             }

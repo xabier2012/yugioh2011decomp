@@ -86,6 +86,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x021F4E24–0x021F4E58, 0x021F7624–0x021F7642 | Game | [Both hands](../src/ov003/duel_both_hands.c) and the [D.D. Designator condition](../src/ov003/duel_designator_check.c) link from C. Two functions, 82 bytes before alignment. |
 | Overlay 3 | 0x02219E78–0x02219FC8 | Game | [D.D. Designator](../src/ov003/duel_designator.c) reveals the other hand, resolves zero, one or multiple matches and hides the hand again. The [miss penalty](shift.md#keep-the-hand-on-a-miss) can be disabled. |
 | Overlay 3 | 0x0223686C–0x02236958 | Game | [Card name selection](../src/ov003/duel_effect_name.c) for six effects. One linked function, 236 bytes. |
+| Overlay 3 | 0x021A1D70–0x021A1E24 | Game | [Field Effect Monster and Gemini checks](../src/ov003/duel_field_effect_monster.c), three functions and 180 bytes linked from C. |
 | Overlay 3 | 0x0219F03C–0x0219F190, 0x0219F2BC–0x0219F35C, 0x0219F9E0–0x0219FBF4 | Game | [Effect removal and expiration](shift.md#extend-pyramid-energy-through-the-next-turn). Six functions and 500 bytes linked from C in the first two ranges. The 532-byte expiration routine remains in the original object. |
 | Overlay 3 | 0x022116C8–0x022118A0, 0x02237494–0x02237554 | Game | [Monster stat effects and labeled options](shift.md#double-the-pyramid-energy-bonus), two functions and 664 bytes linked from C. |
 | Overlay 3 | 0x022378E4–0x022379B8, 0x02259A9C–0x02259ABE | Game | [Declare an attribute](../src/ov003/duel_effect_attribute.c) and [start selection job 12](../src/ov003/duel_attribute_request.c). Two linked functions in 246 bytes. |
@@ -210,6 +211,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x023512D4–0x02351450, 0x02352638–0x023526C4 | Game | [AI attack targets](#ai-battle-predictions). The target mask and both cache readers link from C, 520 bytes. |
 | Overlay 5 | 0x022DCB00–0x022DCED0 | Game | [Hand summon options](shift.md#choose-the-last-copy-in-hand). Five functions, 972 code bytes and four alignment bytes. Mode adjustment, reset, duplicate selection, [alternate option pruning](shift.md#break-a-tie-between-alternate-summons) and the one-pass caller. |
 | Overlay 5 | 0x022CC6B4–0x022CC790 | Game | Three [battle cache helpers](../src/ov005/duel_ai_battle_cache.c) link 218 bytes and two alignment bytes from C. [Adjust the status filter](shift.md#adjust-the-battle-status-filter). |
+| Overlay 5 | 0x022C5BB8–0x022C5C00 | Game | [Field card visibility](../src/ov005/duel_ai_field_visibility.c), one function and 72 bytes linked from C. |
 | Overlay 5 | 0x022DC804–0x022DCA00, 0x022E0050–0x022E0080, 0x022F0524–0x022F05C0, 0x022F1BB8–0x022F2248, 0x022F28D0–0x022F2948, 0x022F3430–0x022F3B94, 0x02307A60–0x02307A88 | Game | [AI battle predictions](#ai-battle-predictions). Eighteen result helpers, status filter, battle preview, two tie checks, the result comparator, two attack search functions, attacker ordering and adjustment, the plan step and update, and attacker selection link from C, 4,424 bytes plus 20 alignment bytes. |
 | Overlay 5 | 0x02351484–0x02351508 | Game | [AI revival preview](#ai-revival-preview). Two functions in 132 bytes including alignment. |
 | Overlay 5 | 0x023830F4–0x023832B4 | Game | [Field score refresh](../src/ov005/duel_ai_field_refresh.c). One function in 448 bytes. |
@@ -2344,6 +2346,13 @@ order. A final pass uses reverse indexing. The scoring routine at
 at 0x022F1C44 now links from C. Its 1,540 bytes include two literal pools.
 The [link check](dsd_fixes.md#overlay-5-battle-target-marker) covers the
 hand count and field marker references.
+
+The [last defender comparison](shift.md#break-a-tie-between-defenders)
+calls 0x021A1E18 for each candidate and reads the AI's view of its
+CID through 0x022C5AA4. The visibility test at 0x022C5BB8 returns
+false when field flag bit 8 is set or both side halfwords at
+0x0229DEAC match the queried side. The preferred CID is stored at
+0x022F2244 in the original comparator.
 
 Two [tie checks](../src/ov005/duel_ai_attack_ties.c) now link from C.
 After comparing the three-bit outcomes, the comparator checks priority

@@ -4156,6 +4156,26 @@ incoming call and the command and control literals. Combining it
 with fifteen extra turns moves the 484-byte stat callback to
 0x0226C2F4. The table pointers move by 712 bytes and BSS by 704.
 
+## Field visibility and effect checks in the attack comparator
+
+```sh
+python tools/rename_symbol.py func_ov005_022c5bb8 DuelAI_IsFieldCardHidden
+python tools/rename_symbol.py func_ov003_021a1d70 Duel_CheckFieldEffectMonster
+python tools/rename_symbol.py func_ov003_021a1e0c Duel_IsFieldEffectMonster
+python tools/rename_symbol.py func_ov003_021a1e18 Duel_IsFieldEffectMonsterOrGemini
+```
+
+Keep the two Thumb pointers to 0x021A1D71 at 0x021A1E14 and
+0x021A1E20. The wrappers pass 0 and 1 for the Gemini option.
+The literals at 0x022C5BF8 and 0x022C5BFC reference
+`gDuelState + 0x44` and `data_ov003_0229deac`, respectively.
+
+In overlay 5 the comparator has incoming calls at 0x022F2828,
+0x022F3968 and 0x02371A94. Its calls at 0x022F21B4 and 0x022F21F0
+target the wrapper at 0x021A1E18 in overlay 3. The existing relocations
+cover these sites. The [Vampire Lord edit](shift.md#break-a-tie-between-defenders)
+changes only the CID literal at 0x022F2244 in overlay 5.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

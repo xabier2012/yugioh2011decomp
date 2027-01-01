@@ -545,6 +545,16 @@ checks 66 calls to the attacker selector and both planner calls.
 The Narumi case also tests one and two candidates, a different
 attacker and the mode and option boundaries.
 
+For the [defender tie break](shift.md#break-a-tie-between-defenders), run
+`python tools/check_attack_target.py build/eur --defender-tie patrician`.
+Repeat with `build/eur/shift-ov003` and `build/eur/shift-ov005` when
+moving the field or AI code. Use `--defender-tie vampire` on the edited
+link. The test checks both target orders and compares each monster
+with Helpoemer. It verifies the AI's visibility check, the two forecasts,
+the answer, damage, removal and survivor. With the optional comparison
+off, neither tied result displaces the other. The staged field exists
+only in ARM memory. Omit the option for the ordinary shop duel.
+
 For [target damage](shift.md#choose-a-defender-by-damage), run
 `python tools/check_attack_target.py build/eur/mod --fixed-deal --target-damage`.
 Remove `--target-damage` for the control. Check that the same two

@@ -70,6 +70,10 @@ src/ov003/duel_slot_lookup.c:
     complete
     .text       start:0x021a1430 end:0x021a14e8
 
+src/ov003/duel_field_effect_monster.c:
+    complete
+    .text       start:0x021a1d70 end:0x021a1e24
+
 src/ov003/duel_deck_search.c:
     complete
     .text       start:0x021a7d98 end:0x021a8004

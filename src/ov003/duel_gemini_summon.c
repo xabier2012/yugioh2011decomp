@@ -18,7 +18,6 @@
 #define CID_WORM_BAIT 0x2146
 #define CID_HEAT_WAVE 0x23B3
 
-BOOL func_ov003_021a30ec(s32 side, s32 zone);
 BOOL func_ov003_021b9e6c(s32 side);
 BOOL func_ov003_021ae94c(s32 side, s32 zone, s32 cid);
 s32 Duel_CountActiveFieldCopiesWithValue(s32 side, s32 cid, s32 value);

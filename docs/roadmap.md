@@ -204,7 +204,10 @@ helpers and the full result comparator link from C. The comparator
 can [prefer immediate damage](shift.md#prefer-immediate-battle-damage)
 between attackers facing the same monster. It can also
 [choose between defenders by damage](shift.md#choose-a-defender-by-damage)
-without changing their eligibility. A [minimum advantage](shift.md#set-a-minimum-damage-advantage)
+without changing their eligibility. A [defender tie break](shift.md#break-a-tie-between-defenders)
+changes the selected target and the monster removed at equal damage
+in a staged ARM duel. Reproduce the tie from a legal opening in melonDS.
+A [minimum advantage](shift.md#set-a-minimum-damage-advantage)
 lets the full score decide close calls. Both [hand type declarations](shift.md#guess-hidden-hand-types-without-reading-cards)
 now share a C predictor. The Ominous Fortunetelling callback can
 [use an individual reveal mark](shift.md#use-individual-reveal-marks-for-ominous-fortunetelling).

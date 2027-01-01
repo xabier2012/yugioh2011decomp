@@ -10374,6 +10374,48 @@ ordinary duel does not demonstrate a different attack in melonDS.
 
 Restore the tolerance to 0 and run `ninja sha1 mod`.
 
+#### Break a tie between defenders
+
+Change `DUEL_AI_TIE_DEFENDER` in
+[duel_ai_attack_compare.c](../src/ov005/duel_ai_attack_compare.c)
+from 0x139C (Patrician of Darkness) to 0x1522 (Vampire Lord).
+Use a nonzero 14-bit CID. The range check alone cannot establish
+that the card exists or qualifies for this comparison.
+
+The optional final comparison gives each target one point. A field
+monster that passes the [effect check](../src/ov003/duel_field_effect_monster.c)
+gets another point, including Gemini monsters in this path. The
+preferred CID gets a third point if the AI reads it. Other effect
+monsters can still drop to zero under the original penalty rule.
+The candidate must beat the current score to replace it. Earlier
+comparisons, including the battle outcome, still take precedence.
+
+```sh
+python tools/check_attack_target.py build/eur --defender-tie patrician
+# Set DUEL_AI_TIE_DEFENDER to 0x1522.
+ninja mod
+python tools/check_attack_target.py build/eur/mod --defender-tie vampire
+python tools/check_attack_target.py build/eur/mod
+# Restore 0x139C.
+ninja sha1 mod
+```
+
+The ARM test stages Blue-Eyes White Dragon after the attack declaration.
+It puts Vampire Lord in zone 2 and Patrician in zone 3 and refreshes the
+AI records. Both defenders have 2000 ATK. An active Patrician lets its
+controller choose the target, so the test sets bit 26 of its field flags
+to suppress that effect. Patrician still counts as an Effect Monster.
+The game runs the forced target search and resolves the battle.
+
+| Setting | Removed defender | Surviving defender | Player LP |
+| --- | --- | --- | ---: |
+| 0x139C | Patrician in zone 3 | Vampire Lord | 7000 |
+| 0x1522 | Vampire Lord in zone 2 | Patrician | 7000 |
+
+Without the staged tie, Guaiba still attacks Gilasaurus for 300 damage.
+This edit changes the attacker's preference only. It leaves Patrician's
+own target selection effect intact.
+
 #### Choose a defender by damage
 
 To choose between two monster targets for one attacker, enable

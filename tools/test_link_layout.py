@@ -11,6 +11,7 @@ LAYOUT = """        OV003_TEXT_START = .;
         duel_race_resolver.o(.text)
         duel_field_race.o(.text)
         duel_attribute_resolver.o(.text)
+        duel_field_effect_monster.o(.text)
         duel_gemini_summon.o(.text)
         duel_field_attribute.o(.text)
         duel_slot_effect.o(.text)
@@ -47,6 +48,7 @@ LAYOUT = """        OV003_TEXT_START = .;
         OV003_RODATA_START = .;
         OV005_TEXT_START = .;
         duel_ai_battle_result.o(.text)
+        duel_ai_field_visibility.o(.text)
         duel_ai_battle_cache.o(.text)
         duel_ai_battle_status.o(.text)
         duel_ai_battle_preview.o(.text)

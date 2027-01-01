@@ -73,6 +73,7 @@ typedef struct {
 extern DuelAIBattleContext gDuelAIBattleContext;
 
 void DuelAI_InitBattleResult(DuelAIBattleResult *result, s32 side, s32 attacker, s32 target);
+BOOL DuelAI_IsFieldCardHidden(s32 side, s32 zone);
 BOOL DuelAI_HasAttackTiePriority(s32 side, s32 zone);
 BOOL DuelAI_DamagesMarkedTarget(s32 side, s32 zone, const DuelAIBattleResult *result);
 BOOL DuelAI_PreferAttackResult(s32 side, DuelAIBattleResult *candidate, DuelAIBattleResult *current, s32 option);

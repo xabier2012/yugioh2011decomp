@@ -1608,6 +1608,96 @@ def play_attack(link, emulator, skull):
     print(f"melonDS OK: Guaiba attacked {'Skull Servant, 6600 LP' if skull else 'Gilasaurus, 7700 LP'}")
 
 
+def check_defender_tie(root, preferred):
+    """Stage tied defenders after the attacker has already been declared."""
+    patrician, vampire, helpoemer = 0x139C, 0x1522, 0x1571
+    m = deal(root, False, NARUMI)
+    check_calls(m, root)
+    play_to_opponent(m)
+    advance(m, 330)
+    expect("declared attacker", card(m.word(slot(m, 1, 2))), (GUAIBA, 63))
+    before = bytes(m.cpu.mem_read(0x02000000, 0x400000))
+    effect = "Duel_IsFieldEffectMonsterOrGemini"
+    hidden = "DuelAI_IsFieldCardHidden"
+    out = RETURN - 0x900
+
+    def place(side, zone, cid):
+        field = slot(m, side, zone)
+        m.store(field, (m.word(field) & ~0x3FFF) | cid)
+        row = m.call("func_ov005_022cc958", side, zone)
+        m.call("DuelAI_RefreshBattleRecord", side, zone, row)
+
+    def stage(left, right):
+        m.cpu.mem_write(0x02000000, before)
+        place(1, 2, 4007)  # Blue-Eyes White Dragon
+        for zone, cid in enumerate((left, right), 2):
+            place(0, zone, cid)
+            expect("visible defender", m.call(hidden, 0, zone), 0)
+            expect("AI reads CID", m.call("func_ov005_022c5aa4", 0, zone), cid)
+            expect("effect monster", m.call(effect, 0, zone), 1)
+
+    # Hidden cards depend on both side fields. A reveal overrides the perspective.
+    field = slot(m, 0, 3)
+    flags = m.word(field + 16)
+    for sides in (0, 1, 0x10000, 0x10001):
+        m.store(m.addr["data_ov003_0229deac"], sides)
+        for shown in (False, True):
+            m.store(field + 16, (flags & ~0x100) | (shown << 8))
+            expect("field visibility", m.call(hidden, 0, 3), int(not shown and sides != 0))
+    m.cpu.mem_write(0x02000000, before)
+    for cid, expected in ((SKULL, 0), (patrician, 1), (BRONTO, 1)):
+        place(0, 3, cid)
+        expect("include Gemini", m.call(effect, 0, 3), expected)
+    for cid, expected in ((0x1472, 0), (SKULL, 1)):
+        m.store(field, (m.word(field) & ~0x3FFF) | cid)
+        m.store(field + 16, flags | (1 << 10))
+        expect("trap monster flag", m.call("Duel_IsFieldEffectMonster", 0, 3), expected)
+
+    # Exercise both orders and a pair without the preferred monster.
+    for left, right in ((patrician, vampire), (vampire, patrician), (helpoemer, vampire), (helpoemer, patrician)):
+        stage(left, right)
+        result = m.call(CHOOSE, 1, 2, out, 0, 0, 1, 0, limit=48000000)
+        expect(f"target for {left:#x}, {right:#x}", (result, m.call("DuelAI_GetBattleZone", out, 0)),
+               (1, 3 if right == preferred else 2))
+
+    # An active Patrician gives the opponent the target prompt. Suppress only that effect.
+    stage(vampire, patrician)
+    copies = "Duel_CountActiveFieldCopies"
+    expect("active Patrician", m.call(copies, 0, patrician, 0xFFFFFFFF), 1)
+    m.store(field + 16, m.word(field + 16) | (1 << 26))
+    expect("inactive Patrician", m.call(copies, 0, patrician, 0xFFFFFFFF), 0)
+    pairs = []
+    compare = "DuelAI_PreferAttackResult"
+
+    def record(cpu, pc, size, data):
+        expect("forced search", cpu.reg_read(ARGS[3]), 1)
+        pairs.append(tuple(bytes(cpu.mem_read(cpu.reg_read(r), 0x30)) for r in ARGS[1:3]))
+
+    hook = m.cpu.hook_add(UC_HOOK_CODE, record, begin=m.addr[compare], end=m.addr[compare])
+    try:
+        events = advance(m, 402)
+    finally:
+        m.cpu.hook_del(hook)
+    expect("one comparison", len(pairs), 1)
+    candidate, current = pairs[0]
+    expect("only target differs", candidate[:12] + candidate[13:], current[:12] + current[13:])
+    expect("target order", (candidate[12], current[12]), (3, 2))
+    target = 3 if preferred == patrician else 2
+    expect("target answer", [e[1] for e in m.trace if e[0] == ANSWER][-1], (0, target, 0, 11))
+    expect("attack, damage and removal", [(t, e) for t, e in events if e[0] in (12, 13, 32)], [
+        (338, (12, 513, 0, target)), (377, (13, 1000, 0, 6)), (400, (32, 0, target, 24 if target == 3 else 48)),
+    ])
+    expect("LP after tie", (m.word(m.players), m.word(m.players + STRIDE)), (7000, 8000))
+    expect("vacated", m.word(slot(m, 0, target)), 0)
+    expect("survivor", card(m.word(slot(m, 0, 5 - target)))[0], vampire if target == 3 else patrician)
+
+    stage(vampire, patrician)
+    m.cpu.mem_write(out, candidate + current)
+    for a, b in ((out, out + 0x30), (out + 0x30, out)):
+        expect("skip optional tie break", m.call(compare, 1, a, b, 0), 0)
+    print(f"{root} OK: staged defender tie, {preferred:#x} in zone {target}, 1000 damage")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("link", type=Path)
@@ -1616,6 +1706,7 @@ def main():
                                            "extra-129", "phases-2", *DOUBLE_CASES, *BRONTO_CASES, *ALTERNATE_CASES),
                         help="check the summon rule on turn two or four")
     parser.add_argument("--deck-rom", type=Path, help="check the packed Narumi deck from ninja pac")
+    choice.add_argument("--defender-tie", choices=("patrician", "vampire"), help="stage equal defender scores in ARM")
     choice.add_argument("--prefer-skull", action="store_true")
     choice.add_argument("--status-tolerance", type=int, choices=range(7), default=0,
                         help="expect this DUEL_AI_STATUS_FILTER_TOLERANCE in the battle filter")
@@ -1631,6 +1722,11 @@ def main():
     parser.add_argument("--save", type=Path, help="also create a new private shop save for a manual emulator check")
     parser.add_argument("--melonds", type=Path, help="also check the fixed turn two attack in Windows melonDS 1.1")
     args = parser.parse_args()
+    if args.defender_tie:
+        if args.fixed_deal or args.melonds or args.save or args.deck_rom:
+            parser.error("--defender-tie uses a staged ARM field and the default deal")
+        check_defender_tie(args.link, 0x139C if args.defender_tie == "patrician" else 0x1522)
+        return
     if args.melonds and (not args.fixed_deal or args.summon or args.attack_order or args.salida or args.pass_guaiba):
         parser.error("--melonds requires --fixed-deal and the turn two attack scenario")
     if args.target_damage is None:

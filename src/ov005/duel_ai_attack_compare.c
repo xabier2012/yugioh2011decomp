@@ -2,6 +2,7 @@
 #pragma thumb on
 
 #include "functions.h"
+#include "ov003/duel_field_resolver.h"
 #include "ov005/duel_ai_battle.h"
 #include "ov005/duel_ai_field_score.h"
 #include "variables.h"
@@ -17,13 +18,17 @@
 #if DUEL_AI_TARGET_DAMAGE_MIN_GAIN < 1 || DUEL_AI_TARGET_DAMAGE_MIN_GAIN > 0x7FFFFFFF
 #error DUEL_AI_TARGET_DAMAGE_MIN_GAIN must be a positive signed 32-bit integer
 #endif
-#define CID_PATRICIAN_OF_DARKNESS 0x139C
+
+// In the final defender tie break, give one extra point to this effect monster.
+// The original prefers Patrician of Darkness. The AI must see the selected CID.
+#define DUEL_AI_TIE_DEFENDER 0x139C
+#if DUEL_AI_TIE_DEFENDER < 1 || DUEL_AI_TIE_DEFENDER > 0x3FFF
+#error DUEL_AI_TIE_DEFENDER must be a nonzero 14-bit card ID
+#endif
 
 s32 Duel_CountOccupiedFieldSlots(s32 side);
 BOOL func_ov005_02349120(s32 side, s32 zone);
-BOOL func_ov005_022c5bb8(s32 side, s32 zone);
 s32 func_ov005_022f1890(s32 side, s32 attacker, s32 target);
-BOOL func_ov003_021a1e18(s32 side, s32 zone);
 BOOL func_ov005_02359cbc(s32 cid);
 
 #define BASE(s) ((s).damage + (s).value)
@@ -80,8 +85,8 @@ BOOL DuelAI_PreferAttackResult(s32 side, DuelAIBattleResult *candidate, DuelAIBa
     }
 
     if (target <= 4 && oldTarget <= 4) {
-        if (func_ov005_022c5bb8(other, target)) {
-            if (!func_ov005_022c5bb8(other, oldTarget)) {
+        if (DuelAI_IsFieldCardHidden(other, target)) {
+            if (!DuelAI_IsFieldCardHidden(other, oldTarget)) {
                 if (AFFECTED(current, other)) {
                     return FALSE;
                 }
@@ -112,7 +117,7 @@ BOOL DuelAI_PreferAttackResult(s32 side, DuelAIBattleResult *candidate, DuelAIBa
                     }
                 }
             }
-        } else if (func_ov005_022c5bb8(other, oldTarget) && AFFECTED(candidate, other)) {
+        } else if (DuelAI_IsFieldCardHidden(other, oldTarget) && AFFECTED(candidate, other)) {
             return TRUE;
         }
     }
@@ -168,8 +173,8 @@ BOOL DuelAI_PreferAttackResult(s32 side, DuelAIBattleResult *candidate, DuelAIBa
     if (TOTAL(candidate->sides[side]) < TOTAL(current->sides[side])) {
         return TRUE;
     }
-    if (target <= 4 && oldTarget <= 4 && !func_ov005_022c5bb8(other, target) && candidate->outcome) {
-        if ((!gDuelState.players[other & 1].field[oldTarget].position && func_ov005_022c5bb8(other, oldTarget))
+    if (target <= 4 && oldTarget <= 4 && !DuelAI_IsFieldCardHidden(other, target) && candidate->outcome) {
+        if ((!gDuelState.players[other & 1].field[oldTarget].position && DuelAI_IsFieldCardHidden(other, oldTarget))
             || (ATTACKER_AT(other, target)->unk_14 > ATTACKER_AT(other, oldTarget)->unk_14
                 && MARK(other, target) && MARK(other, oldTarget))) {
             return TRUE;
@@ -187,21 +192,21 @@ BOOL DuelAI_PreferAttackResult(s32 side, DuelAIBattleResult *candidate, DuelAIBa
             s32 score = 1;
             s32 oldScore = 1;
 
-            if (func_ov003_021a1e18(other, target)) {
+            if (Duel_IsFieldEffectMonsterOrGemini(other, target)) {
                 s32 cid;
                 score++;
                 cid = func_ov005_022c5aa4(other, target);
-                if (cid == CID_PATRICIAN_OF_DARKNESS) {
+                if (cid == DUEL_AI_TIE_DEFENDER) {
                     score++;
                 } else if (func_ov005_02359cbc(cid) && candidate->sides[other].unk_00) {
                     score = 0;
                 }
             }
-            if (func_ov003_021a1e18(other, oldTarget)) {
+            if (Duel_IsFieldEffectMonsterOrGemini(other, oldTarget)) {
                 s32 cid;
                 oldScore++;
                 cid = func_ov005_022c5aa4(other, oldTarget);
-                if (cid == CID_PATRICIAN_OF_DARKNESS) {
+                if (cid == DUEL_AI_TIE_DEFENDER) {
                     oldScore++;
                 } else if (func_ov005_02359cbc(cid) && current->sides[other].unk_00) {
                     oldScore = 0;

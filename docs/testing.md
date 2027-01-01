@@ -261,8 +261,12 @@ run `python tools/check_download_refresh.py build/eur/mod`. Add
 signature, queue limits and the uncoded mode 1 writer.
 
 For [outgoing peer options](arm9_main.md#clear-outgoing-profile-options),
-run `python tools/check_peer_profile.py build/eur`. Add
-`--clear-options` on the edited link. The test checks the local copy,
+run `python tools/check_peer_profile.py build/eur`. For a
+[selective edit](arm9_main.md#clear-selected-outgoing-profile-options),
+use `build/eur/mod` and repeat `--clear-option` for each saved index
+to clear (0, 7, 8 or 9). Use `--clear-options` for all four.
+Add `--keep-options` if the mapped receiver keeps the incoming values.
+The test checks the local copy,
 the mode 1 advertisement buffer and a captured mode 2 message passed
 through the list builder. Mode 0 must leave both outputs untouched.
 

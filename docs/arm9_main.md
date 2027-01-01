@@ -800,6 +800,48 @@ The reader consumes 32 bytes. Target 1 is ignored after reset. Target
 pointer. The [unmatched function](#ad-hoc-game-code-in-c) then returns
 −1. Whether normal play can generate this sequence remains open.
 
+#### Clear selected outgoing profile options
+
+In [peer_profile.c](../src/ov006/peer_profile.c), leave
+`PEER_CLEAR_SENT_OPTIONS` at 0 and change `PEER_CLEAR_SENT_MASK` from
+0 to `PEER_OPTION_8`. This sends a zero for saved option 8 in both
+discovery modes. The packet still contains 48 bytes and the local
+profile keeps its original values.
+
+| Saved option | Flag | Packet offset | Test value before | Sent with this edit |
+| --- | --- | --- | --- | --- |
+| 0 | `PEER_OPTION_0` | +0x2B | 1 | 1 |
+| 7 | `PEER_OPTION_7` | +0x2C | 8 | 8 |
+| 8 | `PEER_OPTION_8` | +0x2D | 9 | 0 |
+| 9 | `PEER_OPTION_9` | +0x2E | 10 | 10 |
+
+```sh
+ninja mod
+python tools/check_peer_profile.py build/eur/mod --clear-option 8
+```
+
+The check with `--clear-option 7` must fail on this build. To clear
+three options together use
+`(PEER_OPTION_0 | PEER_OPTION_7 | PEER_OPTION_9)` and pass
+`--clear-option 0 --clear-option 7 --clear-option 9`. The flags refer
+to saved option indices. The mask uses the four low bits in packet
+order. [Clearing all options](#clear-outgoing-profile-options) takes
+precedence over the mask.
+
+The test passes the captured mode 2 message through the list builder
+twice. An unknown peer shows the transmitted values. For a known peer
+the original reader uses the four saved bytes instead. To keep the
+sender's selection visible in that list, also enable
+[`PEER_KEEP_RECEIVED_OPTIONS`](#keep-received-peer-options), rebuild
+with `ninja mod` and add `--keep-options` to the sender check. The
+mapped entry still takes its last byte from the saved record. Both
+reads leave the message intact. The test supplies the mapping in RAM
+and intercepts the transport and UI notification. It does not establish
+the meaning of each option or test delivery over the radio.
+
+Restore both edits to 0 and run `ninja sha1 mod`, then
+`python tools/check_peer_profile.py build/eur/mod`.
+
 #### Clear outgoing profile options
 
 Set `PEER_CLEAR_SENT_OPTIONS` to 1 in
@@ -829,10 +871,9 @@ padding after the terminator.
 
 Mode 1 passes a third argument of 1 to `Link_AdvertiseAdHocParentData`.
 The current implementation ignores it. For mode 2 the test intercepts
-the transport and supplies the captured message to the reader with no
-saved peer table. A [mapped receiver](#keep-received-peer-options) can
-still replace the four bytes. The test skips the UI notification and
-does not exercise wireless delivery.
+the transport and checks the captured message with and without a
+saved peer mapping, as in the [selective example](#clear-selected-outgoing-profile-options).
+The test skips the UI notification and does not exercise wireless delivery.
 
 Restore 0, run `ninja sha1 mod` and repeat the mod check without
 `--clear-options`.

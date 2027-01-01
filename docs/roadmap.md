@@ -543,7 +543,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    context. [Keep a spare block when adding type 3 records](formats/save.md#leave-space-after-saving-peer-records).
    [Save a peer rename on close](formats/save.md#save-peer-name-changes-on-close).
    [Keep the received options in the mode 2 list](arm9_main.md#keep-received-peer-options).
-   [Clear outgoing options in both modes](arm9_main.md#clear-outgoing-profile-options).
+   [Clear outgoing options in both modes](arm9_main.md#clear-outgoing-profile-options)
+   or [select individual bytes](arm9_main.md#clear-selected-outgoing-profile-options).
    Identify the effect of each option and verify wireless delivery.
    Identify the trailer and test long messages.
    The local profile sends zero. The receiver accepts a

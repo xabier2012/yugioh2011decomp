@@ -12,8 +12,19 @@
 extern u8 data_0212706c[];
 extern PeerProfile gPeerProfiles[32];
 
-// Clear the transmitted options after updating the local list.
+// The four packet bytes correspond to these saved option indices.
+#define PEER_OPTION_0 (1 << 0)
+#define PEER_OPTION_7 (1 << 1)
+#define PEER_OPTION_8 (1 << 2)
+#define PEER_OPTION_9 (1 << 3)
+
+// Clear all outgoing options, or combine individual flags with |. The local list keeps all four.
 #define PEER_CLEAR_SENT_OPTIONS 0
+#define PEER_CLEAR_SENT_MASK 0
+
+#if PEER_CLEAR_SENT_MASK & ~(PEER_OPTION_0 | PEER_OPTION_7 | PEER_OPTION_8 | PEER_OPTION_9)
+#error "Select only the four transmitted player options"
+#endif
 
 void Peer_PublishProfile(PeerExchange *exchange, u32 state, u32 value)
 {
@@ -51,6 +62,19 @@ void Peer_PublishProfile(PeerExchange *exchange, u32 state, u32 value)
 
     if (PEER_CLEAR_SENT_OPTIONS) {
         MI_CpuFill8(profile.options, 0, sizeof(profile.options));
+    } else {
+        if (PEER_CLEAR_SENT_MASK & PEER_OPTION_0) {
+            profile.options[0] = 0;
+        }
+        if (PEER_CLEAR_SENT_MASK & PEER_OPTION_7) {
+            profile.options[1] = 0;
+        }
+        if (PEER_CLEAR_SENT_MASK & PEER_OPTION_8) {
+            profile.options[2] = 0;
+        }
+        if (PEER_CLEAR_SENT_MASK & PEER_OPTION_9) {
+            profile.options[3] = 0;
+        }
     }
     switch (exchange->mode) {
     case 1:

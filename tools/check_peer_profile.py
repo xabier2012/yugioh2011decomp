@@ -8,14 +8,55 @@ from pathlib import Path
 from check_display_cells import expect
 from check_download_results import cartridge
 from check_peer_import import load_overlay
-from check_peer_records import read_list, setup_session
+from check_peer_records import (
+    BUFFER,
+    EMPTY,
+    SIZE,
+    SLOTS,
+    read_list,
+    record,
+    setup_session,
+)
 from check_shift import overlays
 from check_story_save import ARGUMENT
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1
 
+OPTIONS = (0, 7, 8, 9)
 
-def check_publisher(root, table, clear):
+
+def check_receiver(save, hooks, payload, keep):
+    cpu = save.cpu
+    state = save.call("PeerRecords_GetState", thumb=False)
+    cpu.mem_write(state, bytes(8) + b"\xff" * SLOTS)
+    _, status, message = setup_session(save, 1)
+    cpu.mem_write(status, bytes([63, 1, 0, 0]))
+    cpu.mem_write(message, payload)
+    save.store(message + 0x100, len(payload))
+    with ExitStack() as scan:
+        node = read_list(save, scan)
+    expect("unmapped list entry", cpu.mem_read(node, 48), payload)
+    expect("unmapped message intact", cpu.mem_read(message, 48), payload)
+
+    # Reuse the same payload with a saved identity and deliberately different options.
+    row = bytearray(record(3))
+    row[0x10] = payload[0x14]
+    row[0x11:0x26] = payload[0x16:0x2B]
+    row[0x34:0x3C] = payload[8:16]
+    row[0x58:0x5C] = b"ABCD"
+    row[0x62] = 9
+    cpu.mem_write(BUFFER, bytes(row) + EMPTY[SIZE:])
+    cpu.mem_write(state + 8 + 63, b"\x00")
+    save.store(state + 4, BUFFER)
+    node = read_list(save, hooks)
+    options = payload[0x2B:0x2F] if keep else b"ABCD"
+    expect("mapped list entry", cpu.mem_read(node, 48), payload[:0x2B] + options + b"\x09")
+    expect("mapped message intact", cpu.mem_read(message, 48), payload)
+    expect("saved identity unchanged", cpu.mem_read(BUFFER, SIZE), row)
+    expect("no pending save", save.word(state), 0)
+
+
+def check_publisher(root, table, clear, keep):
     with ExitStack() as hooks:
         save = cartridge(root, hooks)
         load_overlay(root, table, save, "ov006")
@@ -53,7 +94,8 @@ def check_publisher(root, table, clear):
             state, value = (6, 0) if mode == 2 else (1, 3)
             profile = struct.pack("<IIIHHIBB21s4sB", state, value, 0x10203040, 0x1234, 0x4567,
                                   0x56789ABC, 5, 0x7E, name, bytes([1, 8, 9, 10]), 0x91)
-            outgoing = profile[:0x2B] + bytes(4) + profile[0x2F:] if clear else profile
+            options = bytes(0 if i in clear else i + 1 for i in OPTIONS)
+            outgoing = profile[:0x2B] + options + profile[0x2F:]
             if mode == 2:
                 # The state 6 caller sets an exchange flag and tail-calls the publisher.
                 save.call("func_ov006_0215a284", exchange, thumb=False)
@@ -69,21 +111,20 @@ def check_publisher(root, table, clear):
             expect("advertisement", cpu.mem_read(advertisement, 112), expected)
             expect("mode 2 transport", sent, [outgoing] if mode == 2 else [])
 
-        # No saved record can override the four options on this receiver.
-        save.store(save.call("PeerRecords_GetState", thumb=False) + 4, 0)
-        _, status, message = setup_session(save, 1)
-        cpu.mem_write(status, bytes([63, 1, 0, 0]))
-        cpu.mem_write(message, sent[0])
-        save.store(message + 0x100, len(sent[0]))
-        node = read_list(save, hooks)
-        expect("received list entry", cpu.mem_read(node, 48), sent[0])
+        check_receiver(save, hooks, sent[0], keep)
+        expect("receiver cartridge unchanged", save.backup == backup, True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
-    parser.add_argument("--clear-options", action="store_true", help="expect four zero option bytes on send")
+    sender = parser.add_mutually_exclusive_group()
+    sender.add_argument("--clear-options", action="store_true", help="expect four zero option bytes on send")
+    sender.add_argument("--clear-option", type=int, choices=OPTIONS, action="append", default=[],
+                        help="expect a zero for this saved option index on send (repeatable)")
+    parser.add_argument("--keep-options", action="store_true", help="expect the mapped list to keep received options")
     args = parser.parse_args()
+    clear = OPTIONS if args.clear_options else args.clear_option
     for root in args.links:
-        check_publisher(root, overlays((root / "yugioh2011_eur.nds").read_bytes()), args.clear_options)
-        print(f"{root} OK: local copy, modes 0/1/2, clear sent options {args.clear_options}, peer list")
+        check_publisher(root, overlays((root / "yugioh2011_eur.nds").read_bytes()), clear, args.keep_options)
+        print(f"{root} OK: local copy, modes 0/1/2, cleared {list(clear)}, unmapped and mapped lists")

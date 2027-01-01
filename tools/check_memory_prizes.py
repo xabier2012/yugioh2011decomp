@@ -58,8 +58,8 @@ def prize_files(files, rom, link_rom, *, event=770):
     return actual
 
 
-def present_files(files, rom, link_rom):
-    """Require the triple badge and GAME 4019 in English and Spanish, with no prize edits."""
+def present_files(files, rom, link_rom, factor):
+    """Require the selected badge and GAME 4019 in English and Spanish, with no prize edits."""
     import zlib
 
     import game_text
@@ -75,16 +75,16 @@ def present_files(files, rom, link_rom):
     for lang in ("e", "s"):
         index, data = f"game_indx_{lang}.bin", f"game_text_{lang}.bin"
         rows = game_text.export_lines(lang, messages[index], messages[data])
-        rows[4019] = memory_present.triple_message(lang, rows[4019])
+        rows[4019] = memory_present.reward_message(lang, rows[4019], factor)
         new_index, messages[data] = game_text.build_files("game", lang, messages[index], messages[data], rows)
         expect(f"unchanged GAME offsets ({lang})", new_index == messages[index], True)
     graphics = dict(pac.parse_pac(files[art]))
     name = memory_present.BADGE
     raw = lz.decompress(dict(pac.parse_pac(actual[art]))[name])
-    expect("triple badge tiles", zlib.crc32(raw), 0x3048B162)
+    expect(f"x{factor} badge tiles", zlib.crc32(raw), {3: 0x3048B162, 4: 0xA079D09E}[factor])
     graphics[name] = lz.compress(raw, graphics[name][0])
     expected = {**files, text: pac.pack_pac(list(messages.items())), art: pac.pack_pac(list(graphics.items()))}
-    expect("only the two captions and triple badge in NitroFS", actual == expected, True)
+    expect("only the two captions and reward badge in NitroFS", actual == expected, True)
     return actual
 
 

@@ -155,7 +155,9 @@ Replace 2 with the expected factor after an edit. In melonDS, substitute
 `--skip-double` for `--double-factor 2` to leave the same tile hidden.
 For the [triple badge and captions](formats/rpg_ws.md#match-the-badge-and-captions-to-a-triple-reward),
 pass `--triple-rom` with the PAC ROM and use `--double-factor 3` or
-`--skip-double`. This example leaves the prize pool intact.
+`--skip-double`. For the [×4 badge](formats/rpg_ws.md#quadruple-the-memory-reward),
+pass `--quadruple-rom` with `--double-factor 4` or `--skip-double`.
+Both examples leave the prize pool intact.
 
 For tool changes, run the relevant unit tests and affected workflows.
 For changes to shared code, follow callers across modules and check

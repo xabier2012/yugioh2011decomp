@@ -674,13 +674,14 @@ def test_deal_order_needs_consistent_partial_boards(order):
 
 
 @pytest.mark.parametrize("take", [False, True])
-def test_triple_rom_uses_the_same_prize_pool(tmp_path, monkeypatch, take):
+@pytest.mark.parametrize(("option", "factor"), [("--triple-rom", 3), ("--quadruple-rom", 4)])
+def test_present_rom_uses_the_same_prize_pool(tmp_path, monkeypatch, take, option, factor):
     link = tmp_path / "yugioh2011_eur.nds"
     link.write_bytes(b"fixture")
-    rom = tmp_path / "triple.nds"
-    flags = ["--double-factor", "3"] if take else ["--skip-double"]
+    rom = tmp_path / "present.nds"
+    flags = ["--double-factor", str(factor)] if take else ["--skip-double"]
     monkeypatch.setattr("sys.argv", ["check", "emu", str(tmp_path), "--after-win", "memory", "--collect",
-                                     "--triple-rom", str(rom), *flags])
+                                     option, str(rom), *flags])
     monkeypatch.setattr(shop.pac, "nitrofs_files", lambda data: {})
     verify = Mock(return_value={"checked": True})
     deal = Mock(return_value=b"board")
@@ -690,24 +691,25 @@ def test_triple_rom_uses_the_same_prize_pool(tmp_path, monkeypatch, take):
     monkeypatch.setattr(shop, "start", Mock(return_value=b"save"))
     monkeypatch.setattr(shop, "check", check)
     shop.main()
-    verify.assert_called_once_with({}, rom, b"fixture")
+    verify.assert_called_once_with({}, rom, b"fixture", factor)
     deal.assert_called_once_with({"checked": True}, double_tile=True)
     assert check.call_args.args[2] == rom
     args = check.call_args.kwargs
-    assert args["prize_row"] == 0x375350A1 and args["triple"]
-    assert args["double_factor"] == (3 if take else None)
+    assert args["prize_row"] == 0x375350A1 and args["present_factor"] == factor
+    assert args["double_factor"] == (factor if take else None)
 
 
-@pytest.mark.parametrize(("triple", "caption", "badge"), [
-    (True, 0x49B12F15, 0x361E67DD),
-    (False, 0x6CAE9E84, 0x0AAE9562),
+@pytest.mark.parametrize(("factor", "caption", "badge"), [
+    (2, 0x6CAE9E84, 0x0AAE9562),
+    (3, 0x49B12F15, 0x361E67DD),
+    (4, 0x603722E7, 0x8DFDC0FD),
 ])
-def test_present_requires_caption_face_and_badge(triple, caption, badge):
+def test_present_requires_caption_face_and_badge(factor, caption, badge):
     screen = {shop.CAPTION: caption, (40, 328, 72, 344): badge, (176, 336, 196, 360): 0x549018F1}
-    assert shop.present_visible(screen.get, triple)
-    assert not shop.present_visible(screen.get, not triple)
+    for choice in (2, 3, 4):
+        assert shop.present_visible(screen.get, choice) == (choice == factor)
     for rect in screen:
-        assert not shop.present_visible({**screen, rect: 0}.get, triple)
+        assert not shop.present_visible({**screen, rect: 0}.get, factor)
 
 
 def test_tile_taps_keep_their_screen_coordinates(monkeypatch):
@@ -726,6 +728,9 @@ def test_tile_taps_keep_their_screen_coordinates(monkeypatch):
     ["--double-factor", "2"],
     ["--skip-double"],
     ["--triple-rom", "edited"],
+    ["--quadruple-rom", "edited"],
+    ["--collect", "--quadruple-rom", "edited", "--double-factor", "3"],
+    ["--collect", "--quadruple-rom", "edited", "--triple-rom", "other", "--skip-double"],
     ["--collect", "--triple-rom", "edited", "--double-factor", "2"],
     ["--collect", "--triple-rom", "edited", "--skip-double", "--rom", "other"],
     ["--collect", "--triple-rom", "edited", "--double-factor", "3", "--multiplier", "2"],
@@ -840,7 +845,7 @@ def test_resume_uses_the_selected_rom(monkeypatch, cid):
 
 @pytest.mark.parametrize(("cid", "index", "shift"), [(5389, 1042, 0), (4007, 245, 4)])
 @pytest.mark.parametrize("multiplier", [1, 2, 9])
-@pytest.mark.parametrize(("special", "factor"), [(3, None), (7, None), (7, 2), (7, 3)])
+@pytest.mark.parametrize(("special", "factor"), [(3, None), (7, None), (7, 2), (7, 3), (7, 4)])
 def test_saved_pair_requires_exact_reward(monkeypatch, cid, index, shift, multiplier, special, factor):
     board = struct.pack("<22H", 11, cid, 7202, 6963, 14, 14, 8, 15, 15, 16, 16, special, 13, *([1] * 9))
     data = bytearray(0x4000)
@@ -864,7 +869,8 @@ def test_saved_pair_requires_exact_reward(monkeypatch, cid, index, shift, multip
         verify()
     struct.pack_into("<H", data, 0x28CC + 14, 4 if factor else 1)
     copies = min(9, multiplier * (factor or 1))
-    for count in (0, 1 if copies != 1 else 2):
+    wrong_counts = (0, 1, 3) if copies == 4 else (0, 1 if copies != 1 else 2)
+    for count in wrong_counts:
         data[0x906 + index // 2] = count << shift
         with pytest.raises(SystemExit, match="copies of"):
             verify()

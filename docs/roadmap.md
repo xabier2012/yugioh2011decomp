@@ -897,7 +897,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    [Replace an extra try with a single-card hint](formats/rpg_ws.md#give-a-new-board-a-single-card-hint)
    while preserving pending layouts. [Change the Present 2x Card payout](formats/rpg_ws.md#change-the-present-2x-card-payout)
    and verify the saved count with and without the tile. [Build the ×3 badge](formats/rpg_ws.md#match-the-badge-and-captions-to-a-triple-reward)
-   with the English and Spanish captions. Check other languages and factors separately.
+   or the [×4 badge](formats/rpg_ws.md#quadruple-the-memory-reward) with English
+   and Spanish captions. Check other languages and factors separately.
 5. [All six Forbidden and Limited Lists](formats/cards.md#edit-a-list)
    can be edited in JSON.
 6. [LZ10 and LZ11 members](formats/pac.md#edit-compressed-members) can be

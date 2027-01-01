@@ -6058,6 +6058,8 @@ the first ARM check on `build/eur/mod`.
 #### Match the badge and captions to a triple reward
 
 Use this example for a factor of three with the original prize pool.
+For a factor of four, use the [×4 variant](#quadruple-the-memory-reward)
+after the same unmodified build check.
 It pairs the C change with an indexed PNG and English and Spanish
 [GAME tables](game_text.md#edit-a-table). Start with an unmodified
 build and the [extracted archives](pac.md#build-a-rom-from-the-extracted-members).
@@ -6100,8 +6102,8 @@ top half and 51–62 for the bottom half. This touches tiles 2, 3,
 to 286 bytes. The separate `mg02_card08_2011.lzncgr` supplies the
 type 7 card face and needs no change.
 
-The [driver](../../tools/check_melonds_shop.py) requires exactly this
-example. It compares overlay 42 with the selected link and checks
+The [driver](../../tools/check_melonds_shop.py) checks the selected
+factor's resources. It compares overlay 42 with the selected link and checks
 the whole NitroFS against the three expected member changes. Keep
 `--rom` for the separate prize ID example. The English screen check
 waits for the new caption, the original face in slot 7 and an unscaled
@@ -6118,6 +6120,39 @@ python tools/configure.py eur --game-text extract/present_base/text --tiles extr
 ninja sha1 mod pac-sha1
 python tools/configure.py eur
 ```
+
+#### Quadruple the memory reward
+
+Set `MEMORY_DOUBLE_FACTOR` to 4 in [memory_award.c](../../src/ov042/memory_award.c).
+Leave `MEMORY_REWARD_MULTIPLIER` at 1. Start with the same original
+prizes and [unedited resources](#match-the-badge-and-captions-to-a-triple-reward).
+The C constant changes the payout. The exporter updates the indicator
+and the two messages independently of the C build.
+
+```sh
+python tools/memory_present.py extract/eur_pac/Data_arc_pac extract/present_four --factor 4
+python tools/configure.py eur --game-text extract/present_four/text --tiles extract/present_four/tiles
+ninja mod pac
+python tools/check_shop_return.py build/eur/mod --prizes --double-factor 4
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --after-win memory --collect --double-factor 4 --quadruple-rom build/eur/pac/yugioh2011_eur.nds
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --after-win memory --collect --skip-double --quadruple-rom build/eur/pac/yugioh2011_eur.nds
+```
+
+On Salida's prepared board, match the pair in slots 0 and 1.
+Reveal the special tile in slot 7, then surrender. Expect the English
+Present 4x Card caption, the original face and a ×4 indicator.
+The save should contain four copies of CID 5389. On the same board,
+surrender immediately after matching the pair to get one copy instead.
+The ARM check also exercises DP, both caps and resuming a spent board.
+
+`--factor 2` exports the original inputs and `--factor 3` is equivalent
+to `--triple`. At factor 4, the digit uses the same four tiles as the
+3 and the compressed member takes 265 bytes. GAME 4019 changes in
+English and Spanish without moving any offsets. The Spanish table
+uses “carta regalo x4” and “se cuadruplican”. The display check runs
+in English. Other languages still describe a double reward even though
+the badge is shared. Restore the factor to 2 and follow the restoration
+commands in the [triple example](#match-the-badge-and-captions-to-a-triple-reward).
 
 ### Clear a memory board after two pairs
 

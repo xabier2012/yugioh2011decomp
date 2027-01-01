@@ -191,6 +191,10 @@ src/ov005/duel_ai_summon_actions.c:
     complete
     .text       start:0x02355f60 end:0x02355f74
 
+src/ov005/duel_ai_hidden_stats.c:
+    complete
+    .text       start:0x02357e88 end:0x02358008
+
 src/ov005/duel_ai_candidate_mask.c:
     complete
     .text       start:0x02358008 end:0x02358040

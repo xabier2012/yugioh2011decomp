@@ -141,6 +141,7 @@ MOVABLE_TEXT = {
     "duel_ai_battle_mask.o": ("OV005", 0x17C),
     "duel_ai_field_preview.o": ("OV005", 0x84),
     "duel_ai_attack_targets.o": ("OV005", 0x8C),
+    "duel_ai_hidden_stats.o": ("OV005", 0x180),
     "duel_ai_candidate_mask.o": ("OV005", 0x38),
     "duel_ai_field_refresh.o": ("OV005", 0x1C0),
     "duel_ai_ominous.o": ("OV005", 0x18),

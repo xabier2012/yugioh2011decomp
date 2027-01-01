@@ -209,7 +209,9 @@ changes the selected target and the monster removed at equal damage
 in a staged ARM duel. Reproduce the tie from a legal opening in melonDS.
 The [hidden card estimate](shift.md#change-how-the-ai-estimates-a-hidden-card)
 changes whether Narumi attacks a set monster in both ARM and melonDS.
-Separate the ATK and DEF estimates from the choice of substitute card.
+The [independent ATK and DEF bonuses](shift.md#tune-hidden-atk-and-def-separately)
+can also prevent that attack while keeping the substitute fixed.
+Trace how a particular opponent receives its estimate mode and percentage.
 A [minimum advantage](shift.md#set-a-minimum-damage-advantage)
 lets the full score decide close calls. Both [hand type declarations](shift.md#guess-hidden-hand-types-without-reading-cards)
 now share a C predictor. The Ominous Fortunetelling callback can

@@ -545,6 +545,17 @@ checks 66 calls to the attacker selector and both planner calls.
 The Narumi case also tests one and two candidates, a different
 attacker and the mode and option boundaries.
 
+For the [independent hidden stats](shift.md#tune-hidden-atk-and-def-separately),
+use `python tools/check_hidden_field.py build/eur/mod --defense-bonus 1100`.
+The duel asserts the original substitute and ATK, the new DEF and
+the real stats after revealing the defender in a temporary RAM copy.
+The turn-three draw occurs at update 353 with this edit and 413 with
+`--blue-eyes`. Keep the edits separate. For other bonus values, pass
+`--records-only` and the expected `--attack-bonus` and `--defense-bonus`.
+This tests both perspectives, the signed mode, percentage limits,
+rounding and the separate battle threshold. It also checks the
+doubling branch with a synthetic ID in zone 5.
+
 For the [hidden card estimate](shift.md#change-how-the-ai-estimates-a-hidden-card),
 run `python tools/check_hidden_field.py build/eur`. Use `--records-only`
 for the two perspectives, revealed cards, level boundaries, Magical Hats

@@ -4201,6 +4201,28 @@ and overlay 5 growth links. The check covered 621 calls to these
 functions within overlay 5, three from overlay 3, 15 calls from the
 new units and eight address literals. No relocation changes were needed.
 
+### Hidden battle estimates in overlay 5
+
+The six functions from 0x02357E88 to 0x02358008 share the level
+estimate and the signed percentage adjustment. Preview with `-n`.
+
+```sh
+python tools/rename_symbol.py func_ov005_02357e88 DuelAI_GetLevelEstimate
+python tools/rename_symbol.py func_ov005_02357f20 DuelAI_AdjustEstimate
+python tools/rename_symbol.py func_ov005_02357fa8 DuelAI_EstimateMonsterStat
+python tools/rename_symbol.py func_ov005_02357fc0 DuelAI_EstimateHiddenAttack
+python tools/rename_symbol.py func_ov005_02357fcc DuelAI_EstimateHiddenDefense
+python tools/rename_symbol.py func_ov005_02357ff0 DuelAI_AdjustBattleThreshold
+```
+
+The ATK wrapper tail-calls the shared estimate through the Thumb
+pointer at 0x02357FC8. Check that pointer, four overlay 3 data
+references, six calls to the division helper and the Thumb calls
+when moving the unit. Adding 1100 DEF grows it from 0x180 to 0x188
+bytes and moves it to the end of the code in the editable link.
+The last function moves another eight bytes within the unit.
+No relocation edits were needed.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

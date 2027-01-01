@@ -219,6 +219,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x023830F4–0x023832B4 | Game | [Field score refresh](../src/ov005/duel_ai_field_refresh.c). One function in 448 bytes. |
 | Overlay 5 | 0x02328CF0–0x02328D58, 0x0232A310–0x0232A32C | Game | [Double Summon and Chain Summoning](shift.md#raise-the-extra-summon-threshold). Two functions, 132 bytes. The rules share a signed threshold and an immediate search. |
 | Overlay 5 | 0x02355F60–0x02355F74 | Game | [Summon action selection](shift.md#preview-a-second-normal-summon), 20 bytes. A filter selects the base action mask for a simulation. |
+| Overlay 5 | 0x02357E88–0x02358008 | Game | [Hidden battle stats and percentage adjustment](../src/ov005/duel_ai_hidden_stats.c), six functions and 384 bytes linked from C. |
 | Overlay 5 | 0x0232AF40–0x0232AFD0, 0x02358008–0x02358040 | Game | [Prime Material rule and candidate masks](#ai-field-scores). Two functions in 200 bytes. |
 | Overlay 5 | 0x0235125C–0x02351294 | Game | [Field score difference](../src/ov005/duel_ai_field_delta.c). One function in 56 bytes. |
 | Overlay 5 | 0x02350CC8–0x02350E56 | Game | [AI effect comparison](testing.md#ai-summon-comparison). One function, 398 bytes plus two alignment bytes. |
@@ -2348,6 +2349,32 @@ order. A final pass uses reverse indexing. The scoring routine at
 at 0x022F1C44 now links from C. Its 1,540 bytes include two literal pools.
 The [link check](dsd_fixes.md#overlay-5-battle-target-marker) covers the
 hand count and field marker references.
+
+The [hidden stat calculation](shift.md#tune-hidden-atk-and-def-separately)
+uses the first signed halfword at 0x0229DEAC to select the perspective.
+Bits 0–2 of its 0x1A0-byte record at 0x022C3DD8 hold a signed mode.
+The extra Normal Summon check reads different bits (12–21) of the
+same word.
+
+| Mode | Level ≤ 4 | 5–6 | ≥ 7 |
+| ---: | ---: | ---: | ---: |
+| 0 | 2000 | 2600 | 3000 |
+| 1 | 1800 | 2400 | 2800 |
+| 2 | 1600 | 2200 | 2600 |
+| 3 | 1300 | 2000 | 2400 |
+
+Negative modes start at zero. The signed percentage at 0x0229912C
+for this perspective saturates at ±100. Positive values subtract
+a fraction of the starting estimate. Negative values add a fraction
+of 1000. Each change rounds toward zero to a multiple of 100.
+The threshold caller at 0x022F1496 uses the same arithmetic with
+deltas +1000 and −800. It bypasses the hidden stat bonuses.
+
+The DEF reader doubles its adjusted estimate for an active 0x0E30
+on the queried side before adding the bonus. That CID has no name
+in the European table. Only a synthetic field tested this branch.
+The caller at 0x022CC508 writes base ATK/DEF at offsets 0x18/0x1C
+and reapplies the prior modifiers at 0x10/0x14.
 
 The [three AI readers](shift.md#change-how-the-ai-estimates-a-hidden-card)
 share the mask at 0x022C5980. Visible cards, zero CIDs and zones

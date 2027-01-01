@@ -4,6 +4,17 @@
 #include "variables.h"
 #include "ov005/duel_ai_battle.h"
 
+typedef struct {
+    s32 estimateMode : 3;
+    u32 unk_00_3 : 9;
+    // Signed bits 12..21. Their gameplay meaning is still unknown.
+    s32 extraSummonValue : 10;
+    u32 unk_00_22 : 10;
+    u8 unk_004[0x1A0 - 4];
+} DuelAISideSettings;
+
+extern DuelAISideSettings data_ov003_022c3dd8[];
+
 enum {
     FIELD_SCORES_READY = 12,
     FIELD_SCORES_BUSY,

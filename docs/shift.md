@@ -10374,6 +10374,46 @@ ordinary duel does not demonstrate a different attack in melonDS.
 
 Restore the tolerance to 0 and run `ninja sha1 mod`.
 
+#### Tune hidden ATK and DEF separately
+
+In [duel_ai_hidden_stats.c](../src/ov005/duel_ai_hidden_stats.c),
+`DUEL_AI_HIDDEN_ATK_BONUS` and `DUEL_AI_HIDDEN_DEF_BONUS` add points
+to the AI's forecasts for hidden monsters. Both default to zero.
+Each accepts 0–3000. The limits apply to the bonuses, not the final
+stats. They apply across opponents. To change only the identity
+used for the forecast, see the [substitute cards](#change-how-the-ai-estimates-a-hidden-card).
+
+Keep the low substitute at 0x129F and the ATK bonus at zero. Change
+only the DEF bonus to 1100. In the shop duel, Narumi still assumes
+Alligator's Sword for a face-down Skull Servant, but the AI record
+changes from 1300/1300 to 1300/2400. Revealing the card in a copy
+of the ARM state gives 300/200 in both builds.
+
+```sh
+python tools/check_hidden_field.py build/eur
+# Set DUEL_AI_HIDDEN_DEF_BONUS to 1100.
+ninja mod
+python tools/check_hidden_field.py build/eur/mod --defense-bonus 1100
+# Restore the DEF bonus to zero.
+ninja sha1 mod
+```
+
+For melonDS follow the [shop save and opening](#change-how-the-ai-estimates-a-hidden-card)
+below. Keep the substitute unchanged. Use the same first turn (0)
+and seed (44967), add `--fixed-deal` to the ARM check on each fixed
+build and play the same third card face down in the center. With the
+original bonuses Guaiba destroys Skull Servant. With the DEF bonus
+Narumi summons Jurrac Dino in Attack Position, sets a back-row
+card and passes. Skull Servant survives to turn three with both
+players at 8000 LP. The ARM check identifies the back-row card as
+Seismic Shockwave. Restore both story reads and the bonus afterwards.
+
+The record check also accepts other bonus pairs. For example, set
+only the ATK bonus to 3000, run `ninja mod` and check with
+`python tools/check_hidden_field.py build/eur/mod --records-only --attack-bonus 3000`.
+Restore zero and run `ninja sha1 mod`. This checks the calculations
+without assuming a particular play for an arbitrary pair.
+
 #### Change how the AI estimates a hidden card
 
 In [duel_ai_field_cid.c](../src/ov005/duel_ai_field_cid.c), change

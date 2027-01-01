@@ -151,6 +151,36 @@ class ShopList(Shop):
         self.cpu.emu_start(base + 0x40C, stop, count=10)
         expect(f"checkout with {balance} DP", self.cpu.reg_read(UC_ARM_REG_PC), stop)
 
+    def dp_sprites(self, price_offset):
+        """Check the lower-screen sprite queue before the OAM transfer."""
+        self.call("Display_AllocBuffers", 2)
+        buffer = self.call("Display_GetBuffer", 2)
+        expect("lower screen buffer", buffer, self.allocation)
+
+        def draw(name, x, y, amount, palette, hide_unit, offset=0):
+            self.call("Display_ClearSprites", 2)
+            self.call("ShopList_DrawDP", WORK, x, y, amount, palette, hide_unit, thumb=False)
+            x += offset
+            tiles = []
+            if not hide_unit:
+                tiles.append((x, 0x2DB))
+                x -= 14
+            for digit in reversed(str(min(amount, 9999999))):
+                tiles.append((x, 0x2D1 + int(digit)))
+                x -= 11
+            expect(f"{name} sprite count", self.read(buffer + 0xA00, 2), len(tiles))
+            for i, (left, tile) in enumerate(tiles):
+                # The fourth halfword is outside the three sprite attributes.
+                attrs = struct.unpack("<3H", self.cpu.mem_read(buffer + 0x400 + 12 * i, 6))
+                expect(f"{name} sprite {i}", attrs, (y, 0x4000 | left, tile | 0x400 | palette << 12))
+
+        draw("price", 88, 5, 150, 3, False, price_offset)
+        draw("five-digit price", 88, 5, 10000, 3, False, price_offset)
+        draw("balance", 220, 5, 500, 1, True)
+        draw("display cap", 220, 5, 10000000, 1, True)
+        draw("empty cart", 100, 172, 0, 3, False)
+        draw("cart", 100, 172, 150, 3, False)
+
     def single_booster(self, price):
         """Check pack 6 in isolation, with pack 32 still at the original price."""
         packs = self.build_rows(50, False, price, 2000)
@@ -295,6 +325,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--rom", type=Path, help="read deck.pac from this rebuilt ROM")
+    parser.add_argument("--price-offset", type=int, choices=(0, -4),
+                        help="also check DP sprites with --single-price, in pixels")
     parser.add_argument("--single-price", type=int, choices=(100, 150, 9999, 10000),
                         help="only check one pack 6 booster at this price, with other prices unchanged")
     parser.add_argument("--price", type=int, choices=(150, 100), default=150)
@@ -304,12 +336,18 @@ def main():
     parser.add_argument("--price32", type=int, choices=(150, 100), default=150)
     parser.add_argument("--min-percent32", type=int, default=0, help="minimum pack 32 coverage for --price32")
     args = parser.parse_args()
+    if args.price_offset is not None and args.single_price is None:
+        parser.error("--price-offset requires --single-price")
     if args.single_price is not None:
         if (args.price != 150 or args.price32 != 150 or args.deck_price != 2000 or args.min_percent
                 or args.min_percent32 or args.by_pack or args.rom):
             parser.error("--single-price is a standalone price check")
         for link in args.links:
-            ShopList(link).single_booster(args.single_price)
+            shop = ShopList(link)
+            shop.single_booster(args.single_price)
+            if args.price_offset is not None:
+                shop.dp_sprites(args.price_offset)
+                print(f"{link} OK: unit price offset {args.price_offset}, fixed balance and total, display cap")
             print(f"{link} OK: pack 6 at {args.single_price} DP, pack 32 at 150 DP, single checkout")
         return
     minimums = (args.min_percent, args.min_percent32)

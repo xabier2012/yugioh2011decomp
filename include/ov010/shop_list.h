@@ -37,6 +37,7 @@ typedef struct {
 } ShopList;
 
 void ShopList_SavePurchases(ShopList *list);
+void ShopList_DrawDP(ShopList *list, s32 x, s32 y, s32 value, s32 palette, BOOL hideUnit);
 void ShopList_UpdateCompletion(ShopList *list);
 u32 ShopList_CountBits(ShopList *list, u32 bits);
 u32 ShopList_CountSelected(ShopList *list, s32 index);

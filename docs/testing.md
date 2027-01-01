@@ -1214,6 +1214,11 @@ To verify payment and delivery, run
 `python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur`
 or use `build/eur/mod --price 100`. The test buys one booster in
 melonDS and checks the five copies and balance again on ARM reload.
+For the [price label position](formats/save.md#move-the-shop-price-label),
+use `python tools/check_shop_list.py build/eur/mod --single-price 150 --price-offset -4`
+and `python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod --price-offset -4`.
+Use offset 0 on the original link. Only the unit price crop moves.
+
 For a [four- or five-digit price](formats/save.md#check-a-five-digit-booster-price),
 use `python tools/check_shop_list.py build/eur/mod --single-price 10000`
 and `python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod --price 10000`.

@@ -63,7 +63,7 @@ def check_amount(crc, x, y, amount):
 
 
 def play(root, price, deck_price=None, boosters=1, *, starter=False, split=False, reopen=False, boxes=(6, 32),
-         rise_percent=None, price32=150):
+         rise_percent=None, price32=150, price_offset=0):
     beginning = boxes[0] == 1
     worms = boxes[1] == 33
     first_title = BEGINNING if beginning else RISE
@@ -255,7 +255,8 @@ def play(root, price, deck_price=None, boosters=1, *, starter=False, split=False
         if name in ("box", "one booster", "second slot", "two boosters", "second box", "split cart"):
             expect("pack title", crc(TITLE), second_title if name in ("second box", "split cart") else first_title)
             unit = PRICES[price32][0] if name in ("second box", "split cart") else label
-            expect("unit price", crc(WIDE_UNIT if wide else (52, 198, 98, 210)), unit)
+            left, top, right, bottom = WIDE_UNIT if wide else (52, 198, 98, 210)
+            expect("unit price", crc((left + price_offset, top, right + price_offset, bottom)), unit)
             balance = 0xAF48C460 if deck_price else 0x01173829
             if reopen:
                 balance = 0xB5C18943 if split else 0xA2E840EB
@@ -500,6 +501,8 @@ def main():
     parser.add_argument("link", type=Path)
     parser.add_argument("--price", type=int, choices=(*PRICES, *WIDE_PRICES), default=150,
                         help="pack 6 price (9999 and 10000 start with 10000 DP)")
+    parser.add_argument("--price-offset", type=int, choices=(0, -4), default=0,
+                        help="horizontal offset in pixels of the single booster price and DP suffix")
     parser.add_argument("--tier", type=int, choices=(1, 2, 3), help="expect this pack 6 tier override")
     parser.add_argument("--tier32", type=int, choices=(1, 2, 3), help="expect this pack 32 tier with --split")
     parser.add_argument("--reopen-price", type=int, choices=PRICES,
@@ -532,6 +535,8 @@ def main():
         args.deck_price = 2000
     if args.boosters == 2 and not args.deck_price:
         parser.error("two boosters require --deck-price in this shop route")
+    if args.price_offset and args.deck_price:
+        parser.error("--price-offset uses a single booster")
     if args.deck_price and args.price != 150:
         parser.error("the mixed order uses a 150 DP booster")
     files = pac.nitrofs_files((args.rom or args.link / "yugioh2011_eur.nds").read_bytes())
@@ -545,7 +550,8 @@ def main():
                  structure_deck=21 if args.starter else 1, pack_counters=COUNTERS if args.counters else None)
     with field_session(args.emulator, args.link, save, trade=True, resume=True, keys=BUTTONS,
                        rom=args.rom) as (cart, root, path):
-        play(root, args.price, args.deck_price, args.boosters, starter=args.starter, split=args.split)
+        play(root, args.price, args.deck_price, args.boosters, starter=args.starter, split=args.split,
+             price_offset=args.price_offset)
         received = check_purchase(cart, path.read_bytes(), packs, args.price,
                                   deck=order, deck_price=args.deck_price or 0, boosters=args.boosters,
                                   starter=args.starter, split=args.split, counters=args.counters)

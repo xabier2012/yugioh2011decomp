@@ -255,6 +255,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 7 | 0x0215AD24–0x0215AF8C | Game | Page scrolling and [duelist import](#duelist-transfers) with an optional named deck. Both functions link from C. |
 | Overlay 8 | 0x021615D0–0x021615FC | Game | [Trade reward generator](formats/rpg_ws.md#exclude-an-extra-trade-reward). The 44-byte function and 296 bytes of excluded CIDs link from C. |
 | Overlay 10 | 0x0214DA10–0x0214DB10 | Game | [Purchase writeback](../src/ov010/shop_purchase.c) links 256 bytes from C. [Save counters by pack ID](formats/save.md#save-booster-counters-by-pack-id) when hidden packs move the visible rows. |
+| Overlay 10 | 0x0214DD6C–0x0214DE78 | Game | [ShopList_DrawDP](../src/ov010/shop_dp.c) links 268 bytes from C. [Move the price label](formats/save.md#move-the-shop-price-label) independently of the balance and total. |
 | Overlay 10 | 0x0214E488–0x0214E634 | Game | Five [shop functions](../src/ov010/shop_list.c) link 428 bytes from C. [Change a booster price](formats/save.md#change-the-price-of-rise-of-destiny) and check the cart. |
 | Overlay 10 | 0x021557F8–0x02155DD8 | Game | Five [booster draw functions](../src/ov010/shop_draw.c) link 1,504 bytes from C. [Choose the fifth card rarity](formats/save.md#choose-the-fifth-card-rarity-in-rise-of-destiny). |
 | Overlay 10 | 0x02157B5C–0x02157C4C | Game | Three [draw cursor functions](../src/ov010/shop_draw_cursor.c) link 240 bytes from C. The [ARM check](../tools/check_shop_draw.py) covers 54 positions and checks untouched cursor fields. |

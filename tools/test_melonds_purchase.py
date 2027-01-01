@@ -576,9 +576,17 @@ def test_retry_only_on_the_same_pack_or_deck_preview(monkeypatch, price, split):
         assert not show(first)
         for value in (0x6D565ED5, 0x16DCA50A, 0x40901F13):
             assert show({shop.TITLE: value}) == ["Right"]
-        if price == 100:
-            return True
         assert show({shop.TITLE: shop.RISE}) == ["A"]
+        if price == 100:
+            label, total = shop.PRICES[price]
+            box = {shop.TITLE: shop.RISE, shop.BALANCE: 0x01173829, (15, 229, 60, 243): 0xDB78F314}
+            with pytest.raises(SystemExit, match="unit price"):
+                show({**box, (52, 198, 98, 210): label})
+            box[48, 198, 94, 210] = label
+            assert show(box) == ["A"]
+            assert not show({**box, (62, 365, 111, 377): total})
+            assert show({**box, shop.TOTAL: total}) == ["X"]
+            return True
         box = {shop.TITLE: shop.RISE, shop.BALANCE: 0xAF48C460, (52, 198, 98, 210): shop.PRICES[150][0]}
         assert show({**box, (15, 229, 60, 243): 0xDB78F314}) == ["A"]
         one = {**box, shop.TOTAL: shop.PRICES[150][1]}
@@ -646,6 +654,6 @@ def test_retry_only_on_the_same_pack_or_deck_preview(monkeypatch, price, split):
 
     monkeypatch.setattr(shop, "run_window", window)
     if price == 100:
-        shop.play(None, price)
+        shop.play(None, price, price_offset=-4)
     else:
         shop.play(None, price, 2000, 2, split=split)

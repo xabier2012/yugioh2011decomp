@@ -813,6 +813,42 @@ after adding the five drawn cards. The ARM loader checks that value
 against the resulting collection, including duplicate draws. The
 percentage after purchase varies with the draw.
 
+## Move the shop price label
+
+In [shop_dp.c](../../src/ov010/shop_dp.c), set `SHOP_UNIT_PRICE_X_OFFSET`
+to `(-4)`. This moves the selected item's price and DP suffix four
+pixels left. It applies to the price row for all items. To change
+what the player pays, [edit the row price](#change-the-price-of-rise-of-destiny).
+
+```sh
+python tools/check_shop_list.py build/eur --single-price 150 --price-offset 0
+# Set SHOP_UNIT_PRICE_X_OFFSET to (-4).
+ninja mod
+python tools/check_shop_list.py build/eur/mod --single-price 150 --price-offset -4
+python tools/check_melonds_purchase.py C:/tools/melonDS.exe build/eur/mod --price-offset -4
+# Restore the offset to 0.
+ninja sha1 mod
+```
+
+`ShopList_DrawDP` draws on the lower screen. The unit price has a DP
+suffix and shares y=5 with the balance, which has no suffix. The cart
+has a suffix at y=172. The following x positions are sprite origins.
+
+| Sprite | Original | Edited |
+| --- | ---: | ---: |
+| Price suffix | 88 | 84 |
+| Last price digit | 74 | 70 |
+| Last balance digit | 220 | 220 |
+| Last cart digit | 86 | 86 |
+
+The ARM check intercepts heap allocation and reads the sprite queue
+before transfer. It covers prices of 150 and 10,000 DP, a zero cart,
+the selected total and the balance display cap of 9,999,999. The cap
+only affects drawing. In melonDS the [single booster route](#change-the-price-of-rise-of-destiny)
+checks the shifted 150 DP label, the fixed 500 DP balance and 150 DP
+cart, then verifies five cards and 350 DP on ARM reload. Larger offsets
+can overlap adjacent artwork.
+
 ## Check a five-digit booster price
 
 In [shop_list.c](../../src/ov010/shop_list.c), set `SHOP_PACK_6_PRICE`

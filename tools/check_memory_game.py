@@ -10,11 +10,14 @@ from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_AR
 
 
 class Board(Machine):
-    def __init__(self, root):
+    def __init__(self, root, *, check_indicators=False):
         self.setup_hooks = ("MemoryGame_DealTiles", "func_ov042_02161204", "Card_GetFrame",
                             "MemoryTile_LoadCard", "func_ov042_02160e48")
+        self.cell_hooks = ("Display_SetCellFrame", "Display_DrawCell", "Display_SetCellAnimationActive",
+                           "NNS_G2dTickCellAnimation") if check_indicators else ()
         super().__init__(root, duel=False, hooks=["rand", "MemoryGame_DrawCell", "func_0203ed70",
-                                                "func_02034b80", "NNS_G2dInitCellAnimation", *self.setup_hooks])
+                                                "func_02034b80", "NNS_G2dInitCellAnimation", *self.setup_hooks,
+                                                *self.cell_hooks])
         start, size, bss = overlays((root / "yugioh2011_eur.nds").read_bytes())["ov042"][1:4]
         image = (root / "build/arm9_ov042.bin").read_bytes()
         expect("overlay size", len(image), size)
@@ -29,6 +32,13 @@ class Board(Machine):
             self.events.append((dest, seq, bank, bytes(cpu.mem_read(dest, 0x58))))
         elif name == "func_02034b80":
             self.events.append(("cue", *(cpu.reg_read(reg) for reg in ARGS)))
+        elif name == "Display_DrawCell":
+            display, cell, position, affine = (cpu.reg_read(reg) for reg in ARGS)
+            stack = cpu.mem_read(cpu.reg_read(UC_ARM_REG_SP), 32)
+            self.events.append((name, display, cell, *struct.unpack("<2i", cpu.mem_read(position, 8)),
+                                affine, *struct.unpack("<8I", stack)))
+        elif name in self.cell_hooks:
+            self.events.append((name, *(cpu.reg_read(reg) for reg in ARGS[:2])))
         elif name == "MemoryGame_DrawCell":
             stack = cpu.mem_read(cpu.reg_read(UC_ARM_REG_SP), 28)
             self.events.append((*[cpu.reg_read(reg) for reg in ARGS], *struct.unpack("<7I", stack)))
@@ -42,6 +52,40 @@ class Board(Machine):
 
     def run(self, rule, *args):
         return self.call("MemoryGame_" + rule, SCRATCH, *args, thumb=False)
+
+
+def indicators(board, badge_x):
+    cpu = board.cpu
+    badge = SCRATCH + 0x1000
+    page = SCRATCH + 0x1100
+    for offset, animation in ((0xA3C, badge), (0xA50, page)):
+        cpu.mem_write(SCRATCH + offset, struct.pack("<I", animation))
+        cpu.mem_write(animation + 0x30, struct.pack("<I", animation + 0x80))
+
+    def draw(animation, x, y, tile, palette):
+        return ("Display_DrawCell", 2, animation + 0x80, x << 12, y << 12, 0,
+                0, 0, 1, 0, tile, palette, 0, 0)
+
+    def animated(animation, x, y, tile, palette):
+        return [draw(animation, x, y, tile, palette),
+                ("Display_SetCellAnimationActive", animation, 1),
+                ("NNS_G2dTickCellAnimation", animation, 4096)]
+
+    def check(rule, expected, *args):
+        board.events.clear()
+        board.run(rule, *args)
+        expect(f"{rule} at phase {phase}, reward flag {flag}", board.events, expected)
+
+    for flag in (0, 1):
+        cpu.mem_write(SCRATCH + 0x2C, struct.pack("<I", flag))
+        for phase in range(26):
+            cpu.mem_write(SCRATCH + 0xA60, struct.pack("<I", phase))
+            visible = flag and (phase == 12 or 14 <= phase <= 19 or 21 <= phase <= 24)
+            check("DrawRewardBadge", animated(badge, badge_x, 144, 0xD400, 0x120) if visible else [])
+            check("DrawPageIndicator", animated(page, 212, 160, 0xB000, 0x160) if phase == 10 else [])
+
+    check("DrawAnimatedCell", [("Display_SetCellFrame", badge, 3), draw(badge, 56, 144, 0xD400, 0x120)],
+          2, badge, 3, 56, 144, 1, 0, 0xD400, 0x120)
 
 
 def levels(board, bonus):
@@ -239,9 +283,16 @@ def main():
     parser.add_argument("--ticks", type=int, default=180, help="expected positive reveal duration")
     parser.add_argument("--steady-hint", action="store_true", help="expect faces on every positive tick")
     parser.add_argument("--deal-order", choices=("forward", "reverse"), default="forward")
+    parser.add_argument("--badge-x", type=int, choices=(56, 64), help="only check the badge and page indicators")
     args = parser.parse_args()
     if not 0 < args.ticks <= 0x7FFFFFFF:
         parser.error("--ticks must be a positive signed word")
+    if args.badge_x is not None:
+        if args.bonus or args.ticks != 180 or args.steady_hint or args.deal_order != "forward":
+            parser.error("--badge-x checks only the indicators and cannot test tile or level edits")
+        indicators(Board(args.link, check_indicators=True), args.badge_x)
+        print(f"Memory indicators OK: badge x={args.badge_x}, page x=212, both flags, phases 0-25 and fixed frame")
+        return
     board = Board(args.link)
     levels(board, args.bonus)
     tiles(board, args.ticks)

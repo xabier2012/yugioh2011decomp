@@ -158,6 +158,10 @@ pass `--triple-rom` with the PAC ROM and use `--double-factor 3` or
 `--skip-double`. For the [×4 badge](formats/rpg_ws.md#quadruple-the-memory-reward),
 pass `--quadruple-rom` with `--double-factor 4` or `--skip-double`.
 Both examples leave the prize pool intact.
+For [badge placement](formats/rpg_ws.md#move-the-memory-reward-badge),
+`check_memory_game.py LINK --badge-x 64` tests just the two indicators
+and their shared drawing code. Add `--badge-x 64` to the melonDS
+collection run with `--double-factor 2`. The original X is 56.
 
 For tool changes, run the relevant unit tests and affected workflows.
 For changes to shared code, follow callers across modules and check

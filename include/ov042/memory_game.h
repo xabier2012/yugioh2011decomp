@@ -63,7 +63,16 @@ struct MemoryGame {
     /* 0x2F0 */ u8 unk_2F0[4];
     /* 0x2F4 */ MemoryTileGraphics graphics[19];
     /* 0x470 */ MemoryTile tiles[MEMORY_TILE_COUNT];
-    /* 0xA34 */ MemoryTile extraTiles[4];
+    // Board setup treats this region as four extra tiles when clearing their states.
+    /* 0xA34 */ union {
+        MemoryTile extraTiles[4];
+        struct {
+            /* 0xA34 */ MemoryTileGraphics rewardBadge;
+            /* 0xA48 */ MemoryTileGraphics page;
+            /* 0xA5C */ s32 unk_A5C;
+            /* 0xA60 */ s32 phase;
+        } indicators;
+    } board;
     /* 0xCC4 */ u8 unk_CC4[0xD68 - 0xCC4];
     /* 0xD68 */ MemoryTile prizes[3];
 };
@@ -80,6 +89,10 @@ void MemoryTile_Draw(MemoryTile *tile);
 void MemoryTile_DrawFace(MemoryTile *tile);
 void MemoryTile_DrawHidden(MemoryTile *tile);
 void MemoryTile_DrawFlip(MemoryTile *tile);
+void MemoryGame_DrawRewardBadge(MemoryGame *game);
+void MemoryGame_DrawPageIndicator(MemoryGame *game);
+void MemoryGame_DrawAnimatedCell(MemoryGame *game, s32 display, NNSG2dCellAnimation *animation, s32 frame,
+                                 s32 x, s32 y, s32 bucket, s32 priority, s32 tileOffset, s32 paletteOffset);
 BOOL MemoryGame_AwardPrizes(const MemoryGame *game);
 s32 MemoryGame_CountHidden(const MemoryGame *game, BOOL includeRevealed);
 s32 MemoryGame_CountHiddenPrizes(const MemoryGame *game);

@@ -710,6 +710,10 @@ def test_present_requires_caption_face_and_badge(factor, caption, badge):
         assert shop.present_visible(screen.get, choice) == (choice == factor)
     for rect in screen:
         assert not shop.present_visible({**screen, rect: 0}.get, factor)
+    assert not shop.present_visible(screen.get, factor, 64)
+    screen[48, 328, 80, 344] = screen.pop((40, 328, 72, 344))
+    assert shop.present_visible(screen.get, factor, 64)
+    assert not shop.present_visible(screen.get, factor)
 
 
 def test_tile_taps_keep_their_screen_coordinates(monkeypatch):
@@ -742,6 +746,7 @@ def test_tile_taps_keep_their_screen_coordinates(monkeypatch):
     ["--collect", "--multiplier", "10"],
     ["--clear-pairs", "3", "--multiplier", "2"],
     ["--clear-pairs", "2", "--collect"],
+    ["--collect", "--badge-x", "64"],
     ["--clear-pairs", "1"],
     ["--clear-pairs", "4"],
     ["--save-next"],

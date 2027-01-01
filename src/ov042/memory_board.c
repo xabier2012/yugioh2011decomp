@@ -40,7 +40,7 @@ BOOL MemoryGame_StartBoard(MemoryGame *game)
         game->tiles[i].revealTicks = 0;
     }
     for (i = 0; i < 4; i++) {
-        game->extraTiles[i].state = 0;
+        game->board.extraTiles[i].state = 0;
     }
 
     game->unk_01C = 0;

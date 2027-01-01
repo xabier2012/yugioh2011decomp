@@ -6121,6 +6121,34 @@ ninja sha1 mod pac-sha1
 python tools/configure.py eur
 ```
 
+#### Move the memory reward badge
+
+In [memory_indicators.c](../../src/ov042/memory_indicators.c), set
+`MEMORY_BADGE_X` to 64 instead of 56. Keep Y at 144 and use the original
+prizes, graphics and ×2 payout. Only the badge on the lower screen
+moves eight pixels right. The tile face and the page indicator stay put.
+
+```sh
+ninja mod
+python tools/check_memory_game.py build/eur/mod --badge-x 64
+python tools/check_shop_return.py build/eur/mod --prizes --double-factor 2
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --after-win memory --collect --double-factor 2 --badge-x 64
+```
+
+The ARM check runs both indicator functions and their shared helper.
+It intercepts drawing and animation calls. With the reward flag set,
+the badge draws in phases 12, 14–19 and 21–24. With the flag clear
+it stays hidden. The page indicator draws at (212, 160) in phase 10
+with either flag. Animated cells advance after drawing. A fixed frame
+is selected before drawing and does not advance.
+
+In melonDS, collect the pair and the special tile on Salida's prepared
+board. The check looks for the unscaled ×2 badge in the 32×16 region
+starting at (48, 328) across the two screens, the same English caption
+and the original tile face. Surrender should save two copies of CID 5389.
+Restore X to 56, run `ninja sha1 mod` and check the original position
+with `python tools/check_memory_game.py build/eur --badge-x 56`.
+
 #### Quadruple the memory reward
 
 Set `MEMORY_DOUBLE_FACTOR` to 4 in [memory_award.c](../../src/ov042/memory_award.c).

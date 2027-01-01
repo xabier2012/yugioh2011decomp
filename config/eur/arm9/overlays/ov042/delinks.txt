@@ -21,6 +21,10 @@ src/ov042/memory_tiles.c:
     complete
     .text       start:0x0215f6e0 end:0x0215f834
 
+src/ov042/memory_indicators.c:
+    complete
+    .text       start:0x021607e4 end:0x021609a8
+
 src/ov042/memory_draw.c:
     complete
     .text       start:0x02161904 end:0x02161d84

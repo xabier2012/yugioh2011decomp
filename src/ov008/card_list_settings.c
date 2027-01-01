@@ -8,13 +8,6 @@
 // Show missing cards first within each frame in an individual booster list.
 #define CARD_LIST_MISSING_FIRST FALSE
 
-extern s16 data_ov008_021fd1a8[5][7];
-extern s32 data_ov008_0217c9b4;
-extern s32 data_ov008_0217c9b0;
-extern s32 data_ov008_0217c9ac;
-extern s32 data_ov008_0217c9a8;
-extern BOOL func_ov008_02154e44(CardListMenu *menu, s32 list); // Apply filters
-extern BOOL func_ov008_02154fc4(CardListMenu *menu, s32 list, BOOL filtered); // Copy visible rows
 extern BOOL func_ov008_0215524c(CardListMenu *menu, s32 list); // Format sorted rows
 extern s32 func_ov008_02156324(const void *left, const void *right); // Booster comparison
 extern s32 func_ov008_02155f08(const void *left, const void *right); // Collection comparison
@@ -43,8 +36,8 @@ BOOL CardList_SortVisibleRows(CardListMenu *menu, s32 list)
     CardListRow *rows;
     u16 count;
 
-    func_ov008_02154e44(menu, list);
-    func_ov008_02154fc4(menu, list, TRUE);
+    CardList_FilterRows(menu, list);
+    CardList_CopyVisibleRows(menu, list, TRUE);
     if (list == data_ov008_0217c9a0) {
         rows = menu->collection;
     } else if (list == data_ov008_0217c9b4) {
@@ -86,11 +79,11 @@ s32 CardList_GetSortMode(CardListMenu *menu, s32 list)
 
 BOOL CardList_SetFilter(CardListMenu *menu, s32 list, s32 filter, s32 value)
 {
-    data_ov008_021fd1a8[list][filter] = value;
+    gCardListFilters[list][filter] = value;
     return TRUE;
 }
 
 s32 CardList_GetFilter(CardListMenu *menu, s32 list, s32 filter)
 {
-    return data_ov008_021fd1a8[list][filter];
+    return gCardListFilters[list][filter];
 }

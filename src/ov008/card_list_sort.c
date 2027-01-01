@@ -8,13 +8,6 @@
 // Set to TRUE to skip the name tie-break within a frame in the ungrouped collection.
 #define CARD_LIST_FRAME_THEN_CID FALSE
 
-typedef struct {
-    /* 0x0 */ u16 sort;
-    /* 0x2 */ u16 filter;
-} CardListMasks;
-
-extern CardListMasks gCardListMasks;
-
 BOOL CardList_BuildSortMask(CardListMenu *menu, s32 list)
 {
     s32 mode = gCardListSortModes[list];

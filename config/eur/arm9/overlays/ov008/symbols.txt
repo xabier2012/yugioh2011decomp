@@ -167,8 +167,8 @@ func_ov008_02154690 kind:function(arm,size=0x114) addr:0x02154690
 func_ov008_021547a4 kind:function(arm,size=0x3a4) addr:0x021547a4
 func_ov008_02154b48 kind:function(arm,size=0x124) addr:0x02154b48
 func_ov008_02154c6c kind:function(arm,size=0x1d8) addr:0x02154c6c
-func_ov008_02154e44 kind:function(arm,size=0x180) addr:0x02154e44
-func_ov008_02154fc4 kind:function(arm,size=0x154) addr:0x02154fc4
+CardList_FilterRows kind:function(arm,size=0x180) addr:0x02154e44
+CardList_CopyVisibleRows kind:function(arm,size=0x154) addr:0x02154fc4
 func_ov008_02155118 kind:function(arm,size=0x134) addr:0x02155118
 func_ov008_0215524c kind:function(arm,size=0x568) addr:0x0215524c
 func_ov008_021557b4 kind:function(arm,size=0x3e4) addr:0x021557b4
@@ -188,7 +188,7 @@ CardList_CompareRowCid kind:function(arm,size=0x10) addr:0x02155ee8
 CardList_CompareDeckCid kind:function(arm,size=0x10) addr:0x02155ef8
 func_ov008_02155f08 kind:function(arm,size=0x41c) addr:0x02155f08
 func_ov008_02156324 kind:function(arm,size=0x618) addr:0x02156324
-func_ov008_0215693c kind:function(arm,size=0x368) addr:0x0215693c
+CardList_MatchesFilters kind:function(arm,size=0x368) addr:0x0215693c
 func_ov008_02156ca4 kind:function(arm,size=0x10) addr:0x02156ca4
 func_ov008_02156cb4 kind:function(arm,size=0xd8) addr:0x02156cb4
 func_ov008_02156d8c kind:function(arm,size=0x3c) addr:0x02156d8c
@@ -1507,7 +1507,7 @@ data_ov008_021fd148 kind:bss addr:0x021fd148
 gCardListMasks kind:bss addr:0x021fd18c
 gCardListSortModes kind:bss addr:0x021fd190
 data_ov008_021fd19c kind:bss addr:0x021fd19c
-data_ov008_021fd1a8 kind:bss addr:0x021fd1a8
+gCardListFilters kind:bss addr:0x021fd1a8
 data_ov008_021fd1aa kind:bss addr:0x021fd1aa
 data_ov008_021fd1ac kind:bss addr:0x021fd1ac
 data_ov008_021fd1ae kind:bss addr:0x021fd1ae

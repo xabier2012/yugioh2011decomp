@@ -1947,6 +1947,15 @@ Add `--melonds C:/tools/melonDS.exe` to check the edited English list,
 the first two selected titles and the first four rows after switching
 to ABC. The acquisition flag with zero copies is an ARM-only control.
 
+For the [view of missing cards](formats/cards.md#show-only-missing-cards-in-a-booster),
+use the same command with `--missing-only`. The ARM check compares
+the 11 visible rows against the original frame and ABC sequences with
+acquired cards removed. It checks the source and filtered counts, all
+five list buffers, both copy paths, zero copies of a previously acquired
+card and a complete booster. A Normal Monster filter narrows the sample
+to one missing card or two acquired cards on the complete profile.
+The optional melonDS run uses the 42-card profile.
+
 ## Check the All Cards order
 
 For the [English row swap](formats/cards.md#change-the-order-in-all-cards),

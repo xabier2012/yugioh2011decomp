@@ -1464,6 +1464,35 @@ enabled for booster lists. The [ARM check](../testing.md#check-the-all-cards-ord
 also compares all 50 rows of pack 32 before and after the edit.
 Restore `SORT_BY_FRAME` and run `ninja mod sha1`.
 
+### Show only missing cards in a booster
+
+Set `CARD_LIST_MISSING_ONLY` to `TRUE` in
+[card_list_filter.c](../../src/ov008/card_list_filter.c).
+Leave the other list options at their defaults. Use an original
+build in `build/eur` as the control.
+
+```sh
+ninja mod
+python tools/check_booster_order.py build/eur build/eur/mod --missing-only --melonds C:/tools/melonDS.exe
+```
+
+Open **Duelist Menu → Card List → RISE OF DESTINY**. The test unlocks
+this list in a temporary English profile with 42 of its 53 cards
+acquired. In frame order the first two rows are Woodborg Inpachi and
+A-Team: Trap Disposal Unit. The list omits Harpie Girl. Switch to
+**ABC** to sort the same 11 missing cards by name.
+
+The game first applies the player's filters. The option then copies
+only cards never acquired into the visible list. If the current result
+has no missing cards, it stays intact. A complete booster still shows
+all 53 cards in this example. With the Normal Monster filter active,
+it shows the two matching monsters instead.
+
+`Card_WasAcquired` checks acquisition history. Using up the last copy
+does not put a card back on the missing list. The [ARM check](../testing.md#check-missing-cards-in-a-booster)
+covers that case, the complete booster and All Cards. Restore
+`FALSE` and run `ninja mod sha1`.
+
 ### Show missing cards first in a booster
 
 Set `CARD_LIST_MISSING_FIRST` to `TRUE` in

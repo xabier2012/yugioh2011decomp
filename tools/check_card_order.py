@@ -66,7 +66,7 @@ def check_order(link, save, ranks, expected, frame, *, frame_mask=0x8002):
     expect("before sorting", rows(records), [(cid, 1) for cid in sorted(expected)])
 
     # Disable the list filters so every acquired card stays visible.
-    cpu.mem_write(menu.addr["data_ov008_021fd1a8"], b"\xff" * 14)
+    cpu.mem_write(menu.addr["gCardListFilters"], b"\xff" * 14)
     visible = CONTEXT + 0x16D18
     # Exercise both pure name order and the frame-first comparison used at entry.
     for mode, mask, order in ((0, 1, expected), (1, frame_mask, frame)):
@@ -84,7 +84,7 @@ def initial_rows(link, save, ranks, pack, mode):
     menu = prepare_menu(link, save, ranks)
     cpu = menu.cpu
     modes = menu.addr["gCardListSortModes"]
-    filters = menu.addr["data_ov008_021fd1a8"]
+    filters = menu.addr["gCardListFilters"]
     cpu.mem_write(modes, struct.pack("<5h", *([2] * 5)))
     cpu.mem_write(filters, b"\x22" * 70)
     before = cpu.mem_read(menu.profile, PROFILE_SIZE)
@@ -180,7 +180,7 @@ def check_spells(link, mod, save, *, tap_clear=False):
     menu = prepare_menu(mod, save, ranks)
     cpu = menu.cpu
     context = menu.addr["data_ov008_021fe2c4"]
-    filters = menu.addr["data_ov008_021fd1a8"]
+    filters = menu.addr["gCardListFilters"]
     before = cpu.mem_read(menu.profile, PROFILE_SIZE)
     cpu.mem_write(filters, b"\x22" * 70)
     expect("open All Cards", menu.call("CardList_InitView", context, 0, thumb=False, limit=8000000), 1)
@@ -199,7 +199,7 @@ def check_spells(link, mod, save, *, tap_clear=False):
         expect("visible cards", rows, expected)
         # An extra trap distinguishes spells alone from the combined spell/trap filter.
         expect("trap frame", menu.call("Card_GetFrame", 4335), 8)
-        expect("trap eligibility", menu.call("func_ov008_0215693c", 0, 4335, thumb=False), int(frame == -1))
+        expect("trap eligibility", menu.call("CardList_MatchesFilters", 0, 4335, thumb=False), int(frame == -1))
         expect("unchanged profile", cpu.mem_read(menu.profile, PROFILE_SIZE) == before, True)
 
     view = menu.addr["data_ov008_0221bc1c"]
@@ -279,7 +279,7 @@ def row_names(screen):
     return tuple(name(y) for y in range(232, 329, 32))
 
 
-def play(root, *, initial_abc=False, spells=False, tap_clear=False, frame_cid=False, missing_first=False, language="EN"):
+def play(root, *, initial_abc=False, spells=False, tap_clear=False, frame_cid=False, booster=None, language="EN"):
     from check_melonds_exchange import STEPS, STORY, press
     from check_melonds_purchase import HELP, TITLE
     from check_melonds_shop import tap_screen
@@ -299,15 +299,22 @@ def play(root, *, initial_abc=False, spells=False, tap_clear=False, frame_cid=Fa
         ("Card List", HELP, 0x24858D3E if spanish else 0xE03CB2ED, "A"),
         ("All Cards", TITLE, 0xEB6E5BB5 if spanish else 0xDF67C575, "A"),
     ]
-    if missing_first:
+    if booster:
         frame_title = 0x77FDF3A1
-        frame = (0xD4F6D24F, 0x2C316ACB, 0xBE55BD3C, 0xA591C847)
-        abc = (0x9587035A, 0xBE55BD3C, 0x3E6C6932, 0xADB84FB4)
+        woodborg, harpie, trap_unit, astral, chain = 0xD4F6D24F, 0x2C316ACB, 0xBE55BD3C, 0x9587035A, 0x1A4F4938
+        if booster == "missing-only":
+            frame = (woodborg, trap_unit, astral, chain)
+            abc = (astral, trap_unit, chain, 0x84421A3D)
+            second_title = 0x6183AC1F  # A-Team: Trap Disposal Unit
+        else:
+            frame = (woodborg, harpie, trap_unit, 0xA591C847)
+            abc = (astral, trap_unit, 0x3E6C6932, 0xADB84FB4)
+            second_title = 0x0EAA8FD5  # Harpie Girl
         steps[-1] = ("All Cards", TITLE, 0xDF67C575, "Down")
         steps.extend([
             ("RISE", TITLE, 0xD40262D9, "A"),
             ("frame order", TITLE, 0x6F1FBD98, (112, 81)),
-            ("Harpie Girl", TITLE, 0x0EAA8FD5, (40, 14)),
+            ("second booster card", TITLE, second_title, (40, 14)),
             ("sort menu", (32, 223, 52, 241), 0xA3192279, (42, 39)),
             ("ABC order", TITLE, 0x69FD3686, None),
         ])
@@ -373,7 +380,7 @@ def play(root, *, initial_abc=False, spells=False, tap_clear=False, frame_cid=Fa
             return
         if name in ("Continue", "Story", "Duelist Menu", "All Cards", "RISE"):
             time.sleep(1.3)
-        if name in ("frame order", "Harpie Girl"):
+        if name in ("frame order", "second booster card"):
             expect(name, row_names(screen), frame)
         if name == "spells only":
             expect(name, row_names(screen), (BREEDING, INCUBATOR, SCATTER, EMPTY_ROW))

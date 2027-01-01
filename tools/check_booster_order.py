@@ -1,4 +1,4 @@
-"""Check missing cards first within each frame in the RISE OF DESTINY list."""
+"""Check missing card order and filtering in the RISE OF DESTINY list."""
 
 import argparse
 import struct
@@ -31,7 +31,7 @@ def collection(link, data):
     return bytes(save), {ids[i] for i in acquired}, next(i for i in acquired if ids[i] == HARPIE)
 
 
-def sorted_rows(link, save, ranks, pack, *, spent=None):
+def sorted_rows(link, save, ranks, pack, *, spent=None, normals=False):
     menu = prepare_menu(link, save, ranks)
     cpu = menu.cpu
     if spent is not None:
@@ -43,7 +43,14 @@ def sorted_rows(link, save, ranks, pack, *, spent=None):
     before = cpu.mem_read(menu.profile, PROFILE_SIZE)
     expect("open list", menu.call("CardList_InitView", CONTEXT, pack, thumb=False, limit=8000000), 1)
 
+    if normals:
+        menu.call("CardList_SetFilter", CONTEXT, 0, 1, 0, thumb=False)
+        expect("filter normals", menu.call("CardList_SortVisibleRows", CONTEXT, 0, thumb=False), 1)
+
     def rows():
+        if pack == RISE:
+            expect("source count", int.from_bytes(cpu.mem_read(CONTEXT + 0x12948, 2), "little"), 53)
+            expect("filtered count", int.from_bytes(cpu.mem_read(CONTEXT + 0x1D460, 2), "little"), 2 if normals else 53)
         count, = struct.unpack("<H", cpu.mem_read(CONTEXT + 0x1D46A, 2))
         return list(struct.iter_unpack("<HBx", cpu.mem_read(CONTEXT + 0x16D18, count * 4)))
 
@@ -55,7 +62,60 @@ def sorted_rows(link, save, ranks, pack, *, spent=None):
     return frame, abc
 
 
-def check(link, mod):
+def check_buffers(link, save, ranks):
+    """Cover both copy sources and every list slot with distinct rows and padding."""
+    menu = prepare_menu(link, save, ranks)
+    cpu = menu.cpu
+    menu.call("func_ov008_0214c840", 0, thumb=False)
+    slots = (
+        (0xDA00, 0x129D0, 0x16D18, 4306),
+        (0x11D48, 0x1B060, 0x1B460, 256),
+        (0x12148, 0x1BC60, 0x1BE60, 128),
+        (0x12348, 0x1C260, 0x1C460, 128),
+        (0x12548, 0x1C860, 0x1CC60, 256),
+    )
+    cpu.mem_write(CONTEXT + 0xD9FC, struct.pack("<I", 1))
+    for slot, (source, filtered, visible, capacity) in enumerate(slots):
+        cpu.mem_write(menu.addr["gCardListFilters"] + slot * 14, b"\xff" * 14)
+        cpu.mem_write(CONTEXT + 0x12948 + 2 * slot, struct.pack("<H", 2))
+        rows = struct.pack("<HBBHBB", HARPIE, 1, 0xAA, WOODBORG, 0, 0xBB)
+        source_rows = rows + b"\x11" * (4 * capacity - len(rows))
+        cpu.mem_write(CONTEXT + source, source_rows)
+        cpu.mem_write(CONTEXT + filtered, b"\x55" * (4 * capacity))
+        expect("filter rows", menu.call("CardList_FilterRows", CONTEXT, slot, thumb=False), 1)
+        result = cpu.mem_read(CONTEXT + filtered, 4 * capacity)
+        expect("filtered columns", result[:8], struct.pack("<HBBHBB", HARPIE, 1, 0x55, WOODBORG, 0, 0x55))
+        for use_filter, want in ((0, source_rows), (1, result)):
+            expect("copy rows", menu.call("CardList_CopyVisibleRows", CONTEXT, slot, use_filter, thumb=False), 1)
+            compact = use_filter and slot == 0
+            count = int.from_bytes(cpu.mem_read(CONTEXT + 0x1D46A + 2 * slot, 2), "little")
+            expect("visible count", count, 1 if compact else 2)
+            expected = want[4:8] + want[4:] if compact else want
+            expect("copy capacity", cpu.mem_read(CONTEXT + visible, 4 * capacity) == expected, True)
+
+
+def check_missing(link, mod, data, save, acquired, harpie, original, abc):
+    ranks = data["card_sort_e.bin"]
+    expected = tuple([row for row in rows if row[0] not in acquired] for rows in (original, abc))
+    expect("missing count", len(expected[0]), 11)
+    expect("first two missing", expected[0][:2], [(WOODBORG, 0), (6202, 0)])
+    expect("missing frames and ABC", sorted_rows(mod, save, ranks, RISE), expected)
+    expect("spent card stays hidden", sorted_rows(mod, save, ranks, RISE, spent=harpie), expected)
+    expect("All Cards", sorted_rows(mod, save, ranks, 0), sorted_rows(link, save, ranks, 0))
+
+    full = cartridge(link, members(data["card_pack.bin"], RISE))
+    baseline = sorted_rows(link, full, ranks, RISE)
+    expect("complete booster", len(baseline[0]), 53)
+    expect("keep all when complete", sorted_rows(mod, full, ranks, RISE), baseline)
+    normals = [(HARPIE, 1), (WOODBORG, 1)]
+    expect("retain active filter", sorted_rows(mod, full, ranks, RISE, normals=True), (normals, normals))
+    expect("one missing Normal Monster", sorted_rows(mod, save, ranks, RISE, normals=True),
+           ([(WOODBORG, 0)], [(WOODBORG, 0)]))
+    check_buffers(mod, save, ranks)
+    print("Booster ARM OK: 11 missing cards, spent copy, complete pack, frame filter, ABC and all five slots")
+
+
+def check(link, mod, *, missing_only=False):
     data = tables(link / "yugioh2011_eur.nds")
     expect("unchanged card tables", tables(mod / "yugioh2011_eur.nds") == data, True)
     ranks = data["card_sort_e.bin"]
@@ -64,6 +124,9 @@ def check(link, mod):
     expect("pack size", len(original), 53)
     expect("first two", original[:2], [(HARPIE, 1), (WOODBORG, 0)])
     expect("acquired cards", {cid for cid, copies in original if copies}, acquired)
+    if missing_only:
+        check_missing(link, mod, data, save, acquired, harpie, original, abc)
+        return save
     menu = prepare_menu(link, save, ranks)
     frames = {cid: menu.call("Card_GetFrame", cid) for cid, _ in original}
     # Keep the original frame sequence and preserve the original order in each subgroup.
@@ -87,15 +150,16 @@ def main():
     parser.add_argument("link", type=Path)
     parser.add_argument("mod", type=Path)
     parser.add_argument("--melonds", type=Path, help="also open RISE OF DESTINY in Windows melonDS 1.1")
+    parser.add_argument("--missing-only", action="store_true", help="show only cards never acquired")
     args = parser.parse_args()
-    save = check(args.link, args.mod)
+    save = check(args.link, args.mod, missing_only=args.missing_only)
     if args.melonds:
         from check_melonds_exchange import field_session
 
         rom = args.mod / "yugioh2011_eur.nds"
         with field_session(args.melonds, args.link, save, trade=True, resume=True, rom=rom) as (_, root, _):
-            play(root, missing_first=True)
-        print("Booster melonDS OK: Woodborg Inpachi, Harpie Girl and ABC order")
+            play(root, booster="missing-only" if args.missing_only else "missing-first")
+        print("Booster melonDS OK: first two titles and ABC order")
 
 
 if __name__ == "__main__":

@@ -1391,7 +1391,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     crosses frames and changes only ABC order in this list. Overlay 8
     also links [initial sort selection](formats/cards.md#open-all-cards-in-abc-order),
     [frame tie-breaking](formats/cards.md#break-frame-ties-by-cid),
-    [missing cards first in a booster](formats/cards.md#show-missing-cards-first-in-a-booster)
+    [missing cards first in a booster](formats/cards.md#show-missing-cards-first-in-a-booster),
+    [a missing-only view](formats/cards.md#show-only-missing-cards-in-a-booster)
     and [list filters](formats/cards.md#open-all-cards-with-spells-only)
     from C. An optional [title tap](formats/cards.md#tap-the-title-to-clear-filters)
     clears filters in All Cards. The [password refusal checks](testing.md#check-a-password-purchase)

@@ -478,11 +478,11 @@ def test_overlay_three_growth_moves_data_and_descendants_only():
 @pytest.mark.parametrize("variant, table_delta", [("shift-ov003", 0), ("shift-ov005", 64)])
 def test_duel_table_checks_site_and_target_independently(variant, table_delta):
     layout = expected_layout(variant, {"ov003": (), "ov005": ()})
-    address = 0x023914B8
+    address = 0x02391590
     original = bytearray(0x0239A114 - address)
     struct.pack_into("<II", original, 0, 0x0224A115, 0x022C5901)
     shifted = bytearray(table_delta) + original
-    with pytest.raises(SystemExit, match="ov005 table 0x023914bc"):
+    with pytest.raises(SystemExit, match="ov005 table 0x02391594"):
         check_callbacks("ov005", address, original, shifted, layout)
     struct.pack_into("<I", shifted, table_delta + 4, 0x022C5941)
     check_callbacks("ov005", address, original, shifted, layout)

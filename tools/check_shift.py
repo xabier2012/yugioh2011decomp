@@ -10,6 +10,8 @@ from pathlib import Path
 
 from fix_header_crc import HEADER_CRC, SECURE_AREA_CRC, crc16, secure_crc
 
+AI_TEXT_END = 0x02391590
+
 # Original addresses, independent of the generated layouts and output maps.
 INSERTIONS = {
     "shift": {
@@ -1738,7 +1740,7 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
         check(f"{module} stage terminator", word(shifted, end - start + layout.offset(module, end)), 0)
 
     # These .rodata ranges contain word-aligned Thumb entry points with bit 0 set.
-    tables = {"ov003": (0x0226C210, 0x0228F884), "ov005": (0x023914B8, 0x0239A114)}
+    tables = {"ov003": (0x0226C210, 0x0228F884), "ov005": (AI_TEXT_END, 0x0239A114)}
     if module in tables:
         for address in range(*tables[module], 4):
             target = word(original, address - start)
@@ -1746,7 +1748,7 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
                 continue
             if 0x02141700 <= target < 0x0226C210:
                 owner = "ov003"
-            elif 0x022C5900 <= target < 0x023914B8:
+            elif 0x022C5900 <= target < AI_TEXT_END:
                 owner = "ov005"
             else:
                 continue
@@ -2257,6 +2259,7 @@ def check_ai_turn_calls(original, image, growth, records=None, *, base_delta=0, 
 
 
 AI_LIST_CALL_COUNTS = {
+    0x023914B8: 1,
     0x022CC6B4: 13, 0x022CC6E0: 5, 0x022CC6EC: 1,
     0x022DA6EC: 2, 0x022DA7A8: 13, 0x022DBF2C: 43,
     0x022DC804: 218, 0x022DC814: 2, 0x022DC82C: 21, 0x022DC848: 11, 0x022DC858: 17,
@@ -2365,7 +2368,7 @@ def check_ai_rules(start, image, records, tables=AI_TABLES):
     for base, count in tables:
         for site in range(base + 4, base + 8 * count, 8):
             callback = word(image, site - start)
-            if not (start <= callback < 0x023914B8 and callback & 1):
+            if not (start <= callback < AI_TEXT_END and callback & 1):
                 sys.exit(f"ov005 rule {site:#010x}: invalid Thumb callback")
             if records.get(site) != ("load", callback, "overlay(5)"):
                 sys.exit(f"ov005 rule {site:#010x}: expected pointer to {callback:#010x}")
@@ -2447,9 +2450,15 @@ def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
     elif module == "ov005":
         check_ai_rules(start, original, frame_records)
         check_ai_turn_calls(original, original, 0, frame_records)
-        text = original[:0x023914B8 - start]
+        text = original[:AI_TEXT_END - start]
         check_summon_crossings(start, text, frame_records)
         check_thumb_call_counts(start, text, frame_records, AI_LIST_CALL_COUNTS, "overlay(5)")
+        # The last function used to be classified as read-only data, hiding all seven calls.
+        tail = text[0x023914B8 - start:]
+        check_thumb_call_counts(0x023914B8, tail, frame_records, {0x021B25D4: 1, 0x0219C98C: 3}, "overlay(3)")
+        check_thumb_call_counts(0x023914B8, tail, frame_records, {
+            0x0202ABB8: 1, 0x02029E60: 1, 0x02022FC8: 1,
+        }, "main")
         check_thumb_call_counts(start, text, frame_records, {
             0x021A1238: 3, 0x021A1268: 1, 0x021A1430: 156, 0x021A1460: 1, 0x021A14B4: 18,
             0x021ABFA8: 23, 0x021AD334: 15, 0x021AD380: 22, 0x021AD3C8: 15,

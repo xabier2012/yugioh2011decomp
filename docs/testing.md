@@ -549,6 +549,11 @@ For [target damage](shift.md#choose-a-defender-by-damage), run
 `python tools/check_attack_target.py build/eur/mod --fixed-deal --target-damage`.
 Remove `--target-damage` for the control. Check that the same two
 forecasts reach the comparator and the exclusion mask stays zero.
+For the [minimum advantage](shift.md#set-a-minimum-damage-advantage),
+replace `--target-damage` with `--target-min-gain 1100` or
+`--target-min-gain 1101` to match the build. Append
+`--melonds C:/tools/melonDS.exe` to check the fixed turn on screen.
+The two builds leave 6600 and 7700 LP respectively.
 
 For [AI attack targets](shift.md#choose-the-defender-for-an-ai-attack),
 run `python tools/check_attack_target.py build/eur`. Pass

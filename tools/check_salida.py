@@ -26,7 +26,7 @@ from check_fusion_choice import (
 from check_fusion_reply import TRUNADE, check_reply, reply_files
 from check_future_fusion import PROMPT, check_ai_placement, check_summon
 from check_last_turn import answer_prompt, instance
-from check_shift import destination, overlays, word
+from check_shift import AI_TEXT_END, destination, overlays, word
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_SP
 
@@ -141,7 +141,7 @@ def check_effect_calls(root, rom, addr, require_materials, avoid_field):
     start = overlays(rom)["ov005"][1]
     delta = start - 0x022C5900
     targets = {0x023108D8: addr["DuelAI_EvaluateEffectMode"], 0x02310904: addr["DuelAI_CheckEffectMode"]}
-    expect("resized effect unit", tuple(targets.values()), (0x023914B8 + delta, 0x023914E4 + delta))
+    expect("resized effect unit", tuple(targets.values()), (AI_TEXT_END + delta, AI_TEXT_END + 0x2C + delta))
     growth = addr["gDuelAIMainRules"] - (0x023945DC + delta)
     expect("effect code growth", growth, 340 if avoid_field else 288 if require_materials else 108)
     calls = dict.fromkeys(targets, 0)
@@ -296,7 +296,7 @@ def check_target_calls(root, rom, addr, moved, cap, distinct):
     start = overlays(rom)["ov005"][1]
     delta = addr["DuelAI_StepEffectCheck"] - 0x023683E8
     target = addr["DuelAI_SearchEffectTargets"]
-    tail = 0x023914B8 + delta
+    tail = AI_TEXT_END + delta
     search_start = tail + (0x200 if cap else 0)
     if distinct:
         # The selector grows by a different amount from the optional count cap.

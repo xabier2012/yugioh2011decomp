@@ -1686,7 +1686,7 @@ This list covers those paths only.
 ## Overlay 5 AI list calls
 
 The six list helpers have 190 Thumb BL callers in the original code
-up to 0x023914B8. Decoding the branches and comparing their targets
+up to 0x02391590. Decoding the branches and comparing their targets
 with the overlay 5 relocation records exposed 54 missing calls.
 
 | Destination | Address | Calls | Restored |
@@ -2241,8 +2241,8 @@ are 0x0235164E and 0x023831FA. Both calls to the preview at
 0x023516A4 and 0x02351A9A already have records.
 
 The [Call of the Haunted edit](shift.md#skip-one-revival-in-the-ai-preview)
-grows the preview by 12 bytes. The two entries move to 0x023914B8
-and 0x023914CC. Check all five calls against the linked addresses.
+grows the preview by 12 bytes. The two entries move to 0x02391590
+and 0x023915A4. Check all five calls against the linked addresses.
 
 ### AI field score refresh
 
@@ -2260,7 +2260,7 @@ with the work area changes the relocations.
 Add overlay 5 `thumb_call` records at 0x0232FB70 and 0x023795EA
 targeting 0x023830F4. The preceding instructions pass 1 and 0.
 The [higher score edit](shift.md#keep-the-higher-field-score-after-one-pass)
-adds 32 bytes and moves the function to 0x023914B8. Verify all
+adds 32 bytes and moves the function to 0x02391590. Verify all
 15 calls, including the ones at +0x10 in both readers.
 
 ### AI field score readers
@@ -2280,7 +2280,7 @@ as `thumb_call` records in overlay 5. The latter four sites are
 
 The [score edit](shift.md#treat-small-positive-field-scores-as-neutral)
 grows the first function by 16 bytes. The mod link moves the two
-entries to 0x023914B8 and 0x023914F8. Both field tests decode all
+entries to 0x02391590 and 0x023915D0. Both field tests decode all
 239 primary and 12 secondary calls against the linked addresses.
 
 ### AI attribute ranking and preferences
@@ -2762,8 +2762,8 @@ Growing the unit in place broke the opening duel. In a mod link,
 [move this unit](../tools/link_layout.py) to the end of the overlay's
 code when its size changes. Reserve its original span to preserve
 other relative calls. The [hand condition](shift.md#wait-for-future-fusion-in-the-same-hand)
-adds 44 bytes to the unit. Its entries move to 0x023914B8 and
-0x023914E4, and the rule tables move by 108 bytes.
+adds 44 bytes to the unit. Its entries move to 0x02391590 and
+0x023915BC, and the rule tables move by 108 bytes.
 [The deal check](../tools/check_salida.py) decodes all 77 linked
 calls and checks 42 callback pointers against the new entry points.
 
@@ -2793,7 +2793,7 @@ with owner `overlay(5)`.
 
 The eleventh mask call at 0x023532C2 was already recorded.
 The [Falcon edit](shift.md#let-prime-material-falcon-check-its-zone) grows the callback
-from 144 to 152 bytes and moves it to 0x023914B8 in the mod link.
+from 144 to 152 bytes and moves it to 0x02391590 in the mod link.
 Check both table pointers and locate the outgoing calls by destination.
 
 ### Field score difference in overlay 5
@@ -2851,7 +2851,7 @@ the old address 0x0235A6A8 during a battle against a defender.
 [Move resized units](../tools/link_layout.py) to the end of the code
 and reserve 0x1FC bytes for the result helpers and 0x9C for the preview.
 The [Idol edit](shift.md#value-one-direct-attack-in-the-ai-preview)
-moves the preview to 0x023914B8 and grows it from 156 to 240 bytes.
+moves the preview to 0x02391590 and grows it from 156 to 240 bytes.
 The [ARM check](../tools/check_battle_preview.py) decodes all twelve
 calls to the preview and exercises the defender path.
 
@@ -3493,7 +3493,7 @@ The stock linker layout masks 46 missing Thumb calls to 0x02307A60.
 They still reach the old address when
 [the attacker selector](shift.md#pass-instead-of-attacking-with-one-monster)
 moves to the end of overlay 5. Scan halfwords in the original overlay
-from 0x022C5900 to 0x023914B8. For each pair matching
+from 0x022C5900 to 0x02391590. For each pair matching
 `word & 0xF800F800 == 0xF800F000`, decode the Thumb BL displacement
 and keep calls to 0x02307A60. The 65 sites include 19 existing records.
 For each remaining address below, insert
@@ -3802,7 +3802,7 @@ Use the normal `func_ov005_XXXXXXXX` names with lowercase addresses.
 | 0x0235A6A8 | 0x5C | 0x0235A6FA |
 
 To reproduce the inventory, decode Thumb BL pairs every two bytes
-from 0x022C5900 to 0x023914B8 in the decompressed BYYP overlay.
+from 0x022C5900 to 0x02391590 in the decompressed BYYP overlay.
 Keep internal calls with exactly one endpoint below 0x0230EA28.
 [The scanner](../tools/check_shift.py) finds 4,875 such calls to
 430 targets. Merge missing records in address order using this form.
@@ -3932,6 +3932,36 @@ but left its target in place. Without the record the branch landed
 at 0x021B9ED0. The [waiver](shift.md#waive-the-cost-of-card-of-sanctity)
 keeps the original 84-byte footprint. Other crossings in the overlay
 still need separate checks before growing the function.
+
+## Overlay 5 final Thumb function
+
+The original Thumb BL at 0x0238F528 and the pointer at 0x02388390
+(0x023914B9) both reach 0x023914B8. The push of r1–r7 and LR pairs
+with a pop of r1–r7 and PC at 0x02391582. The last three words at
+0x02391584–0x0239158F belong to its literal pool. Treating this
+function as read-only data left the branch pointing at the first
+resized unit appended to the code, even when the base ROM matched.
+
+Move the code boundary in `ov005/delinks.txt` to 0x02391590 and
+replace the odd data symbol with a 0xD8-byte Thumb function in
+`symbols.txt`. Keep the pointer and the loads at 0x02391588 and
+0x0239158C. Add the following Thumb calls in `relocs.txt`.
+
+| Original site | Target | Module |
+| --- | --- | --- |
+| 0x0238F528 | 0x023914B8 | Overlay 5 |
+| 0x023914C2 | Duel_ShouldRevealHand | Overlay 3 |
+| 0x023914E8 | Card_GetRace | Main |
+| 0x0239152A | Card_GetInternalIdBit15 | Main |
+| 0x02391538 | Card_IsSpell | Main |
+| 0x02391544, 0x02391550, 0x02391568 | Duel_RandomBelow | Overlay 3 |
+
+Decode the original and linked BL pairs for `shift-ov003`,
+`shift-ov005` and the [damage threshold edit](shift.md#set-a-minimum-damage-advantage).
+Compare destinations with the link map. Only the calls at 0x022F2828,
+0x022F3968 and 0x02371A94 should target the moved comparator in that edit.
+The new boundary moves appended code by 216 bytes. It leaves the
+original rule tables in place in the unedited build.
 
 ## Build settings that differ from zeldaret/ph
 

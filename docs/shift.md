@@ -5754,7 +5754,7 @@ With two rows, selecting both succeeds across two updates. If the
 chooser stops after one, the retry fails even with the original code.
 Omitting `--strict-retry` on this build must fail the one-row check.
 
-With either minimum alone, the search moves to 0x023914B8 and the
+With either minimum alone, the search moves to 0x02391590 and the
 main rules to 0x023947D0. With 14 and strict retries the rules start
 at 0x023947BC. The step stays at 0x023683E8. The test checks the
 [three calls](dsd_fixes.md#target-search-calls-in-overlay-5) in each link.
@@ -5830,7 +5830,7 @@ The hit test also requires the exact Swarm of Locusts message and
 the player's banished card.
 
 The fixed guess grows the target search from 468 to 500 bytes and
-moves it to 0x023914B8. The extended main table moves from 0x023945DC
+moves it to 0x02391590. The extended main table moves from 0x023945DC
 to 0x023947D0. Restore both switches to zero, the two story reads
 and the original configure options. With a stock configuration run
 `python tools/configure.py eur`, then `ninja sha1 mod pac-sha1`.
@@ -5881,8 +5881,8 @@ fails both times. Jurrac Velo leaves the hand on update 179 instead
 of 177. The replay also changes the row in memory and checks both
 sides and the original unconditional rule at index 50.
 
-In these builds the target search moves to 0x023914B8. The 56-byte
-callback follows it at 0x0239168C. The table starts at 0x023947E8. Restore the
+In these builds the target search moves to 0x02391590. The 56-byte
+callback follows it at 0x02391764. The table starts at 0x023947E8. Restore the
 switch to zero, the story reads and the original configure options.
 Run `ninja sha1 mod pac-sha1`.
 
@@ -5928,7 +5928,7 @@ guess. The separate scope check substitutes the row in memory and keeps
 the same participant, cards and random state. It also checks the other
 side, a different mode, a four-player setup and other mode 77 effects.
 
-The filtered build moves the 552-byte search to 0x023914B8 and the
+The filtered build moves the 552-byte search to 0x02391590 and the
 extended rule table to 0x02394804. Restore the row, guess and rule
 to zero, restore both story reads and reconfigure without the deck edit.
 Run `ninja sha1 mod pac-sha1`.
@@ -6041,7 +6041,7 @@ Dropping `--prefer-dino` on the edited build must fail on the declared
 ID. Dropping `--threshold 25` must fail at 20 cards.
 
 The preference grows the search from 468 to 560 bytes and moves it
-to 0x023914B8. The main rules move to 0x0239480C. The threshold
+to 0x02391590. The main rules move to 0x0239480C. The threshold
 change keeps the 36-byte callback in place. Restore 20 and 0, run
 `ninja sha1 mod`, then `python tools/check_oath.py build/eur/mod`.
 
@@ -7290,7 +7290,7 @@ To try the two overlay edits together, leave only the keep option
 enabled here and apply the AI threshold of 25 and preferred ID 8563.
 Run `ninja mod` and
 `python tools/check_oath.py build/eur/mod --keep-miss --threshold 25 --prefer-dino`.
-The AI search now starts at 0x02391558.
+The AI search now starts at 0x02391630.
 
 Restore both resolution switches to 0 and the AI settings to 20
 and 0. Run `ninja sha1 mod` and `python tools/check_oath.py build/eur/mod`.
@@ -7514,9 +7514,9 @@ python tools/check_salida.py build/eur/mod --flexible-cap 1 --strict-retry
 ```
 
 With cap 1 the three [selection functions](code_progress.md#multiple-targets)
-move together to 0x023914B8. Their original 500-byte span stays
+move together to 0x02391590. Their original 500-byte span stays
 reserved. The new unit takes 512 bytes and moves the main rules to
-0x023947DC. With strict retries too, the search follows at 0x023916B8
+0x023947DC. With strict retries too, the search follows at 0x02391790
 and the rules start at 0x023949A0. The test decodes the three incoming
 search calls and the four calls to the single and multiple selectors.
 
@@ -7641,7 +7641,7 @@ The second ARM run transfers an existing card in memory after update
 64. The eleven cards in hand stay identical. Separate callback checks
 keep the decks fixed and vary the slot, owner and side flip. They cover
 an unrelated monster, a spell zone and a second qualifying recipe.
-The switch moves the effect mode unit to 0x023914B8 and the main rule
+The switch moves the effect mode unit to 0x02391590 and the main rule
 table to 0x02394730, a shift of 340 bytes. The step at 0x023683E8
 stays in place.
 
@@ -9785,7 +9785,7 @@ without playing a card. With Dino, Guaiba and Protops on the field,
 full comparison alone chooses Guaiba on turn 4 and leaves 2900 LP and
 an extra Dino. The damage preference chooses Protops, leaving 2800 LP
 and no extra Dino. Guaiba's extra term remains 2300 in both builds.
-The comparator grows from 0x604 to 0x630 bytes and moves to 0x023914B8.
+The comparator grows from 0x604 to 0x630 bytes and moves to 0x02391590.
 
 In melonDS the edited build showed Protops attacking Skull Servant
 for 1500, then Dino and Guaiba each hitting directly for 1700.
@@ -9836,7 +9836,7 @@ the incumbent Guaiba stays ahead. A higher attacker rank can reject
 the candidate before the sum. In the Guaiba versus Dino control,
 ranks 1–3 reject Guaiba unless bit 29 is set.
 
-With the two options enabled, the planner moves to 0x023918EC and
+With the two options enabled, the planner moves to 0x023919C4 and
 its step grows from 0x336 to 0x38C bytes. The comparator at 0x022F1C44
 keeps the original scoring rules.
 
@@ -10155,9 +10155,43 @@ Excluding both leaves an empty candidate mask. The forced search
 still tries the first legal monster, Gilasaurus. The ordinary search
 goes straight to its final check.
 
-In the edited build the comparator moves to 0x023914B8 and grows
-from 0x604 to 0x644 bytes. In melonDS, Guaiba attacked Skull Servant
-on turn 2. The player had 6600 LP with Gilasaurus still in play.
+In melonDS, Guaiba attacked Skull Servant on turn 2. The player had
+6600 LP with Gilasaurus still in play.
+
+#### Set a minimum damage advantage
+
+Enable `DUEL_AI_TARGET_DAMAGE_FIRST` as [above](#choose-a-defender-by-damage)
+and set `DUEL_AI_TARGET_DAMAGE_MIN_GAIN` in the same file. Use an integer
+from 1 through 2147483647. The default 1 accepts any advantage.
+The comparison uses the absolute difference in predicted damage,
+so reversing the two candidates gives the same winner here.
+Below the minimum, the original score decides.
+
+On the fixed turn 2 field, Skull Servant takes 1400 and Gilasaurus
+takes 300. Only the minimum changes between these runs.
+
+| Minimum | Deciding comparison | Destroyed | Survivor | Player LP |
+| ---: | --- | --- | --- | ---: |
+| 1100 | Damage advantage reaches 1100 | Skull Servant | Gilasaurus | 6600 |
+| 1101 | Total score favors Gilasaurus | Gilasaurus | Skull Servant | 7700 |
+
+```sh
+# Set first turn 0 and seed 44967, enable the switch and set the minimum to 1100.
+ninja mod
+python tools/check_attack_target.py build/eur/mod --fixed-deal --target-min-gain 1100 --melonds C:/tools/melonDS.exe
+# Change only the minimum to 1101.
+ninja mod
+python tools/check_attack_target.py build/eur/mod --fixed-deal --target-min-gain 1101 --melonds C:/tools/melonDS.exe
+# Restore FALSE, minimum 1 and both story reads.
+ninja sha1 mod
+```
+
+Omit `--melonds` and its path for ARM alone. The Windows melonDS 1.1
+check uses a disposable English save, plays the setup and checks
+Guaiba, the LP and both monster zones. The ARM check also varies
+the gain from 1099 through 1102 in both orders with and without
+the forced comparison. Both edited links move the comparator to
+0x02391590 after the [last Thumb function](dsd_fixes.md#overlay-5-final-thumb-function).
 
 #### Choose the defender for an AI attack
 
@@ -10441,7 +10475,7 @@ python tools/check_ai_attributes.py build/eur/mod --prefer-water
 ```
 
 Both runs now choose WATER. The function grows from 204 to 224 bytes
-and moves from 0x023909A4 to 0x023914B8 in the editable link.
+and moves from 0x023909A4 to 0x02391590 in the editable link.
 
 Keep that change. To give Laquari one WIND vote, raise the declared
 bound of `gDuelAIAttributePreferences` from 133 to 134 in

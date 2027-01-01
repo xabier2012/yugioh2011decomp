@@ -12,6 +12,11 @@
 
 // In forced searches, rate two different monster targets by the damage of the same attacker.
 #define DUEL_AI_TARGET_DAMAGE_FIRST FALSE
+// Smaller damage differences fall through to the full score. One accepts any advantage.
+#define DUEL_AI_TARGET_DAMAGE_MIN_GAIN 1
+#if DUEL_AI_TARGET_DAMAGE_MIN_GAIN < 1 || DUEL_AI_TARGET_DAMAGE_MIN_GAIN > 0x7FFFFFFF
+#error DUEL_AI_TARGET_DAMAGE_MIN_GAIN must be a positive signed 32-bit integer
+#endif
 #define CID_PATRICIAN_OF_DARKNESS 0x139C
 
 s32 Duel_CountBits(u32 value);
@@ -139,7 +144,14 @@ BOOL DuelAI_PreferAttackResult(s32 side, DuelAIBattleResult *candidate, DuelAIBa
 #if DUEL_AI_TARGET_DAMAGE_FIRST
     if (option && attacker == oldAttacker && target != oldTarget && target < 5 && oldTarget < 5
         && candidate->outcome && candidate->sides[other].damage != current->sides[other].damage) {
-        return candidate->sides[other].damage > current->sides[other].damage;
+        s32 damage = candidate->sides[other].damage;
+        s32 oldDamage = current->sides[other].damage;
+        // Order signed predictions before subtracting to avoid signed overflow.
+        u32 gain = damage > oldDamage ? (u32)damage - oldDamage : (u32)oldDamage - damage;
+
+        if (gain >= DUEL_AI_TARGET_DAMAGE_MIN_GAIN) {
+            return damage > oldDamage;
+        }
     }
 #endif
 #if DUEL_AI_DAMAGE_FIRST

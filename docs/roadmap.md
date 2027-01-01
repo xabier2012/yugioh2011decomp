@@ -204,7 +204,8 @@ helpers and the full result comparator link from C. The comparator
 can [prefer immediate damage](shift.md#prefer-immediate-battle-damage)
 between attackers facing the same monster. It can also
 [choose between defenders by damage](shift.md#choose-a-defender-by-damage)
-without changing their eligibility. The [battle status filter](shift.md#adjust-the-battle-status-filter)
+without changing their eligibility. A [minimum advantage](shift.md#set-a-minimum-damage-advantage)
+lets the full score decide close calls. The [battle status filter](shift.md#adjust-the-battle-status-filter)
 and its cache now link from C. Find a live attack with a positive
 filter value and recover the evaluator at 0x022DFBA8. Identify the 0x18E5 branch
 in attacker adjustment and recover the

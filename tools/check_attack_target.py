@@ -3,6 +3,7 @@
 import argparse
 import re
 import struct
+import time
 from pathlib import Path
 
 import pac
@@ -14,6 +15,7 @@ from check_field_value import slot
 from check_last_turn import STRIDE, answer_prompt, instance
 from check_replay_decks import Slot
 from check_shift import (
+    AI_TEXT_END,
     AUTO_END,
     GEMINI_END,
     HAND_END,
@@ -124,7 +126,7 @@ def check_calls(m, root, *, preview=False):
         if not size:
             continue
         start = 0x022C5900
-        text = Path("extract/eur/arm9_overlays/ov005.bin").read_bytes()[:0x023914B8 - start]
+        text = Path("extract/eur/arm9_overlays/ov005.bin").read_bytes()[:AI_TEXT_END - start]
         # The builder itself can change size. Compare its outgoing calls
         # by destination instead of assuming their offsets are fixed.
         builder_calls = []
@@ -195,7 +197,7 @@ def card(word):
     return word & 0x3FFF, instance(word)
 
 
-def target_controls(m, before, pair, damage_first, tolerance):
+def target_controls(m, before, pair, minimum_gain, tolerance):
     """Repeat the real forced comparison on copies, changing one input at a time."""
     candidate = RETURN - 0xA00
     current = candidate + 0x30
@@ -203,6 +205,15 @@ def target_controls(m, before, pair, damage_first, tolerance):
     m.cpu.mem_write(0x02000000, before)
     m.cpu.mem_write(candidate, pair[0])
     m.cpu.mem_write(current, pair[1])
+    damage_first = 0 < minimum_gain <= 1100
+    # Keep Gilasaurus ahead on total score and vary only the hit on Skull Servant.
+    for gain in (1, 1099, 1100, 1101, 1102):
+        m.store(candidate + 0x10, 300 + gain)
+        for force in (0, 1):
+            skull = int(force and 0 < minimum_gain <= gain)
+            expect(f"damage gain {gain}, force {force}", m.call(prefer, 1, candidate, current, force), skull)
+            expect(f"reverse gain {gain}, force {force}", m.call(prefer, 1, current, candidate, force), 1 - skull)
+    m.store(candidate + 0x10, 1400)
     expect("normal comparison", m.call(prefer, 1, candidate, current, 0), 0)
     expect("forced comparison", m.call(prefer, 1, candidate, current, 1), int(damage_first))
     expect("reversed defenders", m.call(prefer, 1, current, candidate, 1), int(not damage_first))
@@ -1543,7 +1554,7 @@ def check_attack(m, root, prefer, passes, salida, attack_order, target_damage, t
         ])
         expect("side, option, candidate and incumbent", comparisons,
                [(1, 1, (3, 3, 1400, 2300), (3, 2, 300, 4500))])
-    target, damage = (3, 1400) if prefer or target_damage else (2, 300)
+    target, damage = (3, 1400) if prefer or 0 < target_damage <= 1100 else (2, 300)
     victim = defenders[target]
     expect("attack and target", [entry[1] for entry in m.trace if entry[0] == ANSWER][-2:],
            [(1, 2, 0, 0), (0, target, 0, 11)])
@@ -1567,6 +1578,36 @@ def check_attack(m, root, prefer, passes, salida, attack_order, target_damage, t
     print(f"{root} OK: Guaiba attacked zone {target}, {damage} damage, {8000 - damage} LP")
 
 
+def play_attack(link, emulator, skull):
+    """Check Guaiba, the remaining LP and both defender slots on the fixed English deal."""
+    from check_melonds_shop import duel_session, play, start
+
+    # Select Gilasaurus's Special Summon and Attack Position, summon Skull Servant, end the turn.
+    steps = iter(((17, 113, 178), (4, 175, 177), (4, 141, 138), (4, 103, 121), (9, 154, 178),
+                  (4, 141, 138), (7, 103, 121), (9, 154, 178), (4, 141, 138), (7, 239, 96)))
+    pending = next(steps)
+    summoned = False
+    expected = (0x39C68AFE, 0xB30E17E6, 0x7ACDE3AF) if skull else (0x98FDA62A, 0x62BF1446, 0x7E8FB830)
+
+    def inspect(crc, tap):
+        nonlocal pending, summoned
+        if pending:
+            delay, x, y = pending
+            time.sleep(delay)
+            tap(x, y)
+            pending = next(steps, None)
+            return
+        if crc((0, 0, 180, 18)) == 0x71D7BD6F:
+            summoned = True
+        regions = ((6, 151, 35, 162), (113, 301, 141, 329), (147, 301, 173, 329))
+        if summoned and tuple(map(crc, regions)) == expected:
+            return True
+
+    with duel_session(emulator, link / "yugioh2011_eur.nds", start(link, DECK)) as root:
+        play(root, 9, 0, attack=inspect)
+    print(f"melonDS OK: Guaiba attacked {'Skull Servant, 6600 LP' if skull else 'Gilasaurus, 7700 LP'}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("link", type=Path)
@@ -1578,19 +1619,31 @@ def main():
     choice.add_argument("--prefer-skull", action="store_true")
     choice.add_argument("--status-tolerance", type=int, choices=range(7), default=0,
                         help="expect this DUEL_AI_STATUS_FILTER_TOLERANCE in the battle filter")
-    choice.add_argument("--target-damage", action="store_true", help="compare both targets by immediate damage")
+    choice.add_argument("--target-damage", action="store_const", const=1,
+                        help="prefer any immediate damage advantage")
+    choice.add_argument("--target-min-gain", dest="target_damage", type=int, metavar="N",
+                        help="prefer immediate damage from this advantage onward")
     choice.add_argument("--pass-guaiba", action="store_true", help="expect Narumi to decline Guaiba's attack")
     choice.add_argument("--attack-order", choices=("first", "last", "guaiba", *COMPARE_ALL),
                         help="check turn four attack planning")
     choice.add_argument("--salida", action="store_true", help="check the other shop opponent with the same deck")
     parser.add_argument("--fixed-deal", action="store_true", help="require the first turn and seed from story code")
     parser.add_argument("--save", type=Path, help="also create a new private shop save for a manual emulator check")
+    parser.add_argument("--melonds", type=Path, help="also check the fixed turn two attack in Windows melonDS 1.1")
     args = parser.parse_args()
+    if args.melonds and (not args.fixed_deal or args.summon or args.attack_order or args.salida or args.pass_guaiba):
+        parser.error("--melonds requires --fixed-deal and the turn two attack scenario")
+    if args.target_damage is None:
+        args.target_damage = 0
+    elif not 1 <= args.target_damage <= 0x7FFFFFFF:
+        parser.error("target damage gain must fit in a positive signed 32-bit integer")
     packed_cases = BRONTO_CASES + DOUBLE_CASES + ALTERNATE_CASES
     if args.deck_rom and args.summon not in packed_cases:
         parser.error(f"--deck-rom requires --summon with one of {', '.join(packed_cases)}")
     check(args.link, args.prefer_skull, args.fixed_deal, args.pass_guaiba, args.salida, args.attack_order,
           args.target_damage, args.summon, args.deck_rom, args.status_tolerance)
+    if args.melonds:
+        play_attack(args.link, args.melonds, args.prefer_skull or 0 < args.target_damage <= 1100)
     if args.save:
         from check_melonds_shop import start
 

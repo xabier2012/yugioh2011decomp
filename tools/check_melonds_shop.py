@@ -671,7 +671,8 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
          hint_display=None, banish_target=False, summon_turn=None, deal_order=None, take_double=False, triple=False,
          marker_column=None, hand_repeat=None, marker_min=None, charity_draw=None, charity_text=False,
          charity_keep=1, robo_return=None, charity_min=None, sanctity_hand=None, sanctity_empty=False,
-         starter_card=None, campaign=None, jurassic_hand=None, charity_mixed=None, sanctity_min=None, sanctity_free=False):
+         starter_card=None, campaign=None, jurassic_hand=None, charity_mixed=None, sanctity_min=None, sanctity_free=False,
+         attack=None):
     sanctity_empty = sanctity_empty or sanctity_free
     sanctity = sanctity_free or sanctity_hand is not None or sanctity_min is not None
     duel_row = 1 if salida else 2
@@ -762,7 +763,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                     phase = "Designator opening"
                 if ravine_target:
                     phase = "Ravine deal"
-                if marker_column is not None or charity_draw or robo_return or charity_min or sanctity:
+                if marker_column is not None or charity_draw or robo_return or charity_min or sanctity or attack:
                     phase = "player draw"
                 if starter_card is not None:
                     phase = "starter hand"
@@ -775,6 +776,10 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                 time.sleep(2.5 if charity_keep == 2 or robo_return or charity_min or sanctity else 2)
                 tap_screen(user, hwnd, 223, 148)
                 phase = "Sanctity in hand" if sanctity else "Graceful Charity in hand"
+                if attack:
+                    phase = "attack setup"
+        elif phase == "attack setup":
+            return attack(crc, lambda x, y: tap_screen(user, hwnd, x, y))
         elif phase == "Sanctity in hand":
             if crc((82, 173, 172, 184)) == 0x625382AC and crc((0, 0, 180, 18)) == 0xA4A81A7E:
                 time.sleep(1.6)
@@ -1321,7 +1326,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                 expect("opponent extra deck", crc(EXTRA), EXTRA_CRC[count])
                 return True
 
-    timeout = 270 if collect else 220 if after_win or reply or summon_turn else 155
+    timeout = 270 if collect or attack else 220 if after_win or reply or summon_turn else 155
     if not run_window(root, timeout, inspect):
         if campaign is not None:
             raise SystemExit(f"timeout waiting for {phase} in the campaign check")

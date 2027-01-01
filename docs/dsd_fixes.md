@@ -4108,6 +4108,31 @@ moves the stat callback to 0x0226C210 and grows it from 472 to
 moves by 512. Check the selection literals against the linked
 addresses of `gDuelResponse` and `gDuelState + 0x3100`.
 
+## Effect removal in overlay 3
+
+The command 3 handler calls `Duel_ExpireTurnEffects` at 0x021C1358.
+It walks the effect pool at `gDuelState + 0x26A8`. Removing a node
+can change the field heads, the instance heads at offset 4 in the
+array at `gDuelState + 0x16A8`, and the links at offset 8 of other
+ten-byte nodes.
+
+```sh
+python tools/rename_symbol.py func_ov003_0219f03c Duel_RemoveEffectNode
+python tools/rename_symbol.py func_ov003_0219f110 Duel_ForceRemoveEffectNode
+python tools/rename_symbol.py func_ov003_0219f11c Duel_ClearLinksFromSlot
+python tools/rename_symbol.py func_ov003_0219f2bc Duel_RemoveEffectList
+python tools/rename_symbol.py func_ov003_0219f2e4 Duel_RemoveSlotLinks
+python tools/rename_symbol.py func_ov003_0219f31c Duel_ClearLinksFromKey
+python tools/rename_symbol.py func_ov003_0219f9e0 Duel_ExpireTurnEffects
+```
+
+Link 0x0219F03C–0x0219F190 and 0x0219F2BC–0x0219F35C separately.
+Keep the Thumb pointer 0x0219F03D at 0x0219F118. The existing
+relocations cover these calls. The expiration routine at 0x0219F9E0
+remains in its original object. [Extending Pyramid Energy](shift.md#extend-pyramid-energy-through-the-next-turn)
+moves its stat callback to 0x0226C210. It occupies 484 bytes with
+one extra turn, or 528 bytes with fifteen extra turns and two bonuses.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

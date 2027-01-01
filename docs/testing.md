@@ -1485,6 +1485,15 @@ The test holds the slot CID constant while changing the halfword at
 extra mask bits and the stored result. Both the overlay 3 caller and
 the overlay 5 wrapper must point to the linked preliminary rule.
 
+For [Pyramid Energy duration](shift.md#extend-pyramid-energy-through-the-next-turn),
+run `python tools/check_pyramid_energy.py build/eur/mod --extra-turns 1`
+after extending the bonus by one turn. Use `--extra-turns 15 --boosts 2`
+for the longest double bonus. The test calls the expiration routine for
+both players and both stat choices. A separate ARM run checks the ATK
+bonus at each Draw Phase and follows the field list through removal.
+It also tests shared field and instance heads, forced removal and a
+replacement that must keep its successor until that successor expires.
+
 For the [Pyramid Energy bonus](shift.md#double-the-pyramid-energy-bonus),
 run `python tools/check_pyramid_energy.py build/eur build/eur/shift-ov003`.
 Use `--boosts 2` on the edited link and add `--pyramid-second` for the

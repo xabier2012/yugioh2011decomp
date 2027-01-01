@@ -9,6 +9,8 @@
 #include "deck.h"
 #include "link_adhoc.h"
 #include "overlay.h"
+#include "ov003/duel_card_registry.h"
+#include "ov003/duel_field_resolver.h"
 #include "ov003/duel_last_turn.h"
 #include "ov005/duel_ai_effect.h"
 #include "ov031/story_actor.h"
@@ -322,11 +324,15 @@ typedef struct {
     /* 0x1684 */ u8 unk_1684[0x1694 - 0x1684];
     /* 0x1694 */ u32 unk_1694;
     /* 0x1698 */ u32 unk_1698;
-    /* 0x169C */ u8 unk_169C[0x30A8 - 0x169C];
+    /* 0x169C */ u8 unk_169C[0x16A8 - 0x169C];
+    /* 0x16A8 */ DuelCardInstance instances[512];
+    /* 0x26A8 */ DuelEffectNode effects[DUEL_EFFECT_NODE_COUNT];
     /* 0x30A8 */ u32 randomSeed;
     /* 0x30AC */ u8 unk_30AC[0x30B4 - 0x30AC];
     /* 0x30B4 */ s32 activeSide;
-    /* 0x30B8 */ u8 unk_30B8[0x30C8 - 0x30B8];
+    /* 0x30B8 */ u8 unk_30B8[0x30C0 - 0x30B8];
+    /* 0x30C0 */ u32 turn;
+    /* 0x30C4 */ u8 unk_30C4[4];
     /* 0x30C8 */ s32 phase;
     /* 0x30CC */ u8 unk_30CC[0x3128 - 0x30CC];
     /* 0x3128 */ s32 unk_3128;

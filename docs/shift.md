@@ -3856,6 +3856,40 @@ kept 8000 LP. Use the ARM cases above to distinguish the two samplers.
 
 Restore `FALSE`, `(-1)` and both story reads, then run `ninja sha1 mod`.
 
+#### Extend Pyramid Energy through the next turn
+
+In [duel_stat_effects.c](../src/ov003/duel_stat_effects.c), set
+`PYRAMID_ENERGY_EXTRA_TURNS` to 1. The default 0 removes the ATK
+or DEF bonus at the end of the activation turn. With 1, the monster
+keeps the bonus through the next turn if it stays on the field.
+The setting accepts 0 through 15 and leaves the card text unchanged.
+
+```sh
+python tools/check_pyramid_energy.py build/eur
+# Change PYRAMID_ENERGY_EXTRA_TURNS to 1.
+ninja mod
+python tools/check_pyramid_energy.py build/eur/mod --extra-turns 1
+# Set PYRAMID_ENERGY_EXTRA_TURNS to 15 and PYRAMID_ENERGY_BOOSTS to 2.
+ninja mod
+python tools/check_pyramid_energy.py build/eur/mod --extra-turns 15 --boosts 2
+# Restore 0 extra turns and 1 boost.
+ninja sha1 mod
+```
+
+Command 53 carries the countdown in the top four bits of its
+second halfword. The effect byte becomes 0x12 for one extra turn.
+At the first turn end, `Duel_ExpireTurnEffects` changes it to 0x02.
+At the second, [node removal](../src/ov003/duel_effect_remove.c)
+reconnects the list to its successor. Each application has its own node.
+
+The ARM test places Dark Magician on the field in Main Phase and
+adds a synthetic kind 3 DEF effect after the ATK bonus. At the first
+Draw Phase after activation, expect 2700 / 2600 with one extra turn.
+At the next, expect 2500 / 2600. With the combined edit, expect
+2900 / 2600 for fifteen draws and 2500 / 2600 on the sixteenth.
+The DEF control stays linked throughout. The test drives phase changes
+in ARM and supplies the player's answers directly.
+
 #### Double the Pyramid Energy bonus
 
 Set `PYRAMID_ENERGY_BOOSTS` to 2 in
@@ -3892,8 +3926,8 @@ The ARM test stages the field and the AI context. The game builds
 the two-option mask, runs the AI job and updates the actual stats.
 The face-down monster and the opponent's monster stay at 2500 / 2100.
 The combined edit [prefers DEF](#prefer-the-second-pyramid-energy-option)
-in both test situations. Command queue exhaustion and end-of-turn
-cleanup are outside this fixture.
+in both test situations. The [duration test](#extend-pyramid-energy-through-the-next-turn)
+covers turn cleanup. Queue exhaustion remains untested.
 
 #### Prefer the second Pyramid Energy option
 

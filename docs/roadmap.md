@@ -214,7 +214,10 @@ The preliminary rules now cover 20 card IDs in C, including an
 [editable Pyramid Energy choice](shift.md#prefer-the-second-pyramid-energy-option).
 The option and stat callbacks now link from C. The [bonus edit](shift.md#double-the-pyramid-energy-bonus)
 runs from the generated AI request to the current ATK or DEF in ARM.
-Identify the defended slot field at +6 and verify expiration in a duel.
+The [duration edit](shift.md#extend-pyramid-energy-through-the-next-turn)
+covers expiration across ARM turn changes. Recover effect registration
+and the turn cleanup routine in C. Check queue capacity, identify
+the defended slot field at +6 and reproduce expiration in melonDS.
 Recover the Ordeal branch at 0x0238F0FC and reproduce a live Ominous
 request with an active mark. The [battle status filter](shift.md#adjust-the-battle-status-filter)
 and its cache now link from C. Find a live attack with a positive

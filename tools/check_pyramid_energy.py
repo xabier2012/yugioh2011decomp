@@ -5,8 +5,10 @@ import struct
 from pathlib import Path
 
 from check_display_cells import RETURN, expect
-from check_duel_opening import Opening, read_opening
+from check_duel_opening import Opening
 from check_field_value import command, slot
+from check_replay_decks import Recorder, read_slots
+from check_replay_turns import PROFILE, Turns
 from check_shift import destination
 from check_speed_spells import DARK_MAGICIAN, open_ai
 from duel_state import query_state
@@ -63,7 +65,7 @@ def check_labels(m):
         m.store(m.queue + 8, 0)
 
 
-def check_bonus(m, side, defending, boosts, second):
+def check_bonus(m, side, defending, boosts, second, extra):
     prepare(m, PYRAMID, side)
     expect("initial stats", stats(m, side, 2), BASE)
     battle = m.addr["gDuelAIBattleContext"]
@@ -92,7 +94,7 @@ def check_bonus(m, side, defending, boosts, second):
     expect("bonus count", m.word(m.queue + 8), boosts)
     for i in range(boosts):
         record = struct.unpack("<4H", m.cpu.mem_read(m.commands + i * 8, 8))
-        expect("stat command", record, (53 | (side << 15), 0x202, PYRAMID, answer + 1))
+        expect("stat command", record, (53 | (side << 15), 0x202 | (extra << 12), PYRAMID, answer + 1))
     for _ in range(boosts):
         m.call("func_ov003_021c4028")
     expect("queue drained", m.word(m.queue + 8), 0)
@@ -101,16 +103,116 @@ def check_bonus(m, side, defending, boosts, second):
     expect("current and base stats", stats(m, side, 2), (atk, defense, 2500, 2100))
     expect("face-down card", stats(m, side, 3), BASE)
     expect("opponent", stats(m, 1 - side, 2), BASE)
+    for _ in range(extra):
+        m.call("Duel_ExpireTurnEffects")
+        expect("bonus retained", stats(m, side, 2), (atk, defense, 2500, 2100))
+    m.call("Duel_ExpireTurnEffects")
+    expect("expired stats", stats(m, side, 2), BASE)
+    expect("no remaining effects", m.word(slot(m, side, 2) + 8) >> 16, 0)
+
+
+def node(m, index):
+    address = m.addr["data_ov003_0229d33c"] + 10 * index
+    return struct.unpack("<5H", m.cpu.mem_read(address, 10))
+
+
+def check_unlink(m):
+    """Cover field and instance heads, a shared tail and forced removal."""
+    pool = m.addr["data_ov003_0229d33c"]
+    field = slot(m, 1, 11) + 8
+    instance = m.addr["data_ov003_0229c33c"] + 511 * 8 + 4
+    m.store(field, 1 << 16 | 7)
+    m.store(instance, 0xABCD0001)
+    # Two links from side 1 zone 5, followed by a card effect with the same numeric key.
+    key = 0x501
+    for i, kind in ((1, 6), (2, 7), (3, 2)):
+        m.cpu.mem_write(pool + 10 * i, struct.pack("<5H", key, kind, 1, 0, i + 1 if i < 3 else 0))
+    m.call("Duel_RemoveSlotLinks", 1, key, 0)
+    expect("first matching link only", (m.word(field), m.word(instance)), (0x20007, 0xABCD0002))
+    m.call("Duel_ClearLinksFromSlot", 1, 5)
+    expect("remaining card effect", (m.word(field), m.word(instance)), (0x30007, 0xABCD0003))
+    m.call("Duel_ClearLinksFromKey", key)
+    expect("card key preserved", node(m, 3), (key, 2, 1, 0, 0))
+    m.call("Duel_ForceRemoveEffectNode", 3)
+    expect("cleared heads", (m.word(field), m.word(instance)), (7, 0xABCD0000))
+
+    # Ordinary removal can leave a replacement. It must still visit the successor.
+    m.cpu.mem_write(pool + 10, struct.pack("<10H", 0x0DE1, 2, 5, 6, 2, PYRAMID, 2, 1, 0, 0))
+    m.call("Duel_RemoveEffectList", 1)
+    expect("replacement", node(m, 1), (0x0FA8, 3, 1, 6, 0))
+    expect("removed successor", node(m, 2), (0,) * 5)
+
+
+def check_turns(root, cards, slots, boosts, extra):
+    """Stage a field at the first Main Phase, then advance through normal End and Draw phases."""
+    recorder = Recorder(root, cards)
+    recorder.header(slots[:2], turn=1, profile=PROFILE)
+    m = Turns(root, cards, recorder, replay=False)
+    m.store(m.game + 0xBB4, 1)
+    m.store(m.limit, 3)
+    m.tick(2)
+    m.tick(1, poll=True, request=True, accept=True)
+    started = False
+    elapsed = 0
+
+    def verify():
+        active = elapsed <= extra
+        atk = 2500 + (200 * boosts if active else 0)
+        expect("turn stats", stats(m, 1, 2), (atk, 2600, 2500, 2100))
+        expect("slot head", m.word(slot(m, 1, 2) + 8) >> 16, 1 if active else boosts + 1)
+        for i in range(1, boosts + 1):
+            expected = (PYRAMID, 2 | ((extra - elapsed) << 4), 1, 0, i + 1) if active else (0,) * 5
+            expect(f"turn {elapsed} node {i}", node(m, i), expected)
+        expect("kind 3 control", node(m, boosts + 1), (PYRAMID, 3, 2, 0, 0))
+        expect("opposing card", stats(m, 0, 2), BASE)
+
+    while m.updates < 200 + 100 * extra:
+        m.step()
+        for event in list(m.events):
+            if started and event[0] == 5 and event[2] == 0:
+                elapsed += 1
+                expect("completed turns", m.word(m.duel + 0x40), elapsed)
+                verify()
+                if elapsed == extra + 1:
+                    return
+            if event[0] != 4:
+                continue
+            player = m.word(m.query + 0x74)
+            kind = event[1]
+            if kind == 1:
+                m.call("func_ov003_0224c28c", player, 13, 0, 12)
+            elif kind == 8:
+                m.call("func_ov003_0224c28c", player, 11, 4, 11)
+            else:
+                expect("phase prompt", kind, 2)
+                if not started:
+                    expect("first player", player, 1)
+                    prepare(m, PYRAMID, 1)
+                    m.store(SOURCE + 0x10, 1 << 16)
+                    m.store(SOURCE + 0x14, 1)
+                    m.call(RESOLVE, SOURCE)
+                    # Add a synthetic kind 3 DEF bonus to the same list as a control.
+                    m.call("Duel_QueueSlotEffect", 1, 2, PYRAMID, 3, 2)
+                    expect("pending effects", m.word(m.queue + 8), boosts + 1)
+                    for _ in range(boosts + 1):
+                        m.call("func_ov003_021c4028")
+                    started = True
+                    verify()
+                m.call("func_ov003_0224c4cc", 5)
+    raise SystemExit("turn cleanup timed out")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
+    parser.add_argument("--extra-turns", type=int, choices=range(16), default=0)
     parser.add_argument("--boosts", type=int, choices=(1, 2), default=1)
     parser.add_argument("--pyramid-second", action="store_true", help="expect the AI to prefer option 1")
     args = parser.parse_args()
     for root in args.links:
-        _, cards, _ = read_opening(root / "yugioh2011_eur.nds")
+        cards, _, _, slots = read_slots(root / "yugioh2011_eur.nds")
+        check_unlink(Opening(root, cards))
+        check_turns(root, cards, slots, args.boosts, args.extra_turns)
         m = Opening(root, cards)
         check_routes(m)
         check_labels(m)
@@ -121,8 +223,8 @@ def main():
         command(m, 53, 0x202, 0x1F7E, 1250)
         for side in (0, 1):
             for defending in (0, 1):
-                check_bonus(open_ai(root, cards), side, defending, args.boosts, args.pyramid_second)
-        print(f"{root} OK: both sides, {args.boosts} boost(s), second option preferred={args.pyramid_second}")
+                check_bonus(open_ai(root, cards), side, defending, args.boosts, args.pyramid_second, args.extra_turns)
+        print(f"{root} OK: both sides, {args.boosts} boost(s), {args.extra_turns} extra turn(s)")
 
 
 if __name__ == "__main__":

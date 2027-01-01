@@ -7,7 +7,7 @@
 typedef struct {
     /* 0x00 */ u16 source; // CID or packed side and zone, depending on kind.
     /* 0x02 */ u16 kind : 4;
-    /* 0x02 */ u16 flags : 4;
+    /* 0x02 */ u16 flags : 4; // Extra turn ends for kinds 1 and 2.
     /* 0x02 */ u16 unk_02 : 8;
     /* 0x04 */ u16 value;
     /* 0x06 */ u16 order;
@@ -24,6 +24,15 @@ typedef struct {
 extern DuelEffectNode data_ov003_0229d33c[];
 
 #define DUEL_EFFECT_KIND_LIMIT 6
+#define DUEL_EFFECT_NODE_COUNT 256
+
+void Duel_RemoveEffectNode(s32 index, BOOL force);
+void Duel_ForceRemoveEffectNode(s32 index);
+void Duel_ClearLinksFromSlot(s32 side, s32 slot);
+void Duel_RemoveEffectList(s32 index);
+void Duel_RemoveSlotLinks(s32 index, s32 source, BOOL all);
+void Duel_ClearLinksFromKey(s32 source);
+void Duel_ExpireTurnEffects(void);
 
 DuelEffectNode *Duel_FindEffectByKey(s32 index, s32 key);
 DuelEffectNode *Duel_FindEffectByKind(s32 index, s32 key, s32 kind);

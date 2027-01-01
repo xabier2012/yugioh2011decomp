@@ -13,6 +13,13 @@
 #error PYRAMID_ENERGY_BOOSTS must be 1 or 2
 #endif
 
+// Zero expires at the end of the current turn. Each extra turn uses one
+// countdown step in the high nibble of the slot effect command.
+#define PYRAMID_ENERGY_EXTRA_TURNS 0
+#if PYRAMID_ENERGY_EXTRA_TURNS < 0 || PYRAMID_ENERGY_EXTRA_TURNS > 15
+#error PYRAMID_ENERGY_EXTRA_TURNS must be between 0 and 15
+#endif
+
 enum {
     CID_SPEED_LIMITER_REMOVAL = 0x0DE1,
     CID_LIMITER_REMOVAL = 0x1409,
@@ -62,6 +69,7 @@ s32 Duel_QueueMonsterStatEffects(DuelEffectSource *source)
                 }
                 break;
             case CID_PYRAMID_ENERGY:
+                effect |= PYRAMID_ENERGY_EXTRA_TURNS << 4;
                 value = source->choices[0];
 #if PYRAMID_ENERGY_BOOSTS == 2
                 if (value == 1 || value == 2) {

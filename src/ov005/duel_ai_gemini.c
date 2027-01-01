@@ -30,7 +30,7 @@ s32 DuelAI_StepGeminiSummonSearch(s32 side, DuelAISummonFilter filter, s32 mode)
         if (!search->step) {
             if (!player->field[zone].cid
                 || (AI_GEMINI_EXCLUDE_CID && player->field[zone].cid == AI_GEMINI_EXCLUDE_CID)
-                || !Card_IsGeminiMonster(func_ov005_022c5aa4(side, zone))
+                || !Card_IsGeminiMonster(DuelAI_GetFieldCid(side, zone))
                 || (filter && !(filter(side, zone, 0) & 0x10))) {
                 search->index++;
                 continue;

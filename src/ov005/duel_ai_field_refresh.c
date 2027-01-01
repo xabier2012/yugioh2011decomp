@@ -13,7 +13,6 @@ extern u8 data_ov003_022c3f6c[];
 #define SIDE_1_SCORES ((DuelAIFieldScores *)(data_ov003_022c3f6c + 4))
 
 void func_ov003_022696dc(s32 index);
-void func_ov003_02269ad4(s32 index);
 void func_ov005_02383044(void);
 void DuelAI_EvaluateFieldScores(s16 *score0, s16 *secondary0, s16 *score1, s16 *secondary1,
                                 u32 zoneMask, BOOL includeCandidates, BOOL arg6);

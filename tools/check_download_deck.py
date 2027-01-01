@@ -143,10 +143,10 @@ class DownloadDecision(Decision):
         for caller, offset, target in (
             ("func_ov005_022e1de1_unk", 0x6A, "func_ov005_022cc958"),
             ("func_ov005_022e1de1_unk", 0x7A, "func_ov005_022cc958"),
-            ("func_ov005_02314029_unk", 0x2E, "func_ov005_022c5b18"),
-            ("func_ov005_02314029_unk", 0x4C, "func_ov005_022c5b5c"),
-            ("func_ov005_02314029_unk", 0x86, "func_ov005_022c5aa4"),
-            ("func_ov005_02341768", 0xA8, "func_ov005_022c5aa4"),
+            ("func_ov005_02314029_unk", 0x2E, "DuelAI_SetFieldCid"),
+            ("func_ov005_02314029_unk", 0x4C, "DuelAI_ClearFieldCid"),
+            ("func_ov005_02314029_unk", 0x86, "DuelAI_GetFieldCid"),
+            ("func_ov005_02341768", 0xA8, "DuelAI_GetFieldCid"),
         ):
             site = addr[caller] + offset
             pair = self.word(site)

@@ -21,8 +21,6 @@
 BOOL func_ov003_021b9e6c(s32 side);
 BOOL func_ov003_021ae94c(s32 side, s32 zone, s32 cid);
 s32 Duel_CountActiveFieldCopiesWithValue(s32 side, s32 cid, s32 value);
-BOOL Duel_HasSlotEffectKind(s32 side, s32 zone, s32 cid, s32 kind);
-s32 Duel_GetFieldLevel(s32 side, s32 zone);
 
 // Some effects check the zone independently of the player's remaining summons.
 BOOL Duel_CheckGeminiSummonZone(s32 side, s32 zone)

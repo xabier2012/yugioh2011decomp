@@ -75,6 +75,16 @@ typedef struct {
 
 #define FIELD_WORK ((DuelAIFieldWork *)data_ov003_0229deac)
 
+void func_ov003_02269ad4(s32 index);
+s32 DuelAI_GetHiddenMonsterLevel(s32 side, s32 zone, s32 cid);
+s32 DuelAI_MaskFieldCid(s32 side, s32 zone, s32 cid);
+s32 DuelAI_GetStoredFieldCid(s32 side, s32 zone);
+s32 DuelAI_GetResolvedFieldCid(s32 side, s32 zone);
+void DuelAI_InvalidateFieldRecord(s32 side, s32 zone);
+void DuelAI_SetFieldCid(s32 side, s32 zone, s32 cid);
+void DuelAI_ClearFieldCid(s32 side, s32 zone);
+void DuelAI_SetFieldEffectValue(s32 side, s32 zone, s32 value);
+
 void DuelAI_RefreshBattleRecord(s32 side, s32 zone, DuelAIAttacker *entry);
 s32 DuelAI_GetRecordZone(const DuelAIAttacker *entry);
 s32 DuelAI_GetBattleStatusFilter(DuelAIAttacker *entry);

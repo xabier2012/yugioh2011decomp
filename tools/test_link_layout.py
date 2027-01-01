@@ -48,6 +48,8 @@ LAYOUT = """        OV003_TEXT_START = .;
         OV003_RODATA_START = .;
         OV005_TEXT_START = .;
         duel_ai_battle_result.o(.text)
+        duel_ai_field_cid.o(.text)
+        duel_ai_field_changes.o(.text)
         duel_ai_field_visibility.o(.text)
         duel_ai_battle_cache.o(.text)
         duel_ai_battle_status.o(.text)

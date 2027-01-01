@@ -47,7 +47,7 @@ s32 DuelAI_StepFieldSummonPlan(s32 side, s32 zone, DuelAISummonCandidate *candid
 
     // Only the first step reads the monster and chooses the simulation flags.
     if (!search->simulationStep) {
-        s32 cid = func_ov005_022c5aa4(side, zone);
+        s32 cid = DuelAI_GetFieldCid(side, zone);
         if (cid) {
             instance = INSTANCE(gDuelState.players[side & 1].field[zone]);
         }

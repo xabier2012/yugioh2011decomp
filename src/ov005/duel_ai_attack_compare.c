@@ -195,7 +195,7 @@ BOOL DuelAI_PreferAttackResult(s32 side, DuelAIBattleResult *candidate, DuelAIBa
             if (Duel_IsFieldEffectMonsterOrGemini(other, target)) {
                 s32 cid;
                 score++;
-                cid = func_ov005_022c5aa4(other, target);
+                cid = DuelAI_GetFieldCid(other, target);
                 if (cid == DUEL_AI_TIE_DEFENDER) {
                     score++;
                 } else if (func_ov005_02359cbc(cid) && candidate->sides[other].unk_00) {
@@ -205,7 +205,7 @@ BOOL DuelAI_PreferAttackResult(s32 side, DuelAIBattleResult *candidate, DuelAIBa
             if (Duel_IsFieldEffectMonsterOrGemini(other, oldTarget)) {
                 s32 cid;
                 oldScore++;
-                cid = func_ov005_022c5aa4(other, oldTarget);
+                cid = DuelAI_GetFieldCid(other, oldTarget);
                 if (cid == DUEL_AI_TIE_DEFENDER) {
                     oldScore++;
                 } else if (func_ov005_02359cbc(cid) && current->sides[other].unk_00) {

@@ -10374,6 +10374,63 @@ ordinary duel does not demonstrate a different attack in melonDS.
 
 Restore the tolerance to 0 and run `ninja sha1 mod`.
 
+#### Change how the AI estimates a hidden card
+
+In [duel_ai_field_cid.c](../src/ov005/duel_ai_field_cid.c), change
+`DUEL_AI_HIDDEN_LOW` from 0x129F (Alligator's Sword) to 0x0FA7
+(Blue-Eyes White Dragon). Narumi now leaves a set Skull Servant
+alone on turn two. The actual card and its instance stay the same.
+
+| Hidden zone | Setting | Original substitute |
+| --- | --- | --- |
+| Monster, level 1–4 | `DUEL_AI_HIDDEN_LOW` | Alligator's Sword |
+| Monster, level 5–6 | `DUEL_AI_HIDDEN_MID` | Firewing Pegasus |
+| Monster, level 7 or higher | `DUEL_AI_HIDDEN_HIGH` | Red-Eyes B. Dragon |
+| Spell or Trap, zones 5–9 | `DUEL_AI_HIDDEN_BACK_ROW` | Mirror Force |
+| Field, zone 10 | `DUEL_AI_HIDDEN_FIELD` | Umi |
+
+Use an existing card of the right kind. The compiler checks only
+the range 1–0x3FFF. The AI uses the substitute's level in its
+battle forecast. In this duel the cached ATK and DEF both rise
+from 1300 to 2400. These values depend on the opponent and
+situation and can differ from the printed stats.
+
+**ARM check.** The driver supplies the opening turn and shuffle.
+It draws, sets Skull Servant in the middle zone and ends the turn.
+
+```sh
+python tools/check_hidden_field.py build/eur
+# Change DUEL_AI_HIDDEN_LOW to 0x0FA7.
+ninja mod
+python tools/check_hidden_field.py build/eur/mod --blue-eyes
+# Restore 0x129F.
+ninja sha1 mod
+```
+
+**In melonDS.** Generate a fresh English shop save outside the repo
+with the original build. The deck contains 20 copies each of Skull
+Servant and Gilasaurus for testing. Use a separate copy of the save
+for each run and give it the same basename as the test ROM.
+
+```sh
+python tools/check_attack_target.py build/eur --save ../hidden.sav
+```
+
+Use the [two story assignments](#confirm-the-first-spell-in-melonds)
+with **firstTurn = 0** and **shuffleSeed = 44967** for both runs.
+Build with `ninja mod` and check the control with
+`python tools/check_hidden_field.py build/eur/mod --fixed-deal`.
+After changing the low substitute, rebuild and add `--blue-eyes`
+to that check. Play each build before replacing it.
+
+Accept Narumi's shop duel, draw and select the third card from
+the left. Choose **Set**, touch the middle monster zone and end
+your turn. With 0x129F, Jurrac Guaiba attacks and destroys Skull
+Servant. With 0x0FA7, Narumi sets a monster and a back-row card.
+Skull Servant is still face down on turn three. Both players keep
+8000 LP in either case. Restore both story reads and 0x129F, then
+run `ninja sha1 mod`.
+
 #### Break a tie between defenders
 
 Change `DUEL_AI_TIE_DEFENDER` in

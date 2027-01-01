@@ -545,6 +545,15 @@ checks 66 calls to the attacker selector and both planner calls.
 The Narumi case also tests one and two candidates, a different
 attacker and the mode and option boundaries.
 
+For the [hidden card estimate](shift.md#change-how-the-ai-estimates-a-hidden-card),
+run `python tools/check_hidden_field.py build/eur`. Use `--records-only`
+for the two perspectives, revealed cards, level boundaries, Magical Hats
+and cache invalidation on a moved link. The full scenario checks the
+actual and assumed CIDs, cached ATK and DEF, attack, removal or survival
+and both LP totals. Add `--blue-eyes` for the edited substitute and
+`--fixed-deal` when the story code supplies side 0 and seed 44967.
+The guide includes a manual melonDS comparison with the same opening.
+
 For the [defender tie break](shift.md#break-a-tie-between-defenders), run
 `python tools/check_attack_target.py build/eur --defender-tie patrician`.
 Repeat with `build/eur/shift-ov003` and `build/eur/shift-ov005` when

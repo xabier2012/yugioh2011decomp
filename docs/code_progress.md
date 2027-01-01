@@ -211,6 +211,8 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x023512D4–0x02351450, 0x02352638–0x023526C4 | Game | [AI attack targets](#ai-battle-predictions). The target mask and both cache readers link from C, 520 bytes. |
 | Overlay 5 | 0x022DCB00–0x022DCED0 | Game | [Hand summon options](shift.md#choose-the-last-copy-in-hand). Five functions, 972 code bytes and four alignment bytes. Mode adjustment, reset, duplicate selection, [alternate option pruning](shift.md#break-a-tie-between-alternate-summons) and the one-pass caller. |
 | Overlay 5 | 0x022CC6B4–0x022CC790 | Game | Three [battle cache helpers](../src/ov005/duel_ai_battle_cache.c) link 218 bytes and two alignment bytes from C. [Adjust the status filter](shift.md#adjust-the-battle-status-filter). |
+| Overlay 5 | 0x022C5900–0x022C5ABC | Game | [Hidden field estimates and CID readers](../src/ov005/duel_ai_field_cid.c), five functions and 440 bytes linked from C, plus four bytes of alignment. |
+| Overlay 5 | 0x022C5ABC–0x022C5BB8 | Game | [Field simulation writes and cache invalidation](../src/ov005/duel_ai_field_changes.c), four functions and 252 bytes linked from C. |
 | Overlay 5 | 0x022C5BB8–0x022C5C00 | Game | [Field card visibility](../src/ov005/duel_ai_field_visibility.c), one function and 72 bytes linked from C. |
 | Overlay 5 | 0x022DC804–0x022DCA00, 0x022E0050–0x022E0080, 0x022F0524–0x022F05C0, 0x022F1BB8–0x022F2248, 0x022F28D0–0x022F2948, 0x022F3430–0x022F3B94, 0x02307A60–0x02307A88 | Game | [AI battle predictions](#ai-battle-predictions). Eighteen result helpers, status filter, battle preview, two tie checks, the result comparator, two attack search functions, attacker ordering and adjustment, the plan step and update, and attacker selection link from C, 4,424 bytes plus 20 alignment bytes. |
 | Overlay 5 | 0x02351484–0x02351508 | Game | [AI revival preview](#ai-revival-preview). Two functions in 132 bytes including alignment. |
@@ -2346,6 +2348,16 @@ order. A final pass uses reverse indexing. The scoring routine at
 at 0x022F1C44 now links from C. Its 1,540 bytes include two literal pools.
 The [link check](dsd_fixes.md#overlay-5-battle-target-marker) covers the
 hand count and field marker references.
+
+The [three AI readers](shift.md#change-how-the-ai-estimates-a-hidden-card)
+share the mask at 0x022C5980. Visible cards, zero CIDs and zones
+outside 0–10 pass through. With a positive monster level and a
+nonzero effect value, Fusilier Dragon and Beast King Barbaros count
+as level 4 and Behemoth as level 6. Magical Hats keeps a monster's
+CID. For a Spell or Trap, it looks for another occupied monster zone
+with a type 5 Magical Hats effect and falls back to the low substitute.
+Changing a simulated CID or effect value sends command 12 and marks
+the battle record for refresh if the monster zone remains occupied.
 
 The [last defender comparison](shift.md#break-a-tie-between-defenders)
 calls 0x021A1E18 for each candidate and reads the AI's view of its

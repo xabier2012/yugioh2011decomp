@@ -4176,6 +4176,31 @@ target the wrapper at 0x021A1E18 in overlay 3. The existing relocations
 cover these sites. The [Vampire Lord edit](shift.md#break-a-tie-between-defenders)
 changes only the CID literal at 0x022F2244 in overlay 5.
 
+### AI field estimates and simulation updates in overlay 5
+
+The three field readers call the same visibility mask. The following
+writers invalidate the cached record on a change. Preview each rename
+with `-n` before applying it.
+
+```sh
+python tools/rename_symbol.py func_ov005_022c5900 DuelAI_GetHiddenMonsterLevel
+python tools/rename_symbol.py func_ov005_022c5980 DuelAI_MaskFieldCid
+python tools/rename_symbol.py func_ov005_022c5a60 DuelAI_GetStoredFieldCid
+python tools/rename_symbol.py func_ov005_022c5a8c DuelAI_GetResolvedFieldCid
+python tools/rename_symbol.py func_ov005_022c5aa4 DuelAI_GetFieldCid
+python tools/rename_symbol.py func_ov005_022c5abc DuelAI_InvalidateFieldRecord
+python tools/rename_symbol.py func_ov005_022c5b18 DuelAI_SetFieldCid
+python tools/rename_symbol.py func_ov005_022c5b5c DuelAI_ClearFieldCid
+python tools/rename_symbol.py func_ov005_022c5b8c DuelAI_SetFieldEffectValue
+```
+
+The first unit spans 0x022C5900–0x022C5ABC with two bytes of alignment
+at each of 0x022C5AA2 and 0x022C5ABA. The second ends at 0x022C5BB8.
+The original branch destinations still resolve on both overlay 3
+and overlay 5 growth links. The check covered 621 calls to these
+functions within overlay 5, three from overlay 3, 15 calls from the
+new units and eight address literals. No relocation changes were needed.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

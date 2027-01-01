@@ -3,6 +3,14 @@
     .ctor       start:0x0239a114 end:0x0239a114 kind:rodata align:4
     .bss        start:0x0239a120 end:0x0239a120 kind:bss align:32
 
+src/ov005/duel_ai_field_cid.c:
+    complete
+    .text       start:0x022c5900 end:0x022c5abc
+
+src/ov005/duel_ai_field_changes.c:
+    complete
+    .text       start:0x022c5abc end:0x022c5bb8
+
 src/ov005/duel_ai_field_visibility.c:
     complete
     .text       start:0x022c5bb8 end:0x022c5c00

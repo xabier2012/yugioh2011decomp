@@ -4,8 +4,7 @@
 #include "ov005/duel_ai_target.h"
 
 #include "ov003/duel_target_list.h"
-
-extern s32 func_ov005_022c5a8c(s32 side, s32 zone);
+#include "ov005/duel_ai_field_score.h"
 
 __declspec(noinline) s32 DuelAI_GetTargetCid(s32 index)
 {
@@ -17,7 +16,7 @@ s32 DuelAI_GetTargetCidAfterFieldCheck(s32 index)
     s32 zone = Duel_GetTargetZone(index);
 
     if (zone <= 10) {
-        func_ov005_022c5a8c(Duel_GetTargetSide(index), zone);
+        DuelAI_GetResolvedFieldCid(Duel_GetTargetSide(index), zone);
     }
     return DuelAI_GetTargetCid(index);
 }

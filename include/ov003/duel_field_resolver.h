@@ -51,6 +51,8 @@ BOOL Duel_HasSlotEffectValue(s32 side, s32 slot, s32 key, s32 value);
 BOOL Duel_CheckFieldEffectMonster(s32 side, s32 zone, BOOL includeGemini);
 BOOL Duel_IsFieldEffectMonster(s32 side, s32 zone);
 BOOL Duel_IsFieldEffectMonsterOrGemini(s32 side, s32 zone);
+BOOL Duel_HasSlotEffectKind(s32 side, s32 zone, s32 cid, s32 kind);
+s32 Duel_GetFieldLevel(s32 side, s32 zone);
 BOOL func_ov003_021a30ec(s32 side, s32 zone);
 s32 func_ov003_021a3320(s32 side, s32 zone);
 s32 func_ov003_021afbdc(s32 side, s32 zone);

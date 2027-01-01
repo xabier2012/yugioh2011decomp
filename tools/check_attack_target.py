@@ -1318,7 +1318,7 @@ def gemini_controls(root, summon):
             m.cpu.mem_write(work, struct.pack("<6xhH", -1, flags))
             m.store(slot(m, side, 4), cid)
             m.store(slot(m, side, 4) + 8, 1)  # Face-up Attack Position on either side.
-            expect("visible field CID", m.call("func_ov005_022c5aa4", side, 4), cid)
+            expect("visible field CID", m.call("DuelAI_GetFieldCid", side, 4), cid)
             expected = [("filter", side, 4, 0)] if filtered else []
             if entered:
                 expected.append(("simulate", side, 4))
@@ -1633,7 +1633,7 @@ def check_defender_tie(root, preferred):
         for zone, cid in enumerate((left, right), 2):
             place(0, zone, cid)
             expect("visible defender", m.call(hidden, 0, zone), 0)
-            expect("AI reads CID", m.call("func_ov005_022c5aa4", 0, zone), cid)
+            expect("AI reads CID", m.call("DuelAI_GetFieldCid", 0, zone), cid)
             expect("effect monster", m.call(effect, 0, zone), 1)
 
     # Hidden cards depend on both side fields. A reveal overrides the perspective.

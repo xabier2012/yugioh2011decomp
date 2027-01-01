@@ -16,7 +16,7 @@ BOOL DuelAI_HasAttackTiePriority(s32 side, s32 zone)
     }
 #endif
     if ((gDuelState.players[side & 1].field[zone].flags >> 23) & 1) {
-        s32 cid = func_ov005_022c5aa4(side, zone);
+        s32 cid = DuelAI_GetFieldCid(side, zone);
 
         if (cid == 0x19F8 || cid == 0x1F49 || cid == 0x23FE) {
             return TRUE;

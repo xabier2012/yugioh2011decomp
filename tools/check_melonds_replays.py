@@ -215,15 +215,37 @@ class ServantReplay:
 @dataclass(frozen=True)
 class PyramidReplay:
     boosts: int
+    extra_turns: int | None = None
+
+    @property
+    def extended(self):
+        return self.extra_turns is not None
 
     def steps(self):
         damage, remaining = (0x5BCB3457, 0x84EFD79B) if self.boosts == 1 else (0xA61B4391, 0x127DEA12)
+        start, end = LAST_TURN[0], BACK_TO_LIST
+        checks = ()
+        if self.extended:
+            start = ("four-turn replay", DETAIL, 0xD9C55002, "A")
+            end = ("replay list after the duel", DETAIL, 0xD9C55002, "B")
+            checks = (
+                ("Garnet on turn 3", TURN, FIVE_TURNS[4][2], None),
+                ("Garnet on turn 4", TURN, FIVE_TURNS[5][2], None),
+            )
         return (
-            LAST_TURN[0], LAST_TURN[1], LAST_TURN[3],
+            start, LAST_TURN[1], LAST_TURN[3],
             ("Pyramid Energy title", (68, 3, 187, 20), 0xCE73DC76, None),
             ("Garnet direct damage", (152, 64, 233, 90), damage, None),
             ("remaining LP", (8, 152, 40, 164), remaining, None),
-            FIVE_TURNS[-2], BACK_TO_LIST,
+            *checks, FIVE_TURNS[-2], end,
+        )
+
+    def field(self, label):
+        # Match Draw Phase and the center monster in the same frame as the turn number.
+        boosted = label == "Garnet on turn 3" and self.extra_turns == 1
+        return (
+            ((82, 173, 172, 184), 0xDCA782E8),
+            ((126, 246, 142, 253), 0xC9D30A69 if boosted else 0xEFA236AF),
         )
 
 
@@ -347,7 +369,7 @@ def play(root, count, playback=None):
     icons = None
     if isinstance(playback, ServantReplay) and playback.stat_icon_y is not None:
         icons = stat_icon_pixels(root / "test.nds", playback.stat_icon_y)
-    if isinstance(playback, CoinReplay):
+    if isinstance(playback, CoinReplay) or (isinstance(playback, PyramidReplay) and playback.extended):
         actions = playback.steps()
         row = EIGHT_BLOCK_ROW
     elif isinstance(playback, (DnaReplay, ServantReplay, EquipReplay, PyramidReplay)):
@@ -387,6 +409,8 @@ def play(root, count, playback=None):
             if label in ("equip result", "Servant final field"):
                 # Check all zones in one frame after the result banner has cleared.
                 return all(zlib.crc32(screen.crop(box).tobytes()) == crc for box, crc in playback.zones())
+            if label in ("Garnet on turn 3", "Garnet on turn 4"):
+                return all(zlib.crc32(screen.crop(area).tobytes()) == crc for area, crc in playback.field(label))
             if label == "resolved piles":
                 return all(zlib.crc32(screen.crop(area).tobytes()) == crc for area, crc in playback.pile_checks())
             if button == "Down":
@@ -473,8 +497,10 @@ def initial_save(link, count, playback=None, *, lp=1000, rom=None):
         elif isinstance(playback, PyramidReplay):
             from check_pyramid_replay import record_pyramid
 
-            record, turn = record_pyramid(link, cards, archives, slots, playback.boosts)
-            expect("Pyramid Energy recording length", len(record), 873)
+            record, turn = record_pyramid(link, cards, archives, slots, playback.boosts,
+                                          extra_turns=playback.extra_turns)
+            expect("Pyramid Energy recording length", len(record), 919 if playback.extended else 873)
+            expect("last recorded turn", turn, 3 if playback.extended else 1)
         elif isinstance(playback, EquipReplay):
             from check_servant_equip import record_equip
 
@@ -568,7 +594,8 @@ def check_replays(emulator, link, count=0, *, playback=None, lp=1000, rom=None):
         if count:
             size = len(records[0][0])
             blocks = (size + 4 + 127) // 128
-            expected = 8 if count == 4 or isinstance(playback, CoinReplay) else 7
+            extended = isinstance(playback, PyramidReplay) and playback.extended
+            expected = 8 if count == 4 or isinstance(playback, CoinReplay) or extended else 7
             if isinstance(playback, BattleReplay):
                 expected = playback.blocks
                 # Save_ReadEntryData always reads the checksum separately, even
@@ -602,7 +629,10 @@ def check_replays(emulator, link, count=0, *, playback=None, lp=1000, rom=None):
         result = f"turns 1-2, {trap}, Darius, YOU WIN and replay list"
     elif isinstance(playback, PyramidReplay):
         damage = 1900 + 200 * playback.boosts
-        result = f"turns 1-2, Pyramid Energy, {damage} damage, {8000 - damage} LP, YOU WIN and replay list"
+        result = f"Pyramid Energy, {damage} damage, {8000 - damage} LP"
+        if playback.extended:
+            result += f", turn 3 ATK {2100 if playback.extra_turns else 1900}, turn 4 ATK 1900"
+        result += ", YOU WIN and replay list"
     elif isinstance(playback, EquipReplay):
         field = "Axe of Despair equipped" if playback.allow_axe else "both cards in graveyard"
         target = "opposing Servant" if playback.rival else "Servant"
@@ -637,6 +667,8 @@ def main():
                        help="play a two-turn duel through the draw, discard and surrender")
     group.add_argument("--pyramid-energy", type=int, choices=(1, 2), metavar="BOOSTS",
                        help="replay Garnet's direct attack with one or two Pyramid Energy boosts")
+    group.add_argument("--pyramid-duration", type=int, choices=(0, 1), metavar="EXTRA_TURNS",
+                       help="check Garnet's ATK on turns 3 and 4 after a single Pyramid Energy boost")
     group.add_argument("--servant-equip", action="store_true", help="target Servant with Axe of Despair")
     group.add_argument("--rival-equip", action="store_true", help="equip the other player's Servant")
     parser.add_argument("--allow-rival-axe", action="store_true", help="expect the edited rule with --rival-equip")
@@ -664,6 +696,8 @@ def main():
     args = parser.parse_args()
     if args.pyramid_energy:
         args.playback = PyramidReplay(args.pyramid_energy)
+    if args.pyramid_duration is not None:
+        args.playback = PyramidReplay(1, args.pyramid_duration)
     if args.last_turn_lp is not None and (args.playback != "battle" or not 1 <= args.last_turn_lp <= 32767):
         parser.error("--last-turn-lp requires --last-turn and a value from 1 to 32767")
     if args.playback == "battle":

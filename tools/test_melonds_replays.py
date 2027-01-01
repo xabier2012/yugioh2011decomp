@@ -128,6 +128,20 @@ def test_servant_checks_both_destinations(monkeypatch, edited):
     assert playback.steps()[-1] == replays.BACK_TO_LIST
 
 
+@pytest.mark.parametrize("extra", [0, 1])
+def test_pyramid_duration_uses_four_turns(monkeypatch, extra):
+    run = Mock()
+    monkeypatch.setattr(replays, "check_replays", run)
+    monkeypatch.setattr("sys.argv", ["check", "emu", "link", "--pyramid-duration", str(extra)])
+    replays.main()
+    playback = run.call_args.kwargs["playback"]
+    assert playback == replays.PyramidReplay(1, extra)
+    control = replays.PyramidReplay(1, 1 - extra)
+    assert playback.steps() == control.steps()
+    assert playback.field("Garnet on turn 3") != control.field("Garnet on turn 3")
+    assert playback.field("Garnet on turn 4") == control.field("Garnet on turn 4")
+
+
 @pytest.mark.parametrize("boosts", [1, 2])
 def test_pyramid_replay_checks_damage_and_remaining_lp(monkeypatch, boosts):
     run = Mock()
@@ -314,6 +328,7 @@ def test_servant_return_requires_the_right_destination(monkeypatch, tmp_path):
         replays.EquipReplay(edited, rival) for edited in (False, True) for rival in (False, True)
     )),
     *((game, game.steps()) for game in (replays.PyramidReplay(1), replays.PyramidReplay(2))),
+    *((game, game.steps()) for game in (replays.PyramidReplay(1, 0), replays.PyramidReplay(1, 1))),
     *((coin, coin.steps()) for coin in (replays.CoinReplay(0, False), replays.CoinReplay(1, False))),
 ])
 def test_playback_requires_each_frame_without_sending_duel_input(monkeypatch, playback, sequence):
@@ -329,6 +344,8 @@ def test_playback_requires_each_frame_without_sending_duel_input(monkeypatch, pl
             eight = isinstance(playback, replays.CoinReplay) or (
                 isinstance(playback, replays.BattleReplay) and playback.case.row == 3 and not playback.case.no_defender
             )
+            if isinstance(playback, replays.PyramidReplay):
+                eight = playback.extra_turns is not None
             regions = {box: crc ^ int(corrupt)}
             if box == replays.DETAIL:
                 regions[(15, 211, 217, 346)] = 0xB38022A6 if eight else replays.RECORDED[2][2]
@@ -336,6 +353,8 @@ def test_playback_requires_each_frame_without_sending_duel_input(monkeypatch, pl
                 regions[replays.DEFENDER_ATK] = 0x013101FA
             if step[0] in ("equip result", "Servant final field"):
                 regions.update(playback.zones())
+            if step[0] in ("Garnet on turn 3", "Garnet on turn 4"):
+                regions.update(playback.field(step[0]))
             if step[0] == "resolved piles":
                 regions.update(playback.pile_checks())
             if step[0] in replays.HAND_CHECKS:
@@ -382,6 +401,12 @@ def test_playback_requires_each_frame_without_sending_duel_input(monkeypatch, pl
             damaged_box = replays.HAND_CHECKS[sequence[damaged][0]][2]
             with pytest.raises(SystemExit, match=f"timed out waiting for {sequence[damaged][0]}"):
                 replays.play(None, 2, playback)
+    if isinstance(playback, replays.PyramidReplay) and playback.extended:
+        for damaged in (6, 7):
+            label = sequence[damaged][0]
+            for damaged_box, _ in playback.field(label):
+                with pytest.raises(SystemExit, match=f"timed out waiting for {label}"):
+                    replays.play(None, 2, playback)
     if isinstance(playback, replays.EquipReplay):
         damaged = len(sequence) - 2
         for damaged_box, _ in playback.zones():

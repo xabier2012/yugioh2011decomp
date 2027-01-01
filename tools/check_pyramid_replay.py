@@ -18,7 +18,7 @@ from unicorn import UC_HOOK_CODE
 GARNET = 0x22BD
 
 
-def actions(choice):
+def actions(choice, extended):
     first = bytes([0x88, 0, 8, 0])
     second = bytes([8, 0, 0x88, 0])
     end = bytes([0x87, 5, 8, 0])
@@ -26,8 +26,13 @@ def actions(choice):
     spell = bytes([1, 3, 0xD6, 0, 3, 11, 0x70])  # Hand 3 after the summon, spell slot 7.
     battle = bytes([7, 3, 0x88, 0])
     attack = bytes([3, 0, 0x20])
+    tail = b""
+    if extended:
+        # End the Battle Phase, pass the next turn and discard hand index 4 at the hand limit.
+        discard = bytes([0x81, 11, 0x17, 1])
+        tail = bytes([7, 5, 0x88, 0]) + first + bytes([0x88, 0]) + first * 3 + end + first + discard + second * 3
     return (first * 3 + end + first + second * 3 + summon + second + spell + bytes([8, choice])
-            + first + battle + second + attack + second * 6 + bytes([17, 18]))
+            + first + battle + second + attack + second * 6 + tail + bytes([17, 18]))
 
 
 def select(m, choice):
@@ -44,7 +49,7 @@ def select(m, choice):
     expect("option reply", m.word(m.query + 0x34), choice)
 
 
-def play_duel(m, replay, choice, boosts):
+def play_duel(m, replay, choice, boosts, extra_turns):
     calls, effects, damage = [], [], []
 
     def observe(cpu, pc, size, name):
@@ -59,8 +64,12 @@ def play_duel(m, replay, choice, boosts):
     expect("shuffled cards", [m.piles[0][i] & 0x3FFF for i in (2, 4)], [GARNET, PYRAMID])
     atk = 1900 if choice else 1900 + 200 * boosts
     defense = 500 * boosts if choice else 0
+    boosted = (atk, defense, 1900, 0)
+    base = (1900, 0, 1900, 0)
+    extended = extra_turns is not None
+    phases = []
     stage = 0
-    while m.updates < 320:
+    while m.updates < 500:
         m.step()
         for cmd in commands(m):
             if cmd[0] in (8, 53) and cmd[2] == PYRAMID:
@@ -73,6 +82,10 @@ def play_duel(m, replay, choice, boosts):
             if event == (54, 4, 127, 0):
                 expect("local choice", replay, False)
                 select(m, choice)
+            if event[0] == 5 and event[2] == 0:
+                turn = m.word(m.duel + 0x40)
+                if turn >= 2:
+                    phases.append((turn, event[1], stats(m, 0, 2)))
             if event[0] != 4:
                 continue
             expect("no inputs on playback", replay, False)
@@ -81,15 +94,22 @@ def play_duel(m, replay, choice, boosts):
             if kind == 1:
                 m.call(ANSWER, side, 13, 0, 12)
                 continue
-            if side == 1:
-                expect("pass first turn", (kind, stage), (2, 0))
+            if kind == 8:
+                expect("discard at the hand limit", (side, stage), (1, 8))
+                m.call(ANSWER, side, 11, 4, 11)
+                continue
+            if side == 1 and stage == 0:
+                expect("pass first turn", kind, 2)
                 m.call("func_ov003_0224c4cc", 5)
                 continue
-            expect("main and battle prompts", kind, (2, 7, 2, 7, 2, 3, 3)[stage])
+            expect("active player", side, int(stage == 7))
+            expect("main and battle prompts", kind, (2, 7, 2, 7, 2, 3, 3, 2, 2)[stage])
             if stage == 4:
-                expect("resolved stats", stats(m, 0, 2), (atk, defense, 1900, 0))
+                expect("resolved stats", stats(m, 0, 2), boosted)
                 m.call("func_ov003_0224c4cc", 3)
-            elif stage == 6:
+            elif extended and stage in (6, 7):
+                m.call("func_ov003_0224c4cc", 5)
+            elif stage in (6, 8):
                 m.call("func_ov003_0224c4f4")
                 m.call("func_ov003_0219cf38", 0)
                 m.finish(0)
@@ -109,14 +129,17 @@ def play_duel(m, replay, choice, boosts):
     else:
         raise AssertionError("Pyramid Energy duel did not finish")
     expect("selection and resolution", calls, [(SELECT, PYRAMID)] * 2 + [(RESOLVE, PYRAMID)])
-    expect("option and effect", effects, [(8, 2, PYRAMID, choice), (53, 0x202, PYRAMID, choice + 1)])
+    slot_effect = 0x202 | ((extra_turns or 0) << 12)
+    expect("option and effect", effects, [(8, 2, PYRAMID, choice), (53, slot_effect, PYRAMID, choice + 1)])
     expect("attack", damage, [(13, 0, atk, 1024)])
     expect("opposing LP", m.word(m.players + STRIDE), 8000 - atk)
-    expect("final stats", stats(m, 0, 2), (atk, defense, 1900, 0))
+    expected = [(2, 1, boosted if extra_turns else base), (3, 0, base)] if extended else []
+    expect("next two Draw Phases", phases, expected)
+    expect("final stats", stats(m, 0, 2), base if extended else boosted)
     expect("spell in graveyard", m.word(m.players + 0x55C) & 0x3FFF, PYRAMID)
 
 
-def record_pyramid(root, cards, archives, slots, boosts, choice=0):
+def record_pyramid(root, cards, archives, slots, boosts, choice=0, *, extra_turns=None):
     indices = {v: i for i, v in enumerate(card_prop.cids_by_index(cards["card_intid.bin"]))}
     _, rows = deck.read_decks(archives["Data_arc_pac/deck.pac"], {f"0x{v:04X}" for v in indices})
     starter = next(row for row in rows if row["name"] == NAMES[0])
@@ -125,25 +148,30 @@ def record_pyramid(root, cards, archives, slots, boosts, choice=0):
     pair = [Slot(0, starter, indices), slots[1]]
 
     def play(m, replay):
-        play_duel(m, replay, choice, boosts)
+        play_duel(m, replay, choice, boosts, extra_turns)
 
-    return record_pair(root, cards, pair, play, actions(choice), 44, seed=10)
+    extended = extra_turns is not None
+    return record_pair(root, cards, pair, play, actions(choice, extended), 66 if extended else 44, seed=10)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("link", type=Path)
     parser.add_argument("--boosts", type=int, choices=(1, 2), default=1)
+    parser.add_argument("--extra-turns", type=int, choices=(0, 1),
+                        help="play four turns and check expiration with zero or one extra turn")
     parser.add_argument("--export", type=Path, help="write the two verified replay entries to a new directory")
     args = parser.parse_args()
     cards, _, archives, slots = read_slots(args.link / "yugioh2011_eur.nds")
+    extended = args.extra_turns is not None
     entries = []
     for choice in (0, 1):
-        record, turn = record_pyramid(args.link, cards, archives, slots, args.boosts, choice)
-        expect("second turn", turn, 1)
+        record, turn = record_pyramid(args.link, cards, archives, slots, args.boosts, choice, extra_turns=args.extra_turns)
+        expect("last turn", turn, 3 if extended else 1)
         entries.append(finished(record, turn))
     attack, defense = entries
-    expect("entry sizes", (len(attack), len(defense)), (873, 873))
+    size = 919 if extended else 873
+    expect("entry sizes", (len(attack), len(defense)), (size, size))
     expect("option action", 0x33E in action_offsets(attack), True)
     expect("recorded ATK", attack[0x33E:0x340], bytes([8, 0]))
     expect("only the chosen option changes", defense == attack[:0x33F] + b"\x01" + attack[0x340:], True)
@@ -151,4 +179,7 @@ if __name__ == "__main__":
         args.export.mkdir()
         (args.export / "atk.bin").write_bytes(attack)
         (args.export / "def.bin").write_bytes(defense)
-    print(f"{args.link} OK: 44 actions, ATK leaves {6100 - 200 * args.boosts} LP, DEF leaves 6100 LP")
+    if extended:
+        print(f"Both bonuses expire before the Draw Phase of turn {3 + args.extra_turns}")
+    count = 66 if extended else 44
+    print(f"{args.link} OK: {count} actions, ATK leaves {6100 - 200 * args.boosts} LP, DEF leaves 6100 LP")

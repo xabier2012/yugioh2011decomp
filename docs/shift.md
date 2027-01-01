@@ -3927,6 +3927,40 @@ At the next, expect 2500 / 2600. With the combined edit, expect
 The DEF control stays linked throughout. The test drives phase changes
 in ARM and supplies the player's answers directly.
 
+#### Watch Pyramid Energy expire in a replay
+
+Use the [Garnet duel](#replay-a-direct-attack-with-pyramid-energy) to
+compare expiration with the same cards, choices and damage. Keep
+`PYRAMID_ENERGY_BOOSTS` at 1 and let DEF follow ATK. Only change
+`PYRAMID_ENERGY_EXTRA_TURNS` in [duel_stat_effects.c](../src/ov003/duel_stat_effects.c).
+
+```sh
+ninja sha1
+python tools/check_pyramid_replay.py build/eur --extra-turns 0
+python tools/check_melonds_replays.py path/to/melonDS.exe build/eur --pyramid-duration 0
+# Set PYRAMID_ENERGY_EXTRA_TURNS to 1.
+ninja mod
+python tools/check_pyramid_replay.py build/eur/mod --extra-turns 1
+python tools/check_melonds_replays.py path/to/melonDS.exe build/eur/mod --pyramid-duration 1
+# Restore PYRAMID_ENERGY_EXTRA_TURNS to 0.
+ninja sha1 mod
+```
+
+Garnet attacks on turn 2. Player 0 ends the turn, player 1 passes and
+discards to the hand limit, then player 0 surrenders in Main Phase 1
+on turn 4. Each choice gives the same 66 recorded actions across the two
+builds. Only the time of removal changes.
+
+| Choice | Opposing LP after attack | Turn 3 draw, original | Turn 3 draw, edited | Turn 4 draw, both |
+| --- | --- | --- | --- | --- |
+| ATK | 5900 | 1900 / 0 | 2100 / 0 | 1900 / 0 |
+| DEF | 6100 | 1900 / 0 | 1900 / 500 | 1900 / 0 |
+
+The table shows current ATK / DEF. The ARM check reads both stats during
+recording and playback. The English melonDS replay checks the ATK choice
+on screen. It requires the turn number, Draw Phase label and Garnet's
+ATK in one frame at each draw.
+
 #### Time the ATK and DEF bonuses independently
 
 In [duel_stat_effects.c](../src/ov003/duel_stat_effects.c),

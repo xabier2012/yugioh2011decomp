@@ -1542,6 +1542,16 @@ bonus at each Draw Phase and follows the field list through removal.
 It also tests shared field and instance heads, forced removal and a
 replacement that must keep its successor until that successor expires.
 
+For the [four-turn replay](shift.md#watch-pyramid-energy-expire-in-a-replay),
+pass `--extra-turns 0` or `--extra-turns 1` to `tools/check_pyramid_replay.py`.
+Omitting the flag keeps the two-turn recording. The extended check
+reads the countdown in command 53 and both stats on the next two draws.
+With `--export`, each extended entry is 919 bytes and uses eight save
+blocks including its checksum. Compare the same choice across links
+byte for byte. Use `--pyramid-duration 0` or `--pyramid-duration 1` with
+`tools/check_melonds_replays.py` for the single ATK boost. Both replays
+must deal 2100 damage before the first expiration check.
+
 For [independent durations](shift.md#time-the-atk-and-def-bonuses-independently),
 use `--def-extra-turns 1` for one extra turn of DEF with the original ATK
 duration. Omitting the option makes DEF follow `--extra-turns`. When the

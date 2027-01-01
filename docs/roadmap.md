@@ -231,11 +231,12 @@ covers both choices from the hand through direct damage in ARM and
 shows the ATK difference in a melonDS replay.
 The [duration edit](shift.md#extend-pyramid-energy-through-the-next-turn)
 covers expiration across ARM turn changes, including [independent ATK and DEF timers](shift.md#time-the-atk-and-def-bonuses-independently)
-on the same monster. Command 53 and both
+on the same monster. A [four-turn replay](shift.md#watch-pyramid-energy-expire-in-a-replay)
+shows when Garnet's ATK returns to 1900 in melonDS. Command 53 and both
 registration paths now link from C. The double bonus checks capacity
 per slot at dispatch. The original free-node scan remains unbounded
 for ordinary registrations. Recover the turn cleanup routine in C,
-identify the defended slot field at +6 and reproduce expiration in melonDS.
+identify the defended slot field at +6 and verify DEF expiration on screen.
 Recover the full switch at 0x0238F0FC and reproduce a live Ominous
 request with an active mark. The [battle status filter](shift.md#adjust-the-battle-status-filter)
 and its cache now link from C. Find a live attack with a positive

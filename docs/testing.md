@@ -956,7 +956,15 @@ after each grant, including repeated cards, and skips picture and text
 handlers. On Windows, add `--melonds path/to/melonDS.exe` to each
 command to [check the first prize](formats/race.md#check-the-first-race-card-in-melonds)
 and the 10 DP receipt in a temporary English save. The check stops
-before payment. Use the separate pickup check below for DP.
+before payment. The ARM replay now continues through the payment.
+
+For the [combined payment and card check](formats/race.md#save-a-pickup-payment-with-two-cards),
+use `--pair --pickup-dp 10` on the original link and `--pair --pickup-dp 25`
+on the edited link with `tools/check_race_rewards.py`. Each runs a zero-DP
+control and one paid case with the same two prizes. The test checks the
+collection before and after the balance write. Add `--restart --melonds
+path/to/melonDS.exe` to check the paid case across two saves. This path
+uses the original card odds and skips the unrelated cutoff sweep.
 
 For [course 5 pickup values](formats/race.md#change-course-5-pickup-values),
 edit the first value to 25, run `ninja mod` and use

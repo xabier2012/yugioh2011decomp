@@ -1408,7 +1408,7 @@ object 1 pickups and three object 0 pickups, the example changes
 The [ARM check](../../tools/check_race_rewards.py) replays the
 `black01` success branch from 0x4225. Each occupied slot grants one
 copy through command 0x557 and clears before the script reads DP from
-variable 21. The check skips scene handlers.
+variable 21. The check runs the payment and skips scene handlers.
 
 **Controlled check in melonDS.** With both edits active, use the
 [temporary course 5 request](#choose-the-course-5-object-pattern) and
@@ -1572,6 +1572,45 @@ ARM loader must select the new copies and still find exactly one of
 each card, 110 DP and six cleared reward variables. A stale copy with
 the same balance cannot pass. Omit `--restart` to stop after the first
 field save and ARM reload.
+
+### Save a pickup payment with two cards
+
+Change just the first word of `gRacePickupValues` from 10 to 25 in
+[race_pickups.c](../../src/ov029/race_pickups.c). Leave the draw lists,
+cutoffs and controller bonuses at their original settings. This edit
+changes the value of object 2 across course 5 patterns.
+
+```sh
+python tools/check_race_rewards.py build/eur --pair --pickup-dp 10
+ninja mod
+python tools/check_race_rewards.py build/eur/mod --pair --pickup-dp 25 --restart --melonds path/to/melonDS.exe
+```
+
+The [ARM replay](../../tools/check_race_rewards.py) reads the race request
+at `lan03` offset 0x47BB. The story handler produces course 5, mode 0,
+prize list 3 and pattern 0. The mode override at 0x021666A0 selects
+mode 5. The test supplies contacts and a successful finish with no
+controller bonus. Seed 3918 produces rolls 0 and 6 with the original
+cutoffs, so both versions grant Wheelie Breaker (3527) and Mystical
+Space Typhoon (3543) in that order.
+
+| Contacts | Variable 21 | Balance after both cards, starting from 100 DP |
+| --- | ---: | ---: |
+| Objects 0 and 1 | 0 | 100 DP |
+| Objects 0, 1 and 2, original | 10 | 110 DP |
+| Objects 0, 1 and 2, edited | 25 | 125 DP |
+
+The direct return uses the exported report. In `black01` each card
+grant consumes one slot. If variable 21 is zero, the script skips
+the receipt and payment. Otherwise command 0x601 pays once, then
+the script clears the amount and reads return event 6030.
+
+The optional English melonDS check starts at the [prepared return](#save-and-reload-two-race-cards)
+with the paid case's two cards and amount. Accept both cards and the
+25 DP receipt. After saving in `tow04` and restarting, a second save
+must still contain exactly one copy of each card, 125 DP and six
+cleared variables. This skips driving the race and the separate results
+screen. Restore 10 and run `ninja mod sha1`.
 
 ## Change the results screen award
 

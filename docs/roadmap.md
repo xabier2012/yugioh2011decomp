@@ -1334,7 +1334,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     verifies its name and picture in a prepared story return. The
     [two-prize return](formats/race.md#save-and-reload-two-race-cards)
     keeps both cards and 110 DP through a second launch and field save
-    in melonDS. The fixture starts after the race. Check the full race
+    in melonDS. The [pickup payment check](formats/race.md#save-a-pickup-payment-with-two-cards)
+    follows a 25 DP object and both prizes through the direct return in ARM
+    and verifies 125 DP after restarting from the prepared story handoff.
+    Check the full race
     from normal play.
     The separate [mode 5 award](formats/race.md#change-the-results-screen-award)
     and formatter link from C. Trace the normal entry and exit of this

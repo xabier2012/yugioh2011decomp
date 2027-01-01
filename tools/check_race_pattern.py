@@ -96,6 +96,59 @@ def check_controllers(game, settings, bonus_controllers):
     return sorted(flags)
 
 
+def export_pickups(game, pattern, values, multiplier, flags, initial):
+    """Supply one contact per card type, then the requested prefix of the three DP objects."""
+    cpu, addr = game.cpu, game.addr
+
+    def store(address, value):
+        cpu.mem_write(address, struct.pack("<I", value))
+
+    def word(address):
+        return int.from_bytes(cpu.mem_read(address, 4), "little")
+
+    context, driver = 0x02200000, 0x02215000
+    options = addr["data_ov029_02180180"]
+    slot = addr["data_ov029_0217dee4"]
+    first = addr[TABLES[pattern]]
+    result = addr["data_020b6d90"]
+    effects = addr["data_020b910c"]
+    dp = addr["gSaveProfile"] + DUEL_POINTS
+    store(addr["gRaceState"] + 12, context)
+    cpu.mem_write(context, bytes(0x20000))
+    store(context, options)
+    store(context + 0x178, driver)
+    store(context + 0x4C, 1)
+    store(context + 0xEBC8, driver + 0x2000)
+    store(context + 12, initial)
+    store(options + 0xB8, flags)
+    store(dp, 1234)
+    store(context + 0x58, 0xFFFFFFFF)
+    store(driver + 0x540, 1)
+    store(effects + 0x34, 0)
+    store(slot, first)
+    total = initial
+    for index in range(2 + len(values)):
+        store(driver + 0x764, 0)
+        store(context + 0xEBDC, 3)
+        store(context + 0xEBE0, index)
+        store(context + 0xEBF8 + 8 * index, driver + 0x3000)
+        game.call("func_ov029_0216f318", context, driver, thumb=False)
+        if index >= 2:
+            total = (total + values[index - 2]) & 0xFFFFFFFF
+        expect("pickup flag", word(driver + 0x764), 0x02000000 if index >= 2 else 0x04000000)
+        expect("all counters", tuple(word(context + i) for i in (4, 8, 12, 16)),
+               (int(index >= 1), 1, total, max(0, index - 1)))
+    game.call("Race_ExportResult", thumb=False)
+    final = total * (multiplier if flags & 0x200 else 1) & 0xFFFFFFFF
+    expect("total in context", word(context + 12), final)
+    expect("result counters", tuple(word(result + i) for i in (0x38, 0x3C, 0x40, 0x44)), (final, len(values), 1, 1))
+    expect("result halfword", word(effects + 0x3A) & 0xFFFF, final & 0xFFFF)
+    expect("course tag", word(result + 0x30), word(options + 0x2AC) | (0x4000 if flags & 0x100 else 0))
+    expect("DP after export", word(dp), 1234)
+    expect("returned mode and pattern", (word(result + 4), word(result + 0x34)), (5, pattern))
+    return bytes(cpu.mem_read(result, 0x60)), final
+
+
 def check_objects(link, settings, pattern, values, multiplier, bonus_controllers):
     game = race_machine(link, "ov029")
     cpu, addr = game.cpu, game.addr
@@ -155,7 +208,6 @@ def check_objects(link, settings, pattern, values, multiplier, bonus_controllers
     # Use a fresh context for each export. The multiplier updates the total in place.
     result = addr["data_020b6d90"]
     effects = addr["data_020b910c"]
-    dp = addr["gSaveProfile"] + DUEL_POINTS
     equipment = check_controllers(game, settings, bonus_controllers)
 
     reports = []
@@ -164,42 +216,11 @@ def check_objects(link, settings, pattern, values, multiplier, bonus_controllers
     cases = [(flags, 0) for flags in equipment]
     cases.extend(((0x100, 0), (0x300, 65535), (0, 0xFFFFFFFF)))
     for flags, initial in cases:
-        cpu.mem_write(context, bytes(0x20000))
-        store(context, options)
-        store(context + 0x178, driver)
-        store(context + 0x4C, 1)
-        store(context + 0xEBC8, driver + 0x2000)
-        store(context + 12, initial)
-        store(options + 0xB8, flags)
-        store(dp, 1234)
-        store(context + 0x58, 0xFFFFFFFF)
-        store(driver + 0x540, 1)
-        store(effects + 0x34, 0)
-        store(slot, first)
-        total = initial
-        for index in range(5):
-            store(driver + 0x764, 0)
-            store(context + 0xEBDC, 3)
-            store(context + 0xEBE0, index)
-            store(context + 0xEBF8 + 8 * index, driver + 0x3000)
-            game.call("func_ov029_0216f318", context, driver, thumb=False)
-            if index >= 2:
-                total = (total + values[index - 2]) & 0xFFFFFFFF
-            expect("pickup flag", word(driver + 0x764), 0x02000000 if index >= 2 else 0x04000000)
-            expect("all counters", tuple(word(context + i) for i in (4, 8, 12, 16)),
-                   (int(index >= 1), 1, total, max(0, index - 1)))
-        game.call("Race_ExportResult", thumb=False)
-        final = total * (multiplier if flags & 0x200 else 1) & 0xFFFFFFFF
-        expect("total in context", word(context + 12), final)
-        expect("result counters", tuple(word(result + i) for i in (0x38, 0x3C, 0x40, 0x44)), (final, 3, 1, 1))
-        expect("result halfword", word(effects + 0x3A) & 0xFFFF, final & 0xFFFF)
-        expect("course tag", word(result + 0x30), word(options + 0x2AC) | (0x4000 if flags & 0x100 else 0))
-        expect("DP after export", word(dp), 1234)
+        report, final = export_pickups(game, pattern, values, multiplier, flags, initial)
         print(f"flags {flags:#x}, initial {initial}: total {final}, halfword {final & 0xFFFF}")
         if not initial and flags in equipment:
             expect("success", word(effects + 0x34) & 2, 0)
-            expect("returned mode and pattern", (word(result + 4), word(result + 0x34)), (5, pattern))
-            reports.append((bytes(cpu.mem_read(result, 0x60)), final))
+            reports.append((report, final))
     check_results(game, context, driver, options, result, effects)
     return reports
 
@@ -335,6 +356,24 @@ def story_rewards(link, reports):
             yield result, amount
 
 
+def pay_pickups(story, initial, amount, *, return_event=0):
+    """Continue the successful black01 branch after consuming all five card slots."""
+    b = story.branches
+    b.read(0x4470, 21, amount)
+    if amount:
+        b.expect(0x447C, 0x889, amount)
+        b.finish()
+        expect("caption value", story.word(story.state + 0x4E8), amount)
+        presentation(b, (0x882, 0xFFFF812C, 520))
+        b.expect(0x4491, 0x601, amount)
+        with transaction(b, initial, amount):
+            b.finish()
+        presentation(b, (0x888, 0))
+        b.expect(0x449E, 0x900, 21, 0)
+        b.finish()
+    b.read(0x44A4, 3, return_event)
+
+
 class Payout(StoryReplay):
     def check_entries(self, stem, script, rows):
         b = self.branches
@@ -351,19 +390,7 @@ class Payout(StoryReplay):
                     if result == 1:
                         for i, site in enumerate((0x423B, 0x42AC, 0x431D, 0x438E, 0x43FF)):
                             b.read(site, 16 + i, 0)
-                        b.read(0x4470, 21, amount)
-                        if amount:
-                            b.expect(0x447C, 0x889, amount)
-                            b.finish()
-                            expect("caption value", self.word(self.state + 0x4E8), amount)
-                            presentation(b, (0x882, 0xFFFF812C, 520))
-                            b.expect(0x4491, 0x601, amount)
-                            with transaction(b, initial, amount):
-                                b.finish()
-                            presentation(b, (0x888, 0))
-                            b.expect(0x449E, 0x900, 21, 0)
-                            b.finish()
-                        b.read(0x44A4, 3, 0)
+                        pay_pickups(self, initial, amount)
                     else:
                         for site, key in ((0x4502, 16), (0x450A, 17), (0x4512, 18), (0x451A, 21)):
                             b.expect(site, 0x900, key, 0)

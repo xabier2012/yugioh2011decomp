@@ -65,7 +65,7 @@ def check_grants(story, double):
                        True)
 
 
-def prepare(link, *, black=False, race_card=None, second_card=None):
+def prepare(link, *, black=False, race_card=None, second_card=None, race_dp=10):
     """Stage the bar pickup, first black01 route or course 5 return in an isolated story save."""
     if second_card is not None and race_card is None:
         raise ValueError("the second race card needs a first card")
@@ -83,7 +83,7 @@ def prepare(link, *, black=False, race_card=None, second_card=None):
                 cart.call("Save_SetVariable", 0x27D8, 1)
             else:
                 # lan03 sets the first three values before the race.
-                for key, value in ((0x2917, 1), (3, 6030), (0x2729, 1), (8, 1), (16, race_card), (21, 10)):
+                for key, value in ((0x2917, 1), (3, 6030), (0x2729, 1), (8, 1), (16, race_card), (21, race_dp)):
                     cart.call("Save_SetVariable", key, value)
                 if second_card is not None:
                     # Enter tow04 from lan03 and skip the subsequent cutscene to reach its save point.

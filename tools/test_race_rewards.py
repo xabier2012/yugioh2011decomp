@@ -39,7 +39,7 @@ def test_picture_uses_five_bits_per_channel():
         rewards.check_picture(screen, picture)
 
 
-def run_sequence(monkeypatch, *messages, wrong_picture=False, pair=False):
+def run_sequence(monkeypatch, *messages, wrong_picture=False, pair=False, dp=10):
     """Supply the five real menu steps, then the indicated message signatures."""
     monkeypatch.setattr(rewards, "time", Mock(monotonic=lambda: 0))
     press = Mock()
@@ -55,14 +55,14 @@ def run_sequence(monkeypatch, *messages, wrong_picture=False, pair=False):
 
     monkeypatch.setattr(rewards, "run_window", window)
     second = (3543, bytes(12288)) if pair else None
-    rewards.play_reward(None, 3527, (b"\xff" if wrong_picture else b"\0") * 12288, second=second)
+    rewards.play_reward(None, 3527, (b"\xff" if wrong_picture else b"\0") * 12288, second=second, dp=dp)
     if pair:
         assert [call.args[2] for call in press.call_args_list] == ["A"] * 11 + ["Right", "Up", "A", "A"]
     else:
         assert press.call_count == 6
 
 
-@pytest.mark.parametrize("repeat", [None, rewards.TEN_DP, rewards.CARD_MESSAGES[3543]])
+@pytest.mark.parametrize("repeat", [None, *rewards.RECEIPTS.values(), rewards.CARD_MESSAGES[3543]])
 def test_pair_restart_at_save_point(monkeypatch, repeat):
     press = Mock()
     monkeypatch.setattr(rewards, "press", press)
@@ -88,12 +88,27 @@ def test_pair_restart_at_save_point(monkeypatch, repeat):
         assert [call.args[2] for call in press.call_args_list] == ["A"] * 4
 
 
-def test_pair_through_save(monkeypatch):
+@pytest.mark.parametrize("dp", [10, 25])
+def test_pair_through_save(monkeypatch, dp):
     first, second = rewards.CARD_MESSAGES[3527], rewards.CARD_MESSAGES[3543]
-    run_sequence(monkeypatch, first, first, second, second, rewards.TEN_DP,
+    run_sequence(monkeypatch, first, first, second, second, rewards.RECEIPTS[dp],
                  0, 0x02249E00, 0, 0x2A6CB6CB, 0, 0x30823736, 0, 0xABCF44EF,
                  0, 0xEA7A13F3, 0, 0x9DE305A1, 0xCDD14662,
-                 0x6544DE0B, pair=True)
+                 0x6544DE0B, pair=True, dp=dp)
+
+
+def test_wrong_receipt_after_both_cards(monkeypatch):
+    first, second = rewards.CARD_MESSAGES[3527], rewards.CARD_MESSAGES[3543]
+    with pytest.raises(SystemExit, match="race DP receipt"):
+        run_sequence(monkeypatch, first, second, rewards.TEN_DP, pair=True, dp=25)
+
+
+def test_pickup_requires_pair(monkeypatch, capsys):
+    monkeypatch.setattr("sys.argv", ["check", "unused", "--pickup-dp", "25"])
+    with pytest.raises(SystemExit) as exc:
+        rewards.main()
+    assert exc.value.code == 2
+    assert "--pickup-dp requires --pair" in capsys.readouterr().err
 
 
 def test_one_card_cannot_stand_in_for_two(monkeypatch):
@@ -141,6 +156,11 @@ def test_pair_reload(monkeypatch):
     rewards.check_pair_save(cart, menu, restart=True)
     restart.assert_called_once_with(cart, menu, 110)
     load.assert_called_once_with(cart, menu)
+    with pytest.raises(SystemExit, match="paid once"):
+        rewards.check_pair_save(cart, menu, restart=True, dp=25)
+    cart.word.return_value = 125
+    rewards.check_pair_save(cart, menu, restart=True, dp=25)
+    restart.assert_called_with(cart, menu, 125)
     cart.word.return_value = 120
     with pytest.raises(SystemExit, match="paid once"):
         rewards.check_pair_save(cart, menu, restart=True)

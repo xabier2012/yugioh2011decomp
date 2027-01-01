@@ -15,9 +15,19 @@ from check_exchange_menu import COLLECTION, COLLECTION_SIZE, FLAGS
 from check_melonds_exchange import STEPS, STORY, YES, field_session, press
 from check_melonds_menu_save import check_save as check_menu_save
 from check_melonds_title import HEIGHT, WIDTH, run_window
-from check_race_pattern import ROM, StoryReplay, race_machine
-from check_story_dp import DUEL_POINTS
+from check_race_pattern import (
+    LAN03,
+    RETURN_PATH,
+    ROM,
+    StoryReplay,
+    export_pickups,
+    pay_pickups,
+    race_machine,
+)
+from check_story_dp import DUEL_POINTS, balance
 from check_story_grant import load_field_restart, load_field_save, prepare
+from check_story_race_limit import prepare as prepare_race
+from check_story_race_limit import records
 from check_story_rewards import card_tables, presentation
 from check_story_save import PROFILES
 from unicorn import UC_HOOK_CODE
@@ -25,6 +35,7 @@ from unicorn.arm_const import (
     UC_ARM_REG_LR,
     UC_ARM_REG_PC,
     UC_ARM_REG_R0,
+    UC_ARM_REG_R5,
     UC_ARM_REG_R6,
     UC_ARM_REG_R7,
     UC_ARM_REG_SP,
@@ -139,6 +150,50 @@ def direct_return(link, edited, override, *, pair_only=False):
     return draw(0, 2, 3, cards)
 
 
+def pickup_pair(link, files, amount):
+    """Run the lan03 setup, two card contacts and an optional object 2 through the direct return."""
+    request = StoryReplay(link, files)
+    words, name = records(files)[LAN03]
+    expect("lan03 race and return", (words, name), ((4, 0, 0, 60), RETURN_PATH))
+    settings = prepare_race(request, words, name)
+    expect("course and requested mode", struct.unpack_from("<II", settings), (5, 0))
+    expect("prize list and pattern", struct.unpack_from("<II", settings, 0x2AC), (3, 0))
+    game = race_machine(link, "ov029")
+    cpu, addr = game.cpu, game.addr
+    context = 0x02200000
+    options = addr["data_ov029_02180180"]
+    cpu.mem_write(options, bytes(settings))
+    cpu.mem_write(context, struct.pack("<I", options))
+    cpu.mem_write(addr["gRaceState"] + 12, struct.pack("<I", context))
+    # Run the course 5/6 mode override between graphics setup and the mode switch.
+    setup = addr["func_ov029_02166584"]
+    cpu.reg_write(UC_ARM_REG_R5, addr["gRaceState"])
+    cpu.emu_start(setup + 0x11C, setup + 0x150, count=32)
+    expect("setup stop", cpu.reg_read(UC_ARM_REG_PC), setup + 0x150)
+    expect("course 5 mode", int.from_bytes(cpu.mem_read(options + 4, 4), "little"), 5)
+    expect("pickup values", struct.unpack("<3I", cpu.mem_read(addr["gRacePickupValues"], 12)), (amount, 50, 100))
+
+    back = race_machine(link, "ov034")
+    for contacts in ((), (amount,)):
+        report, total = export_pickups(game, 0, contacts, multiplier=3, flags=0, initial=0)
+        expect("success", cpu.mem_read(addr["data_020b910c"] + 0x34, 1)[0] & 2, 0)
+        back.cpu.mem_write(back.addr["data_020b6d90"], report)
+        back.cpu.mem_write(back.addr["data_020b910c"] + 0x2C, struct.pack("<I", 0x10001))
+        back.cpu.mem_write(back.addr["data_020b910c"] + 0x34, bytes(4))
+        back.cpu.mem_write(back.addr["gOverlayContext"], struct.pack("<I", 0x02240000))
+        back.cpu.mem_write(back.addr["gOverlayState"], bytes(0x28))
+        for key in range(16, 22):
+            back.call("Save_SetVariable", key, 77)
+        # With the original cutoffs the two rolls are 0 and 6.
+        back.call("srand", 3918)
+        back.call("func_ov034_0215d220", thumb=False)
+        variables = {key: back.call("Save_GetVariable", key) for key in (8, 16, 17, 18, 19, 20, 21)}
+        expect("direct pair and DP", tuple(variables.values()), (1, 3527, 3543, 0, 0, 0, total))
+        # lan03 stores the return event before starting this race.
+        variables[3] = 6030
+        yield variables
+
+
 class Grants(StoryReplay):
     def check_entries(self, stem, script, rows):
         b = self.branches
@@ -147,7 +202,7 @@ class Grants(StoryReplay):
         expected = bytearray(COLLECTION_SIZE)
         self.cpu.mem_write(collection, bytes(expected))
         mapping = self.archives.members["bin2"]["card_intid.bin"]
-        with self.maps.isolated(), b.case("black01 pickup cards", self.variables):
+        with self.maps.isolated(), b.case("black01 pickup cards", self.variables), balance(b, 100):
             self.cpu.mem_write(b.settings, struct.pack("<I", 1 << 8))
             b.expect(0x422B, 0x901, 8, start=0x4225)
             b.finish(1)
@@ -171,13 +226,17 @@ class Grants(StoryReplay):
                              (0x882, 0xFFFF812C, 503), (0x554, 0, 3), (0xA01, 20), (0x551, 0), (0x888, 0))
                 b.expect(0x42A4 + offset, 0x900, 16 + i, 0)
                 b.finish()
-            b.read(0x4470, 21, 10)
-            self.remaining = [self.call("Save_GetVariable", key, thumb=True) for key in range(16, 21)]
+            amount = self.variables[21]
+            pay_pickups(self, 100, amount, return_event=self.variables.get(3, 0))
+            expect("balance after payment", self.word(self.addr["gSaveProfile"] + DUEL_POINTS), 100 + amount)
+            expect("unchanged cards after payout", self.cpu.mem_read(collection, COLLECTION_SIZE) == expected, True)
+            self.remaining = [self.call("Save_GetVariable", key, thumb=True) for key in range(16, 22)]
 
 
 # English system lines 503 and 520. The mask excludes the cursor and the dark background.
 CARD_MESSAGES = {3527: 0x823B1C2D, 3542: 0x8AFCD4D8, 3543: 0xEA1448B8}
 TEN_DP = 0x0161598B
+RECEIPTS = {10: TEN_DP, 25: 0x2F4529E4}
 TEXT_MASK = bytes(channel > 200 for channel in range(256))
 
 
@@ -242,14 +301,14 @@ def field_action(user, hwnd, screen, message, action):
     return True
 
 
-def play_reward(root, cid, picture, *, second=None):
+def play_reward(root, cid, picture, *, second=None, dp=10):
     prizes = [(cid, picture)]
     if second:
         prizes.append(second)
-    play_field(root, prizes)
+    play_field(root, prizes, dp=dp)
 
 
-def play_field(root, prizes, *, restart=False):
+def play_field(root, prizes, *, restart=False, dp=10):
     # The second Continue skips the three unlock notices.
     steps = (STEPS[0], STEPS[4]) if restart else STEPS[:5]
     step = 0
@@ -264,7 +323,7 @@ def play_field(root, prizes, *, restart=False):
             message = zlib.crc32(mask)
             index = step - len(steps)
             if restart:
-                if message in CARD_MESSAGES.values() or message == TEN_DP:
+                if message in CARD_MESSAGES.values() or message in RECEIPTS.values():
                     raise SystemExit("race prize repeated after restart")
                 if field_action(user, hwnd, screen, message, RESTART_STEPS[index]):
                     if index == len(RESTART_STEPS) - 1:
@@ -272,7 +331,7 @@ def play_field(root, prizes, *, restart=False):
                     step += 1
                 return
             if index < len(prizes):
-                if message == TEN_DP:
+                if message in RECEIPTS.values():
                     raise SystemExit("reached DP before the race reward")
                 if message not in CARD_MESSAGES.values():
                     return
@@ -285,7 +344,8 @@ def play_field(root, prizes, *, restart=False):
                 press(user, hwnd, "A", 0.13)
                 step += 1
             elif index == len(prizes):
-                if message == TEN_DP:
+                if message in RECEIPTS.values():
+                    expect("race DP receipt", message, RECEIPTS[dp])
                     if not second:
                         return True
                     time.sleep(0.9)
@@ -317,7 +377,7 @@ def play_field(root, prizes, *, restart=False):
         if restart:
             pending.extend(name for name, _ in RESTART_STEPS)
         else:
-            pending.extend([f"card {card}" for card, _ in prizes] + ["10 DP"])
+            pending.extend([f"card {card}" for card, _ in prizes] + [f"{dp} DP"])
             pending.extend(name for name, _ in FIELD_STEPS)
         raise SystemExit(f"timeout waiting for {pending[step]}")
 
@@ -332,15 +392,15 @@ def check_presentation(emulator, link, cid, members):
     print(f"{link} melonDS OK: black01 displayed card {cid} and then the 10 DP receipt")
 
 
-def check_pair_save(cart, output, *, restart=False):
+def check_pair_save(cart, output, *, restart=False, dp=10):
     """Load the field commit in ARM and account for every collection byte."""
     if restart:
-        load_field_restart(cart, output, 110)
+        load_field_restart(cart, output, 100 + dp)
     else:
         load_field_save(cart, output)
         expect("balance before awards", struct.unpack_from("<I", output, PROFILES[0] + DUEL_POINTS)[0], 100)
     expect("returned map", bytes(cart.cpu.mem_read(cart.story + 4, 14)), b"data/tow04.ws\0")
-    expect("paid once", cart.word(cart.profile + DUEL_POINTS), 110)
+    expect("paid once", cart.word(cart.profile + DUEL_POINTS), 100 + dp)
     for key in range(16, 22):
         expect(f"consumed race variable {key}", cart.call("Save_GetVariable", key), 0)
     expected = bytearray(COLLECTION_SIZE)
@@ -352,19 +412,20 @@ def check_pair_save(cart, output, *, restart=False):
 
 def check_pair(emulator, link, variables, members, *, restart=False):
     pair = variables[16], variables[17]
-    expect("seed 17 race pair", pair, (3527, 3543))
+    expect("race pair", pair, (3527, 3543))
+    dp = variables[21]
     first, second = pair
     pictures = [prize_picture(members, cid) for cid in pair]
-    save = prepare(link, race_card=first, second_card=second)
+    save = prepare(link, race_card=first, second_card=second, race_dp=dp)
     with field_session(emulator, link, save, trade=True, resume=True) as (cart, root, path):
-        play_reward(root, first, pictures[0], second=(second, pictures[1]))
-        check_pair_save(cart, path.read_bytes())
+        play_reward(root, first, pictures[0], second=(second, pictures[1]), dp=dp)
+        check_pair_save(cart, path.read_bytes(), dp=dp)
         if restart:
             # Launch a fresh process in the same directory without staging the grants again.
             play_field(root, (), restart=True)
-            check_pair_save(cart, path.read_bytes(), restart=True)
+            check_pair_save(cart, path.read_bytes(), restart=True, dp=dp)
     route = "restart and second save" if restart else "field save"
-    print(f"{link} melonDS {route}, ARM reload OK: {pair}, 110 DP, six reward slots cleared")
+    print(f"{link} melonDS {route}, ARM reload OK: {pair}, {100 + dp} DP, six reward slots cleared")
 
 
 def main():
@@ -374,27 +435,37 @@ def main():
     mode.add_argument("--edited", action="store_true", help="expect the global pattern 0 and course 5 card edits")
     mode.add_argument("--cutoffs", type=int, nargs=4, metavar=("LIST", "PATTERN", "EXCLUSIVE", "LOCAL"),
                       help="expect one list and pattern override with the original cards")
+    mode.add_argument("--pickup-dp", type=int, choices=(10, 25),
+                      help="expect this object 2 value with --pair and the original draw cutoffs")
     parser.add_argument("--melonds", type=Path, help="check the first prize and the DP receipt on Windows")
-    parser.add_argument("--pair", action="store_true", help="grant the seed 17 pair and check a field save with melonDS")
+    parser.add_argument("--pair", action="store_true", help="grant two cards and check a field save with melonDS")
     parser.add_argument("--restart", action="store_true", help="reopen the pair save in melonDS and save again")
     args = parser.parse_args()
     if args.restart and not (args.pair and args.melonds):
         parser.error("--restart requires --pair and --melonds")
-    if args.pair and args.cutoffs != [3, 0, 40, 60]:
-        parser.error("--pair requires --cutoffs 3 0 40 60")
+    if args.pickup_dp is not None and not args.pair:
+        parser.error("--pickup-dp requires --pair")
+    if args.pair and args.pickup_dp is None and args.cutoffs != [3, 0, 40, 60]:
+        parser.error("--pair requires --cutoffs 3 0 40 60 or --pickup-dp")
     if args.cutoffs:
         course, pattern, low, high = args.cutoffs
         if not (0 <= course < 5 and 0 <= pattern < 3 and 0 <= low <= high <= 100):
             parser.error("use list 0..4, pattern 0..2 and 0 <= exclusive <= local <= 100")
-    boundaries(args.link, args.edited, args.cutoffs)
-    variables = direct_return(args.link, args.edited, args.cutoffs, pair_only=args.pair)
-    if args.melonds and variables[16] not in CARD_MESSAGES:
-        parser.error("the English melonDS check only has reference captions for 3527 and 3542")
-    story = Grants(args.link, pac.nitrofs_files((args.link / ROM).read_bytes()))
-    story.variables = variables
-    story.story_requests("black01", False)
-    expect("consumed slots", story.remaining, [0] * 5)
-    print(f"{args.link} OK: black01 granted {[variables[i] for i in range(16, 21)]}, 10 DP pending")
+    files = pac.nitrofs_files((args.link / ROM).read_bytes())
+    if args.pickup_dp is not None:
+        cases = pickup_pair(args.link, files, args.pickup_dp)
+    else:
+        boundaries(args.link, args.edited, args.cutoffs)
+        cases = [direct_return(args.link, args.edited, args.cutoffs, pair_only=args.pair)]
+    for variables in cases:
+        if args.melonds and variables[16] not in CARD_MESSAGES:
+            parser.error("no English melonDS reference for this prize")
+        story = Grants(args.link, files)
+        story.variables = variables
+        story.story_requests("black01", False)
+        expect("consumed slots", story.remaining, [0] * 6)
+        cards = [variables[i] for i in range(16, 21) if variables[i]]
+        print(f"{args.link} OK: black01 granted {cards}, paid {variables[21]} DP")
     if args.melonds and args.pair:
         check_pair(args.melonds, args.link, variables, story.archives.members, restart=args.restart)
     elif args.melonds:

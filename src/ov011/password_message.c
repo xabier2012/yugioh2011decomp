@@ -10,6 +10,7 @@
 #include "registers.h"
 #include "text_page.h"
 #include "touch.h"
+#include "variables.h"
 
 #include <gx.h>
 #include <mi.h>
@@ -255,4 +256,62 @@ void Password_DrawDialogCursor(PasswordDialog *dialog, s32 x, s32 y)
     attr.attr01 = 0x80008000u | (y & 255) | (((x + 27) & 511) << 16) | (1 << 28);
     attr.attr2 = 0x3070;
     DrawDialogSprite(&attr);
+}
+
+#define BUTTON_PERIOD     32
+#define BUTTON_HALF       (BUTTON_PERIOD / 2)
+#define PASSWORD_BUTTON_COLOR_1    0x3DE0
+#define PASSWORD_BUTTON_COLOR_2    0x7FE0
+#define CHANNEL_MAX       31
+#define SUB_OBJ_PALETTE   ((u16 *)SUB_PALETTE + 256)
+
+static inline u16 PackColor(u16 red, u16 green, u16 blue)
+{
+    if (red > CHANNEL_MAX) {
+        red = CHANNEL_MAX;
+    }
+    if (green > CHANNEL_MAX) {
+        green = CHANNEL_MAX;
+    }
+    if (blue > CHANNEL_MAX) {
+        blue = CHANNEL_MAX;
+    }
+    return red | (green << 5) | (blue << 10);
+}
+
+static inline u16 ButtonChannel(s32 channel, s32 tick)
+{
+    return channel + (CHANNEL_MAX - channel) * tick / BUTTON_HALF;
+}
+
+void Password_UpdateButtonPalette(PasswordDialog *dialog, s32 palette, BOOL closing)
+{
+    s32 tick = gGameState.unk_38 & (BUTTON_PERIOD - 1);
+    u16 indices[2] = { 1, 2 };
+    s32 i;
+
+    for (i = 0; i < 2; i++) {
+        s32 color = i == 0 ? PASSWORD_BUTTON_COLOR_1 : PASSWORD_BUTTON_COLOR_2;
+        u16 *dest = SUB_OBJ_PALETTE + palette * 16 + indices[i];
+        u16 red;
+        u16 green;
+        u16 blue;
+
+        if (closing) {
+            *dest = color;
+            continue;
+        }
+
+        if (tick < BUTTON_HALF) {
+            red = ButtonChannel(color & CHANNEL_MAX, tick);
+            green = ButtonChannel((color >> 5) & CHANNEL_MAX, tick);
+            blue = ButtonChannel((color >> 10) & CHANNEL_MAX, tick);
+        } else {
+            red = ButtonChannel(color & CHANNEL_MAX, BUTTON_PERIOD - tick);
+            green = ButtonChannel((color >> 5) & CHANNEL_MAX, BUTTON_PERIOD - tick);
+            blue = ButtonChannel((color >> 10) & CHANNEL_MAX, BUTTON_PERIOD - tick);
+        }
+
+        *dest = PackColor(red, green, blue);
+    }
 }

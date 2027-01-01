@@ -21,7 +21,7 @@ PASSWORDS = {DRAGON: 0x89631139, ELF: 0x15025844}  # Eight keypad nibbles
 COSTS = "card_pwcost.bin"
 HOOKS = (
     "File_Load", "Heap_Free", "G2S_GetBG0ScrPtr", "G2S_GetBG1ScrPtr", "Touch_Init", "func_02034b80",
-    "Password_SetupMessage", "func_ov011_02142490", "Password_ShowCard", "Password_SetPreviewVisible",
+    "Password_SetupMessage", "Password_ShowCard", "Password_SetPreviewVisible",
 )
 
 
@@ -33,6 +33,7 @@ class PasswordMachine(Machine):
         expect("password overlay size", len(code), size)
         self.cpu.mem_write(start, code)
         self.cpu.mem_map(0x04001000, 0x1000)
+        self.cpu.mem_map(0x05000000, 0x1000)
         self.cards = dict(pac.parse_pac(pac.nitrofs_files(rom)["Data_arc_pac/bin2.pac"]))
         self.call("Card_InitFiles", SOURCE)
         self.loaded = None
@@ -140,9 +141,36 @@ class PasswordMachine(Machine):
         expect("acquired flag", self.call("Card_WasAcquired", cid), int(acquired or bought))
 
 
-def check_cursor(link, offset):
+def check_palette(machine, magenta):
+    dialog = machine.addr["gPasswordDialog"]
+    before = machine.cpu.mem_read(dialog, 0x2C)
+    colors = (0x3C1F, 0x7C1F) if magenta else (0x3DE0, 0x7FE0)
+    palette = 0x05000600
+    guard = b"\xA5" * 512
+    machine.cpu.mem_map(0x05000000, 0x1000)
+    for bank in (3, 5):
+        for closing in (0, 1):
+            for frame in range(64):
+                machine.cpu.mem_write(machine.addr["gGameState"] + 0x38, struct.pack("<I", frame))
+                machine.cpu.mem_write(palette, guard)
+                machine.call("Password_UpdateButtonPalette", dialog, bank, closing, thumb=False)
+                phase = 0 if closing else 16 - abs(16 - frame % 32)
+                expected = bytearray(guard)
+                for index, color in enumerate(colors, 1):
+                    value = 0
+                    for shift in (0, 5, 10):
+                        channel = (color >> shift) & 31
+                        value |= ((channel * (16 - phase) + 31 * phase) // 16) << shift
+                    struct.pack_into("<H", expected, bank * 32 + index * 2, value)
+                expect(f"palette {bank}, closing {closing}, frame {frame}", machine.cpu.mem_read(palette, 512), expected)
+                expect("unchanged dialog", machine.cpu.mem_read(dialog, 0x2C), before)
+    print(f"Password palette ARM OK: {colors[0]:04X}/{colors[1]:04X}, two cycles, closing and guards")
+
+
+def check_cursor(link, offset, magenta=False):
     machine = Machine(link, duel=False, hooks=["Heap_Alloc"])
     machine.cpu.mem_write(machine.addr["func_ov011_02141700"], (link / "build/arm9_ov011.bin").read_bytes())
+    check_palette(machine, magenta)
     buffer = machine.allocation = 0x023C0000
     machine.call("Display_AllocBuffers", 2)
     expect("sub-screen buffer", machine.events, [("alloc", 0xA4C, 4, 1)])
@@ -429,18 +457,28 @@ def check_access(link, restricted):
     print("Password access ARM OK: both list slots, adjacent lists, acquired cards and DP limits")
 
 
-def cursor_visible(screen, no, offset):
+def cursor_visible(screen, no, offset, magenta=False):
     # Sample all three pieces at both edges. Ignore the text between them.
     cyan = (0, 251, 251)
+    edges = [283 + offset, 306 + offset]
     for right in (False, True):
         for x in (49, 64, 78):
             rows = [y for y in range(283, 310) if screen.getpixel((x + 128 * right, y)) == cyan]
-            if rows != ([283 + offset, 306 + offset] if right == no else []):
+            if rows != (edges if right == no else []):
                 return False
-    return True
+    # The outer edge stays cyan. Check the pulsing inner stripe at any
+    # non-white phase, since both palettes reach white at the midpoint.
+    stripe = {screen.getpixel((x + 128 * no, y + offset)) for x in (49, 64, 78) for y in (284, 305)}
+    for phase in range(16):
+        low = 31 * phase // 16
+        high = 15 + phase
+        channels = (31, low, high) if magenta else (low, high, high)
+        if stripe == {tuple((c << 3) | (c >> 3) for c in channels)}:
+            return True
+    return False
 
 
-def play(root, case, *, toggle=False, cursor_y=None):
+def play(root, case, *, toggle=False, cursor_y=None, magenta=False):
     from check_melonds_exchange import STEPS, STORY, press
     from check_melonds_purchase import BUTTONS, HELP
     from check_melonds_shop import hold_screen
@@ -530,7 +568,7 @@ def play(root, case, *, toggle=False, cursor_y=None):
             time.sleep(1.3)
         if name == "offer" and cursor_y is not None:
             no = (case == "decline") ^ (button == "Right")
-            if not cursor_visible(screen, no, cursor_y):
+            if not cursor_visible(screen, no, cursor_y, magenta):
                 return
         if name == "unavailable":
             for x in range(37, 206, 24):
@@ -584,7 +622,7 @@ def check_saved(cart, output, balance, bought, *, remaining=0, acquired=True, li
     expect("reloaded collection", cart.cpu.mem_read(cart.profile + COLLECTION, COLLECTION_SIZE) == collection, True)
 
 
-def melonds(emulator, link, edited, case, count=0, *, toggle=False, cursor_y=None):
+def melonds(emulator, link, edited, case, count=0, *, toggle=False, cursor_y=None, magenta=False):
     from check_melonds_exchange import field_session
     from check_melonds_purchase import BUTTONS
     from check_melonds_shop import start
@@ -608,7 +646,7 @@ def melonds(emulator, link, edited, case, count=0, *, toggle=False, cursor_y=Non
     end = PROFILES[1] + PROFILE_SIZE - 4
     struct.pack_into("<I", save, end, zlib.crc32(save[PROFILES[1]:end]))
     with field_session(emulator, link, save, trade=True, resume=True, keys=BUTTONS, rom=edited) as (cart, root, path):
-        play(root, case, toggle=toggle, cursor_y=cursor_y)
+        play(root, case, toggle=toggle, cursor_y=cursor_y, magenta=magenta)
         check_saved(cart, path.read_bytes(), balance, bought, remaining=remaining,
                     acquired=acquired, list_unlocked=access, count=count)
     if bought:
@@ -634,6 +672,7 @@ def main():
     mode.add_argument("--limit", type=int, choices=range(1, 10), help="expected password copy limit")
     mode.add_argument("--default-choice", choices=("yes", "no"), help="initial selection on an affordable offer")
     parser.add_argument("--cursor-y", type=int, choices=(0, 3), help="check the Yes/No cursor with --default-choice")
+    parser.add_argument("--magenta", action="store_true", help="expect the edited password palette with --cursor-y")
     parser.add_argument("--toggle", action="store_true", help="press Right before A with --default-choice in melonDS")
     mode.add_argument("--reserve", type=int, choices=(0, 1), help="stock balance rule or a one-DP reserve")
     parser.add_argument("--surplus", action="store_true", help="use 1001 DP with --reserve 1 in melonDS")
@@ -642,6 +681,8 @@ def main():
         parser.error("--surplus requires --reserve 1 and --melonds")
     if args.toggle and not (args.default_choice and args.melonds):
         parser.error("--toggle requires --default-choice and --melonds")
+    if args.magenta and args.cursor_y is None:
+        parser.error("--magenta requires --cursor-y")
     if args.cursor_y is not None and not args.default_choice:
         parser.error("--cursor-y requires --default-choice")
     if args.default_choice:
@@ -649,7 +690,7 @@ def main():
             parser.error("--default-choice uses the linked ROM without a PAC edit")
         rom = args.link / "yugioh2011_eur.nds"
         if args.cursor_y is not None:
-            check_cursor(args.link, args.cursor_y)
+            check_cursor(args.link, args.cursor_y, args.magenta)
         check_choice(args.link, args.default_choice == "no", rom)
     elif args.reserve is not None:
         if args.edited:
@@ -673,7 +714,8 @@ def main():
         if args.default_choice:
             decline = (args.default_choice == "no") ^ args.toggle
             case = "decline" if decline else "accept"
-            melonds(args.melonds, args.link, rom, case, toggle=args.toggle, cursor_y=args.cursor_y)
+            melonds(args.melonds, args.link, rom, case, toggle=args.toggle, cursor_y=args.cursor_y,
+                    magenta=args.magenta)
         elif args.reserve is not None:
             case = "surplus" if args.surplus else "reserve" if args.reserve else "known"
             melonds(args.melonds, args.link, rom, case)

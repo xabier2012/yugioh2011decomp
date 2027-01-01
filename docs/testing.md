@@ -1893,6 +1893,16 @@ After exiting the keypad, the test runs the linked `Save_Load` on the
 cartridge written by melonDS and checks the active profile, DP and all
 collection bytes.
 
+For the [palette edit](formats/cards.md#recolor-the-password-selection-frame),
+add `--magenta` to `--default-choice yes --cursor-y 0` on the edited link.
+With either palette, `--cursor-y` runs the ARM routine for two 32-tick
+cycles in banks 3 and 5, active and closing. The check compares all 512
+bytes of sub-screen OBJ palette memory and guards the dialog. Only
+entries 1 and 2 of the selected bank may change. In melonDS the outer
+edge stays cyan. The three pieces must share one non-white shade of
+the inner stripe at both edges (rows 284 and 305 before any offset).
+The check accepts any matching phase. Only ARM tests the entire cycle.
+
 For the [selection frame](formats/cards.md#move-the-password-selection-frame),
 use `--default-choice yes --cursor-y 0` on the original link and
 `--default-choice yes --cursor-y 3` on the edit. The ARM check supplies

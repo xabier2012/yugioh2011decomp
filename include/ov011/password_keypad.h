@@ -74,6 +74,7 @@ static inline s32 Password_RequiredDP(void)
 s32 Password_GetPreviewCid(PasswordPicture *picture);
 BOOL Password_DrawDialogControls(PasswordDialog *dialog);
 void Password_DrawDialogCursor(PasswordDialog *dialog, s32 x, s32 y);
+void Password_UpdateButtonPalette(PasswordDialog *dialog, s32 palette, BOOL closing);
 BOOL Password_SetupMessage(PasswordDialog *dialog, s32 kind, s32 message);
 BOOL Password_OpenDialog(PasswordDialog *dialog, s32 request);
 BOOL Password_CloseDialog(PasswordDialog *dialog);

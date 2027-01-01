@@ -11,7 +11,8 @@ src/ov011/password_dialog.c:
 
 src/ov011/password_message.c:
     complete
-    .text       start:0x02141d10 end:0x02142490
+    .text       start:0x02141d10 end:0x021425f0
+    .rodata     start:0x02145564 end:0x02145568
     .data       start:0x02145620 end:0x02145674
 
 src/ov011/password_keypad.c:

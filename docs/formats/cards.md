@@ -811,6 +811,33 @@ alone would bypass that check.
 Restore the original row and run `ninja pac-sha1`. To stop using the CSV,
 rerun your original configure command without `--card-password-costs`.
 
+### Recolor the password selection frame
+
+Edit `PASSWORD_BUTTON_COLOR_1` and `PASSWORD_BUTTON_COLOR_2` in
+[password_message.c](../../src/ov011/password_message.c). They set the
+two base colors for the password dialog. Keep the indices at 1 and 2.
+The main menu uses a different palette.
+
+Each color packs three five-bit channels as `red | green << 5 | blue << 10`.
+For a magenta pulse, replace `0x3DE0` and `0x7FE0` with `0x3C1F` and
+`0x7C1F` respectively. The routine blends toward white at tick 16,
+wraps at 32 and writes the base colors while closing.
+
+```sh
+ninja sha1
+python tools/check_password_purchase.py build/eur --default-choice yes --cursor-y 0 --toggle --melonds C:/tools/melonDS.exe
+# Apply both magenta colors.
+ninja mod
+python tools/check_password_purchase.py build/eur/mod --default-choice yes --cursor-y 0 --magenta --toggle --melonds C:/tools/melonDS.exe
+# Restore 0x3DE0 and 0x7FE0.
+ninja sha1 mod
+```
+
+Use the [same offer](#move-the-password-selection-frame) in both runs.
+Look for a pink inner stripe on Yes and press Right to move it to No.
+The outer edge stays cyan and the height stays the same. Decline the 1,000 DP offer and
+check that the balance and collection stay intact.
+
 ### Move the password selection frame
 
 Set `PASSWORD_CHOICE_CURSOR_Y` in

@@ -1363,7 +1363,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     and the [initial offer selection](formats/cards.md#start-password-offers-on-no)
     from C. The [dialog renderer](../src/ov011/password_message.c) formats the
     price and required balance separately. Its [buttons and cursor](formats/cards.md#move-the-password-selection-frame)
-    also link from C. Recover confirmation and payment
+    and [palette animation](formats/cards.md#recolor-the-password-selection-frame) also link from C.
+    Recover confirmation and payment
     in Password_UpdateDialog and check non-English layouts in game.
 72. [Card name search keys](formats/cards.md#edit-card-name-search-keys)
     rebuild all 18 tables. [Duel Puzzle](formats/cards.md#find-a-card-in-duel-puzzle)

@@ -1642,6 +1642,13 @@ two-slot move. The marker must follow the card and expire at turn end.
 The AI test calls the linked dispatcher with nine field layouts per side,
 including blocked steps, both opposing rows and a clear starting column.
 It also checks the direct calls to the activation and column helpers.
+For the [local movement menu](shift.md#jump-over-gilasaurus-in-narumis-duel),
+use the fixed story deal in that guide. Run
+`python tools/check_alien_duel.py build/eur/mod` at range 1, adding
+`--distance 2` at range 2. Add `--emulator /path/to/melonDS.exe` to
+test the taps on an isolated save. Compare zones 1 through 4
+in one frame after the move. This duel tests the local controller
+through the next Main Phase prompt on the same turn.
 For resolver changes also run `python tools/check_moved_effects.py build/eur`
 to check stale instances and occupied destinations.
 

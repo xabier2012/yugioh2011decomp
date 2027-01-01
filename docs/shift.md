@@ -4079,13 +4079,58 @@ an opposing monster in 2. Leave all other slots clear. The original
 activation fails. Calling the AI separately yields zone 3. With the
 edit, activation succeeds and the AI proposes zone 4. The ARM check
 exercises the callbacks and dispatcher with prepared state. The
-on-screen menu and a complete AI turn remain unverified.
+[fixed Narumi duel](#jump-over-gilasaurus-in-narumis-duel) tests the
+local menu. A complete AI turn remains unverified.
 
 With this edit alone, overlay 3 grows by 224 bytes. The activation
 check moves to 0x0226C210 and the filter to 0x0226C284. Overlay 5
 starts 224 bytes later and grows by 288 bytes. Its column search
 and move proposal move together. The check verifies the shared
 callers as well as the table entries.
+
+#### Jump over Gilasaurus in Narumi's duel
+
+Use a temporary fixed deal. In [story_duel.c](../src/main/story_duel.c)
+replace the assignments that read the story record at offsets 0x12
+and 0x16 with the following lines. Keep the 0x14 assignment between
+them unchanged.
+
+```c
+gDuelSetup.firstTurn = 0;
+gDuelSetup.unk_0B4 = Bytes_ReadLE16(record + 0x14);
+gDuelSetup.shuffleSeed = 44967;
+```
+
+The [duel test](../tools/check_alien_duel.py) uses a disposable
+English save with 20 copies each of Alien Infiltrator and Gilasaurus.
+This synthetic deck bypasses normal copy limits. Leave Narumi's
+deck unchanged. Run the same hand twice with the two settings in
+[duel_zone_move.h](../include/ov003/duel_zone_move.h).
+
+```sh
+# Start with ALIEN_MOVE_RANGE 1 and the fixed deal.
+ninja mod
+python tools/check_alien_duel.py build/eur/mod --emulator /path/to/melonDS.exe
+# Set ALIEN_MOVE_RANGE to 2. Keep the same deal.
+ninja mod
+python tools/check_alien_duel.py build/eur/mod --distance 2 --emulator /path/to/melonDS.exe
+# Restore range 1 and the two reads from the story record.
+ninja sha1 mod
+```
+
+Omit `--emulator` to run only the ARM controller. It deals the hand,
+summons both cards and activates the effect without setting up a
+query in memory. In melonDS, the test taps the rightmost monster
+zone in both runs. Count zones from 0 on the left.
+
+| Range | Destinations reported by the controller | Result in melonDS |
+| --- | --- | --- |
+| 1 | 1 | Tapping 4 leaves selection open. Tap 1 to move there. |
+| 2 | 0, 1, 4 | Tapping 4 moves Alien over Gilasaurus. |
+
+Alien starts in zone 2 with 800 ATK. Check that the center is empty
+after the move and Gilasaurus still has 1400 ATK in zone 3. Neither
+run ends the turn or tests the opponent's next decision.
 
 #### Keep Pyramid Energy on a field move
 

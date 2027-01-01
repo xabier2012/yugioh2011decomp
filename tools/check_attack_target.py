@@ -62,7 +62,7 @@ class AttackDecision(Decision):
         super().observe_choice(cpu, pc, size, name)
 
 
-def deal(root, fixed, opponent, *, bronto=False, deck_rom=None, double=False, main=None):
+def deal(root, fixed, opponent, *, bronto=False, deck_rom=None, double=False, main=None, player_deck=DECK):
     rom = (root / "yugioh2011_eur.nds").read_bytes()
     files = pac.nitrofs_files(rom)
     if bronto or main is not None:
@@ -78,12 +78,13 @@ def deal(root, fixed, opponent, *, bronto=False, deck_rom=None, double=False, ma
             expect("only the Narumi deck in NitroFS", pac.nitrofs_files(rom) == files, True)
     story = StoryDuel(root, files, extra_archives=("deck",))
     profile = story.addr["gSaveProfile"]
-    story.cpu.mem_write(profile + 0xEC, struct.pack("<B21sHB3x", 1, b"My Deck", SKULL, 0) + DECK)
+    marker, = struct.unpack_from("<H", player_deck, 12)
+    story.cpu.mem_write(profile + 0xEC, struct.pack("<B21sHB3x", 1, b"My Deck", marker, 0) + player_deck)
     story.cpu.mem_write(profile + 0x2438, struct.pack("<I", 1 << 8))
     story.cpu.mem_write(profile + 0x2448, b"Test\0")
     if fixed:
         opponent = opponent._replace(turn_option=0)
-    decks = story.select_loaded(opponent, opponent.stem, DECK)
+    decks = story.select_loaded(opponent, opponent.stem, player_deck)
     recorder, ordered = record_setup(root, story.archives.members["bin2"], story.config, decks, 0, SEED,
                                      from_script=fixed)
     sizes = struct.unpack("<2H", recorder.cpu.mem_read(recorder.log + 0x238, 4))

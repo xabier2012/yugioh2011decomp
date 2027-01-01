@@ -238,9 +238,10 @@ The [Alien Infiltrator selector](shift.md#extend-alien-infiltrators-movement) on
 monster zones 0–4. The ARM test of the field move filter supplies a
 choice outside that range. Identify a normal route across the boundary
 and check the result on screen. The extended range now covers the
-activation check, the field query and the AI proposal in ARM. Reproduce
-a blocked pair of adjacent zones in a duel and observe which destination
-the game accepts for a human and for the AI.
+activation check, the field query and the AI proposal in ARM. The
+[Narumi duel](shift.md#jump-over-gilasaurus-in-narumis-duel) shows
+the local jump over an occupied zone in melonDS. Test an AI turn
+and the case where both adjacent zones are occupied on screen.
 A [recorded duel](shift.md#replay-a-direct-attack-with-pyramid-energy)
 covers both choices from the hand through direct damage in ARM and
 shows the ATK difference in a melonDS replay.

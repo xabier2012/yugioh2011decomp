@@ -35,5 +35,6 @@ BOOL PeerRewardScene_Update(PeerRewardScene *scene);
 void PeerRewardScene_CheckClose(PeerRewardScene *scene);
 void PeerRewardScene_UpdatePage(PeerRewardScene *scene);
 void PeerReward_UpdateView(PeerReward *view);
+void PeerReward_UpdateDialog(PeerReward *view);
 
 #endif // OV006_PEER_REWARD_H

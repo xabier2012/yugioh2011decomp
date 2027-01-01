@@ -107,7 +107,49 @@ def check_pages(save):
     save.store(panel + 0x1C, 0)
 
 
-def check_reward(save, calls, ids, quantity, owned, close_tick, *, persist=False):
+def check_dialog(save, calls, reward, flash_ticks, *, shared=False, mode=3, before_idle=None):
+    """Advance the actual dialog separately from the card and scene updates."""
+    cpu, addr = save.cpu, save.addr
+    dialog = addr["data_ov006_02258f6c"]
+    buttons = addr["gDuelSetup"] + 0x54
+
+    def step(keys=0):
+        cpu.mem_write(buttons, struct.pack("<H", keys))
+        if shared:
+            save.call("func_ov006_02192024", dialog, thumb=False)
+        else:
+            save.call("func_ov006_0218fbf8", reward, thumb=False)
+
+    def state(label, phase, timer):
+        expect(label, (save.word(dialog + 0x2C), save.word(dialog + 0x44)), (phase, timer))
+
+    calls.clear()
+    expect("dialog mode", cpu.mem_read(dialog + 0x4E, 2), struct.pack("<H", mode))
+    state("open", 1, 0)
+    for i in range(1, 9):
+        step()
+        state("slide in", 1 if i < 8 else 2, i)
+    step(0x40)
+    state("up ignored", 2, 8)
+    expect("no confirmation yet", calls, [])
+    step(1 if shared or mode == 5 else 2)
+    expect("confirmation sound", calls, sound(74))
+    state("start flash", 2, 8 + flash_ticks)
+    for left in reversed(range(flash_ticks)):
+        step()
+        state("flash countdown", 2 if left else 3, 8 + left)
+    for left in range(7, 0, -1):
+        step()
+        state("slide out", 3, left)
+    if before_idle:
+        before_idle()
+    step()
+    state("idle", 0, 0)
+    expect("one confirmation", calls, sound(74))
+    calls.clear()
+
+
+def check_reward(save, calls, ids, quantity, owned, close_tick, flash_ticks, *, persist=False):
     """Run the session 17 handoff and advance the reward screen with A."""
     cpu, addr = save.cpu, save.addr
     parent = ARGUMENT + 0x5000
@@ -122,8 +164,11 @@ def check_reward(save, calls, ids, quantity, owned, close_tick, *, persist=False
     expect("overlay request", tuple(save.word(overlay + i) for i in (0, 4, 0x20, 0x24)),
            (6, 1, 1, addr["func_ov006_02152090"]))
 
-    def skip(cpu, pc, size, data):
-        cpu.reg_write(ARGS[0], 0)
+    dialog = addr["data_ov006_02258f6c"]
+    graphics = {"G2S_GetBG0CharPtr": 0x02340000, "G2S_GetBG0ScrPtr": 0x02345000, "G2S_GetBG1ScrPtr": 0x02346000}
+
+    def skip(cpu, pc, size, name):
+        cpu.reg_write(ARGS[0], graphics.get(name, 0))
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
     def tick(pressed=0):
@@ -132,11 +177,12 @@ def check_reward(save, calls, ids, quantity, owned, close_tick, *, persist=False
 
     with ExitStack() as ui:
         for name in ("func_ov006_02190550", "TextPage_Init", "Display_GetCharBase", "GameText_Get",
-                     "Card_GetName", "OS_SPrintf", "func_ov006_02191f94", "func_ov006_02191fa4",
+                     "Card_GetName", "OS_SPrintf", "File_Load", "File_Free", "Display_LoadGraphics",
+                     "TextPage_DrawOutlined", "Touch_Init", "func_ov006_021530e8", "func_ov006_021926b4", *graphics,
                      "func_ov006_02190a94", "CardInfo_HasPagePrompt", "func_ov006_02152a7c", "func_ov006_0218f4e8",
                      "Card_InitFiles", "Card_LoadAll", "GameText_Load", "Link_GetLevel", "func_ov006_02152e7c"):
             address = addr[name] & ~1
-            ui.callback(cpu.hook_del, cpu.hook_add(UC_HOOK_CODE, skip, begin=address, end=address))
+            ui.callback(cpu.hook_del, cpu.hook_add(UC_HOOK_CODE, skip, name, begin=address, end=address))
         # Supply storage for the overlay constructor and keep the bound card database.
         cpu.mem_write(parent, bytes(0xEA0))
         save.call("func_ov006_0218ddd8", parent, thumb=False)
@@ -147,6 +193,8 @@ def check_reward(save, calls, ids, quantity, owned, close_tick, *, persist=False
         expect("session mode", save.word(parent + 0xE80), 1)
         expect("reward route", cpu.mem_read(reward + 0x2C, 1), b"\0")
         expect("pending after handoff", save.word(pending), quantity)
+        site = addr["func_ov006_0218fbf8"] + 0x2C
+        expect("reward dialog call", destination("arm_call", site, save.word(site)), addr["PeerReward_UpdateDialog"])
         save.store(cursor, 99)
         for index, cid in enumerate(ids):
             calls.clear()
@@ -172,39 +220,77 @@ def check_reward(save, calls, ids, quantity, owned, close_tick, *, persist=False
             owned[cid] += quantity
             for card, count in owned.items():
                 expect(f"copies of {card} after reward {index}", save.call("Card_GetOwnedCount", card), count)
+            if not persist or index < len(ids) - 1:
+                check_dialog(save, calls, reward, flash_ticks)
         calls.clear()
         tick(1)
         expect("terminator", save.word(cursor), len(ids))
         expect("no extra reward", calls, [])
         expect("no next quantity", save.word(pending), 0)
-        if persist:
-            # Let the parent request a save. Only the dialog state is supplied.
-            dialog = addr["data_ov006_02258f6c"] + 0x2C
-
+        if not persist:
+            # Check the threshold with an already idle dialog, independently of its flash timer.
+            for frame in range(34, close_tick):
+                expect("idle wait", save.call("PeerRewardScene_Update", parent, thumb=False), 1)
+                expect(f"no early idle close at {frame}", cpu.mem_read(reward + 0x11C, 1), b"\0")
+                tick()
+            expect("idle threshold", save.word(reward + 0x118), close_tick)
+            expect("idle scene", save.call("PeerRewardScene_Update", parent, thumb=False), 1)
+            expect("idle save request", cpu.mem_read(reward + 0x11C, 1), b"\x01")
+        else:
             def scene():
                 return save.call("PeerRewardScene_Update", parent, thumb=False)
 
-            save.store(dialog, 0)
+            def busy():
+                expect("busy scene", scene(), 1)
+                expect("busy dialog blocks save", cpu.mem_read(reward + 0x11C, 2), bytes(2))
+
+            # Run the dialog up to its last slide step with the scene at the threshold.
             for frame in range(34, close_tick):
                 expect("wait tick", save.word(reward + 0x118), frame)
                 expect("still active", scene(), 1)
                 expect(f"no early close at {frame}", cpu.mem_read(reward + 0x11C, 2), bytes(2))
                 tick()
             expect("close threshold", save.word(reward + 0x118), close_tick)
-            save.store(dialog, 1)
-            expect("busy scene", scene(), 1)
-            expect("busy dialog blocks save", cpu.mem_read(reward + 0x11C, 2), bytes(2))
-            save.store(dialog, 0)
+            check_dialog(save, calls, reward, flash_ticks, before_idle=busy)
             expect("wait for profile commit", scene(), 1)
             expect("save requested", cpu.mem_read(reward + 0x11C, 2), b"\x01\0")
             tick()
             expect("closed", cpu.mem_read(reward + 0x11D, 1), b"\x01")
             expect("wrote profile", bool(save.transfers), True)
+            expect("save message closed", save.word(dialog + 0x2C), 0)
+            expect("save message mode", cpu.mem_read(dialog + 0x4E, 2), b"\x02\0")
+            expect("dialog layers hidden", save.word(0x04001000) & 0x300, 0)
             tick()
             expect("no repeated commit", save.transfers, [])
             expect("scene exit", scene(), 0)
             expect("finished", cpu.mem_read(parent + 0xE90, 1), b"\x01")
             expect("result", save.word(parent + 0xE94), 1)
+            # Other callers of the common mode 3 dialog retain the original delay.
+            save.call("LinkDialog_Show", dialog, ARGUMENT, 3, thumb=False)
+            check_dialog(save, calls, reward, 32, shared=True)
+            # The same wrapper must leave a mode 5 confirmation at 32.
+            save.call("LinkDialog_Show", dialog, ARGUMENT, 5, thumb=False)
+            check_dialog(save, calls, reward, 32, mode=5)
+            # B cancels immediately without a confirmation flash.
+            save.call("LinkDialog_Show", dialog, ARGUMENT, 5, thumb=False)
+            for _ in range(8):
+                save.call("PeerReward_UpdateDialog", reward, thumb=False)
+            cpu.mem_write(buttons, b"\x02\0")
+            save.call("PeerReward_UpdateDialog", reward, thumb=False)
+            expect("cancel sound", calls, sound(78))
+            expect("cancel choice", save.word(dialog + 0x34), 1)
+            expect("cancel state", save.word(dialog + 0x2C), 3)
+            expect("cancel skips flash", save.word(dialog + 0x44), 8)
+            cpu.mem_write(buttons, bytes(2))
+            calls.clear()
+            for _ in range(8):
+                save.call("PeerReward_UpdateDialog", reward, thumb=False)
+            expect("cancel idle", save.word(dialog + 0x2C), 0)
+            save.call("LinkDialog_Show", dialog, ARGUMENT, 2, thumb=False)
+            save.store(dialog + 0x48, 4)
+            expect("shutdown", save.call("LinkDialog_Shutdown", dialog, thumb=False), 1)
+            expect("shutdown planes", save.word(dialog + 0x48), 0)
+            expect("instant close", save.word(dialog + 0x2C), 0)
             save.load_copy(0, 0, False, story_index=1)
             for card, count in owned.items():
                 expect(f"reloaded copies of {card}", save.call("Card_GetOwnedCount", card), count)
@@ -214,7 +300,7 @@ def sound(number):
     return [("sound", number, 0xFFFFFFFF, 0, 1)]
 
 
-def check_confirm(save, calls, rom, target, first, close_tick):
+def check_confirm(save, calls, rom, target, first, close_tick, flash_ticks):
     cpu = save.cpu
     db = ARGUMENT + 0xB000
     save.call("Card_InitFiles", db)
@@ -289,7 +375,8 @@ def check_confirm(save, calls, rom, target, first, close_tick):
         expect(label + " option", cpu.mem_read(option, 1)[0], {5: 0, 6: 0x81}.get(state, 0xA5))
         expect(label + " before reward", save.call("Card_GetOwnedCount", dragon), owned)
         if accepted:
-            check_reward(save, calls, accepted, missing, {dragon: owned, elf: 1}, close_tick, persist=persist)
+            check_reward(save, calls, accepted, missing, {dragon: owned, elf: 1}, close_tick, flash_ticks,
+                         persist=persist)
 
     for owned in range(4):
         confirm(4, owned, accepted=(dragon,) if owned < target else (), missing=target - owned)
@@ -305,7 +392,7 @@ def check_confirm(save, calls, rom, target, first, close_tick):
         confirm(state, 1)
 
 
-def check(root, cue, single_target, first, close_tick):
+def check(root, cue, single_target, first, close_tick, flash_ticks):
     with ExitStack() as hooks:
         save = cartridge(root, hooks)
         rom = (root / "yugioh2011_eur.nds").read_bytes()
@@ -386,7 +473,7 @@ def check(root, cue, single_target, first, close_tick):
         dispatch(14, 1, changed, sound(73), initial=rows, y=82, armed=1)
         check_view(save)
         check_pages(save)
-        check_confirm(save, calls, rom, single_target, first, close_tick)
+        check_confirm(save, calls, rom, single_target, first, close_tick, flash_ticks)
 
 
 if __name__ == "__main__":
@@ -396,9 +483,11 @@ if __name__ == "__main__":
     parser.add_argument("--single-target", type=int, choices=(2, 3), default=3)
     parser.add_argument("--first-quantity", action="store_true", help="use the first eligible card for the initial quantity")
     parser.add_argument("--close-tick", type=int, choices=(48, 64), default=64)
+    parser.add_argument("--reward-flash", type=int, choices=range(1, 33), default=32)
     args = parser.parse_args()
     for root in args.links:
-        check(root, args.event_9_cue, args.single_target, args.first_quantity, args.close_tick)
+        check(root, args.event_9_cue, args.single_target, args.first_quantity, args.close_tick, args.reward_flash)
+        print(f"{root} OK: reward flash {args.reward_flash}, shared flash 32, dialog open and close")
         print(f"{root} OK: peer dispatch, event 9 cue {args.event_9_cue}, event 16, row edges and taps")
         print(f"{root} OK: single card target {args.single_target}, ten-ID limit, close tick {args.close_tick} and reload")
         print(f"{root} OK: initial quantity from the {'first' if args.first_quantity else 'last'} eligible ID")

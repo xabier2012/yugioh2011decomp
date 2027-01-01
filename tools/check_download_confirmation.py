@@ -55,7 +55,7 @@ def intercept_ui(save, hooks, strings):
         sounds.append(cpu.reg_read(UC_ARM_REG_R0))
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
-    for name, handler in (("func_ov006_02191f94", display), ("func_02034b80", sound)):
+    for name, handler in (("LinkDialog_Show", display), ("func_02034b80", sound)):
         pc = addr[name]
         hook = cpu.hook_add(UC_HOOK_CODE, handler, begin=pc, end=pc)
         hooks.callback(cpu.hook_del, hook)

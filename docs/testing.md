@@ -270,10 +270,17 @@ The test checks the local copy,
 the mode 1 advertisement buffer and a captured mode 2 message passed
 through the list builder. Mode 0 must leave both outputs untouched.
 
+For the [reward confirmation flash](arm9_main.md#shorten-the-reward-confirmation-flash),
+run `python tools/check_peer_events.py build/eur/mod --reward-flash 16`.
+The original expects 32. The edited path starts the countdown at 24
+including the slide. Check the shared mode 3 path and mode 5 as controls.
+Run `python tools/check_download_confirmation.py build/eur/mod` for the
+download prompts that use the same dialog.
+
 For the [peer reward wait](arm9_main.md#shorten-the-peer-reward-wait),
 run `python tools/check_peer_events.py build/eur/mod --close-tick 48`.
 The original expects 64 and must reject the earlier request. The test
-supplies dialog states, checks both view routes and page requests,
+runs the dialog, checks both view routes and page requests,
 then verifies a single profile write and reload in the reward path.
 
 For the [initial peer reward quantity](arm9_main.md#use-the-first-card-quantity-in-a-peer-offer),

@@ -363,7 +363,7 @@ def check_loop(root, table, strict, separate, protect, clear, *, minimum=None):
             cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
         with ExitStack() as prompt:
-            for name in ("GameText_Get", "func_ov006_02191f94"):
+            for name in ("GameText_Get", "LinkDialog_Show"):
                 pc = addr[name]
                 hook = cpu.hook_add(UC_HOOK_CODE, skip_prompt, name, begin=pc, end=pc)
                 prompt.callback(cpu.hook_del, hook)

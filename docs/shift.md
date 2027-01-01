@@ -1826,6 +1826,17 @@ the loop at 0x021640A0 through the linked import and save functions.
 python tools/check_peer_import.py build/eur build/eur/shift-ov006
 ```
 
+#### Reward dialog in overlay 6
+
+[Shortening the reward flash](arm9_main.md#shorten-the-reward-confirmation-flash)
+to 16 grows `peer_reward_dialog.o` from 32 to 72 bytes. The mod link
+reserves the original span at 0x0218FC70 and places the wrapper at
+0x021C5A40 when edited alone. Overlay 6 grows by 96 bytes including
+alignment. A scan of the original overlay found one incoming ARM
+call at 0x0218FC24 and no pointers into the span. The replay decodes
+the linked call. Both outgoing calls and the shared dialog pointer
+were checked against their linked addresses.
+
 #### Peer confirmation in overlay 6
 
 [Keeping the first quantity](arm9_main.md#use-the-first-card-quantity-in-a-peer-offer)

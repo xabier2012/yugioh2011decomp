@@ -68,7 +68,7 @@ BOOL DownloadList_ConfirmDownload(DownloadList *list)
 {
     if (list->queue.confirmDelay > 0) {
         if (!TickConfirmation(list)) {
-            func_ov006_02191f94(&data_ov006_02258f6c, GameText_Get(0x1199), 5);
+            LinkDialog_Show(&data_ov006_02258f6c, GameText_Get(0x1199), 5);
         }
         return TRUE;
     }
@@ -92,7 +92,7 @@ BOOL DownloadList_ConfirmDownload(DownloadList *list)
 
 BOOL DownloadList_ShowDeleteNotice(DownloadList *list)
 {
-    func_ov006_02191f94(&data_ov006_02258f6c, GameText_Get(0x1CB5), 3);
+    LinkDialog_Show(&data_ov006_02258f6c, GameText_Get(0x1CB5), 3);
     SetStage(list, 14);
     return TRUE;
 }
@@ -100,7 +100,7 @@ BOOL DownloadList_ShowDeleteNotice(DownloadList *list)
 BOOL DownloadList_ShowDeletePrompt(DownloadList *list)
 {
     if (!DialogBusy()) {
-        func_ov006_02191f94(&data_ov006_02258f6c, GameText_Get(0x1CB6), 5);
+        LinkDialog_Show(&data_ov006_02258f6c, GameText_Get(0x1CB6), 5);
         SetStage(list, 15);
     }
     return TRUE;

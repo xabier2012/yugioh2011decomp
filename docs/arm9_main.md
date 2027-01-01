@@ -922,6 +922,44 @@ notification. It does not test wireless delivery or screen rendering.
 Restore 0, run `ninja sha1 mod` and repeat the mod check without
 `--keep-options`.
 
+#### Shorten the reward confirmation flash
+
+In [peer_reward_dialog.c](../src/ov006/peer_reward_dialog.c), change
+`PEER_REWARD_FLASH_TICKS` from 32 to 16. The allowed range is 1
+through 32. The edit applies to the mode 3 acknowledgment in the
+reward view. It leaves the shared dialog routine at 0x02192024 intact.
+
+```sh
+python tools/check_peer_events.py build/eur
+ninja mod
+python tools/check_peer_events.py build/eur/mod --reward-flash 16
+```
+
+| Dialog phase | Original | Edited |
+| --- | --- | --- |
+| Slide in, state 1 | 8 updates | 8 updates |
+| Wait for input, state 2 | A or B confirms | A or B confirms |
+| Flash after confirmation, state 2 | 32 updates | 16 updates |
+| Slide out, state 3 | 8 updates | 8 updates |
+
+The [dialog timer](../include/ov006/dialog.h) at +0x44 includes eight
+ticks for the slide. On confirmation, the reward wrapper caps the
+timer at 24 before drawing the buttons. The timer drops to eight,
+then the dialog slides out until the state at +0x2C becomes zero.
+The [scene close check](#shorten-the-peer-reward-wait) still waits for
+an idle dialog and its own threshold.
+
+The ARM replay supplies button input and advances the dialog and
+reward view separately. It checks the save request immediately before
+and after the final slide step. Mode 2 closes immediately after saving.
+The common mode 3 path and a mode 5 confirmation keep the full flash.
+B cancels mode 5 without a flash. Rendering, touch initialization,
+palette transfers and sound playback are intercepted. The counts
+refer to dialog updates. Live timing remains unverified.
+
+See the [resized link check](shift.md#reward-dialog-in-overlay-6).
+Restore 32 and run `ninja mod` after testing.
+
 #### Shorten the peer reward wait
 
 Set `PEER_REWARD_CLOSE_TICK` from 64 to 48 in
@@ -956,8 +994,9 @@ return to the original behavior.
 reward path for session 17. Its [page handler](../src/ov006/peer_reward_page.c)
 checks the card panel before handling a page press. The
 [view update](../src/ov006/peer_reward_view.c) draws the link indicator
-and calls the reward routine at 0x0218F8CC. The ARM replay supplies
-idle and busy dialog states and verifies the saved copies on reload.
+and calls the reward routine at 0x0218F8CC. The ARM replay runs the
+[dialog transitions](#shorten-the-reward-confirmation-flash) and
+verifies the saved copies on reload.
 The live dialog duration and physical input timing remain unverified.
 
 #### Use the first card quantity in a peer offer

@@ -84,3 +84,19 @@ src/ov006/peer_reward_page.c:
 src/ov006/peer_reward_view.c:
     complete
     .text       start:0x0218f604 end:0x0218f690
+
+src/ov006/peer_reward_dialog.c:
+    complete
+    .text       start:0x0218fc70 end:0x0218fc90
+
+src/ov006/dialog.c:
+    complete
+    .text       start:0x02191f94 end:0x02192024
+
+src/ov006/dialog_buttons.c:
+    complete
+    .text       start:0x021923e8 end:0x021924d0
+
+src/ov006/dialog_scroll.c:
+    complete
+    .text       start:0x02192694 end:0x021926b4

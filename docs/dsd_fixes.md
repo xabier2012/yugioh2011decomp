@@ -3971,6 +3971,39 @@ Keep the alias for other original objects. The Ominous Fortunetelling
 row at 0x02399F94 reaches the pointer through the callback at 0x02388380.
 The Ordeal of a Traveler branch calls the same function at 0x0238F528.
 
+## Ominous Fortunetelling callback in overlay 5
+
+The row for 0x1519 at 0x02399F94 has a Thumb pointer at 0x02399F98
+to the callback at 0x02388380. It reads the source side at +2 and the
+selected hand index at +0x74 in `gDuelEffectDispatch`. The tail call
+at 0x0238838C uses the first of two literals at 0x02388390 and 0x02388394.
+The following callback begins at 0x02388398.
+
+```sh
+python tools/dsd_fix.py merge-function ov005 0x02388380 0x02388398
+python tools/rename_symbol.py func_ov005_02388380 DuelAI_CallOminousType
+```
+
+Decoding the original Thumb BL pairs into and out of the dispatcher
+at 0x02390530 exposed five missing `thumb_call` records in
+`ov005/relocs.txt`. Preserve the existing four calls and add these
+overlay 5 targets.
+
+| Site | Destination |
+| --- | --- |
+| 0x0239018A | 0x02390530 |
+| 0x02390558 | 0x0233E48C |
+| 0x02390570 | 0x023804D0 |
+| 0x023905A4 | 0x0238A698 |
+| 0x023905AE | 0x02380540 |
+
+The [mark edit](shift.md#use-individual-reveal-marks-for-ominous-fortunetelling)
+moves the callback to 0x02391590 and grows it from 24 to 128 bytes.
+With blind sampling enabled as well, the predictor follows at
+0x02391610. The row pointer moves by 300 bytes to 0x0239A0C4 even
+though the overlay grows by 320 bytes with alignment. Check the
+linked row through the dispatcher's table literal at 0x02390600.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

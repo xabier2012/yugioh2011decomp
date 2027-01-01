@@ -9,6 +9,7 @@ typedef struct {
     /* 0x74 */ union {
         s32 keptSlot;
         s32 handBeforeDraw;
+        s32 handIndex;
     };
     /* 0x78 */ u32 unk_78;
     /* 0x7C */ s32 costStep;

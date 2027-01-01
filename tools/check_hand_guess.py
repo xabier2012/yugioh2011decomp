@@ -18,7 +18,7 @@ from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1
 GUESS = "DuelAI_GuessHandCardType"
 DECLARATION = "func_ov005_02390531_unk"
 ORDEAL = "func_ov005_0238f0fd_unk"
-OMINOUS = "func_ov005_02388381_unk"
+OMINOUS = "DuelAI_CallOminousType"
 SKULL, OATH, EYE = 0x0FBE, 0x169D, 0x137B
 TYPES = {SKULL: 0, OATH: 1, EYE: 2}
 
@@ -41,11 +41,86 @@ def forecast(hand, seed, blind):
     return sorted(categories)[index] if hand else 2, seed, bounds, list(range(known))
 
 
-def check(root, cards, blind, fixed):
+def check_marks(m, side, enabled, blind, fixed, bounds, requests):
+    """Only Ominous may use the selected card's instance mark."""
+    player = m.players + side * STRIDE
+    node = m.addr["data_ov003_0229d33c"] + 10
+    seed = m.players + 0x30A8
+    selected = m.addr["gDuelEffectDispatch"] + 0x74
+    m.store(player + 12, 3)
+    m.cpu.mem_write(player + 0x11A, struct.pack("<H", 1))
+    instance = 510 + side
+    cases = (
+        (0xFE0, instance, 2, False),
+        (0x1DB9, instance, 2, False),
+        (0xFE0, instance, 0, False),  # Same CID, different instance.
+        (0xFE0, instance ^ 1, 2, False),
+        (0xFE0, instance & 0xFF, 2, False),
+        (0x12A1, instance, 2, False),
+        (0x12A1, instance, 2, True),  # A whole-hand flag is not an individual mark.
+        (0xFE0, instance, 3, True),
+        (0xFE0, instance, 0xFFFFFFFF, True),
+    )
+
+    def deal_pair(cid):
+        hand = (cid, OATH, cid)
+        for i, card in enumerate(hand):
+            m.store(player + 0x124 + 4 * i, card | (side << 14) | ((253 + i) << 23))
+        return hand
+
+    for cid, category in TYPES.items():
+        hand = deal_pair(cid)
+        for key, marked, index, opened in cases:
+            m.store(player + 0x120, int(opened) << 1)
+            m.cpu.mem_write(node, struct.pack("<5H", key, 0, marked, 0, 0))
+            m.store(selected, index)
+            exact = key in (0xFE0, 0x1DB9) and marked == instance and index == 2
+            expect("visible slot", m.call("Duel_IsHandCardRevealed", side, index), int(opened or exact))
+            expect("no continuous reveal", m.call("Duel_ShouldRevealHand", side), 0)
+            paths = [(DECLARATION, (WINDOW, 7))]
+            if index < len(hand):
+                paths.append((ORDEAL, (1 - side, 0x153F, index)))
+            for name, args in paths:
+                use_mark = enabled and name == DECLARATION and exact
+                if use_mark or fixed is not None:
+                    answer, final, draws = category if use_mark else fixed, 1, []
+                else:
+                    answer, final, draws, _ = forecast(hand, 1, blind)
+                requests.clear()
+                bounds.clear()
+                m.store(seed, 1)
+                result = m.call(name, *args)
+                label = f"{name}, side {side}, CID {cid}, mark {key}/{marked}, slot {index}, open {opened}"
+                expect(label, (result, m.word(seed), bounds), (answer, final, draws))
+                expect(label + " predictor", requests, [] if use_mark else [(side, index)])
+    # A single option bypasses the callback. Excluding a marked Trap must
+    # retain the original predictor even when there are two choices.
+    hand = deal_pair(EYE)
+    m.cpu.mem_write(node, struct.pack("<5H", 0xFE0, 0, instance, 0, 0))
+    m.store(player + 0x120, 0)
+    m.store(selected, 2)
+    for mask, answer in ((1, 0), (2, 1), (4, 2)):
+        requests.clear()
+        m.store(seed, 1)
+        expect("only available type", m.call(DECLARATION, WINDOW, mask), answer)
+        expect("no prediction", (requests, m.word(seed)), ([], 1))
+    requests.clear()
+    m.store(seed, 1)
+    result = m.call(DECLARATION, WINDOW, 3)
+    answer, final = forecast(hand, 1, blind)[:2] if fixed is None else (fixed, 1)
+    expect("excluded type", (result, m.word(seed), requests), (answer, final, [(side, 2)]))
+    m.cpu.mem_write(node, bytes(10))
+    m.cpu.mem_write(player + 0x11A, bytes(2))
+    m.store(player + 0x120, 0)
+
+
+def check(root, cards, blind, fixed, marks):
     m = open_ai(root, cards)
     row = m.word(m.addr[DECLARATION] + 0xD0) + 5 * 8
     expect("Ominous row", (m.word(row), m.word(row + 4)), (0x1519, m.addr[OMINOUS] | 1))
-    expect("Ominous tail call", m.word(m.addr[OMINOUS] + 0x10), m.addr[GUESS] | 1)
+    if not marks:
+        expect("Ominous tail call", m.word(m.addr[OMINOUS] + 0x10), m.addr[GUESS] | 1)
+        expect("Ominous dispatch", m.word(m.addr[OMINOUS] + 0x14), m.addr["gDuelEffectDispatch"])
     site = m.addr[ORDEAL] + 0x42C
     expect("Ordeal call", destination("thumb_call", site, m.word(site)), m.addr[GUESS])
     seed_address = m.players + 0x30A8
@@ -102,7 +177,8 @@ def check(root, cards, blind, fixed):
                             expect(label, (result, m.word(seed_address), bounds, reads), expected)
         m.cpu.hook_del(watch)
         m.cpu.mem_write(eye, bytes(20))
-    print(f"{root} OK: both declarations, revealed and hidden hands, blind guesses {blind}, fixed {fixed}")
+        check_marks(m, side, marks, blind, fixed, bounds, requests)
+    print(f"{root} OK: both declarations, revealed and hidden hands, blind {blind}, fixed {fixed}, marks {marks}")
 
 
 def main():
@@ -111,13 +187,14 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--fixed", type=int, choices=range(3), help="expect a fixed hidden declaration")
     mode.add_argument("--blind", action="store_true", help="expect no card reads in hidden hands")
+    parser.add_argument("--ominous-marks", action="store_true", help="expect Ominous to use individual reveal marks")
     parser.add_argument("--save", type=Path, help="create a private shop save with Skull Servant and Ordeal of a Traveler")
     args = parser.parse_args()
     if args.save and len(args.links) != 1:
         parser.error("--save needs a single link")
     for root in args.links:
         _, cards, _ = read_opening(root / "yugioh2011_eur.nds")
-        check(root, cards, args.blind, args.fixed)
+        check(root, cards, args.blind, args.fixed, args.ominous_marks)
     if args.save:
         from check_melonds_shop import start
         from check_replay_decks import Slot

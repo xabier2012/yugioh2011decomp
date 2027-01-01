@@ -1478,6 +1478,12 @@ dispatchers for each side, observes the helper's card reads and draw
 bounds, and checks the answers and final seed. Only the hidden empty
 hand test calls the helper directly. It still draws with bound zero.
 
+Append `--ominous-marks` for the [individual mark edit](shift.md#use-individual-reveal-marks-for-ominous-fortunetelling).
+The ARM check covers both reveal keys, duplicate cards, owner and
+high instance bits, invalid indices without a continuous reveal,
+single choices and a mask that excludes the marked type. It compares
+the result and random seed with Ordeal of a Traveler for both players.
+
 For [continuous hand visibility](shift.md#change-which-card-reveals-both-hands),
 use `python tools/check_card_preview.py build/eur build/eur/shift-ov003 --hand-visibility bell`.
 Use `build/eur/mod --hand-visibility jurassic` for the replacement.

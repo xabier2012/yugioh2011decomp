@@ -221,6 +221,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x02321F84–0x02321FA8 | Game | [Archfiend's Oath](../src/ov005/duel_ai_oath.c), 36 bytes. Main rule 765 checks the physical side's remaining deck size. |
 | Overlay 5 | 0x02320B38–0x02320BBA | Game | [Rivalry of Warlords](../src/ov005/duel_ai_rivalry.c) combines field type masks. |
 | Overlay 5 | 0x022DADC8–0x022DAE08, 0x023464C0–0x02346638, 0x023466C8–0x02346B8C | Game | Hand size check, candidate preparation and evaluation, [two linked helpers](#hand-searches-and-ai-candidates) and their rule loop. |
+| Overlay 5 | 0x02388380–0x02388398 | Game | [Ominous Fortunetelling declaration](shift.md#use-individual-reveal-marks-for-ominous-fortunetelling), one function and 24 bytes linked from C. |
 | Overlay 5 | 0x023914B8–0x02391590 | Game | [Hand type declarations](shift.md#guess-hidden-hand-types-without-reading-cards), one function and 216 bytes linked from C. |
 | Overlay 5 | 0x022DA6EC–0x022DA7EC, 0x022DBF2C–0x022DBF40, 0x02347DD4–0x02347E18, 0x023481BC–0x023481D4, 0x0235A9D8–0x0235AA3C, 0x023629E8–0x02362A5C | Game | [Priority target selection](#priority-target-selection), 13 functions with 578 code bytes and six alignment bytes. |
 | Overlay 5 | 0x0235C2DC–0x0235C390, 0x0235DDD4–0x0235DFB0, 0x023628E0–0x023629E8 | Game | [AI target scoring and fallback](#ai-target-scoring-and-fallback), 11 functions with 908 code bytes and 12 alignment bytes. |

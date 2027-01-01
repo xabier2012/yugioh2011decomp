@@ -1,7 +1,7 @@
 #ifndef OV005_DUEL_AI_EFFECT_H
 #define OV005_DUEL_AI_EFFECT_H
 
-#include "types.h"
+#include "ov003/duel_last_turn.h"
 
 typedef struct {
     /* 0x00 */ u16 zonePlusOne : 3;
@@ -38,6 +38,7 @@ typedef struct {
 } DuelAIEffectDetails;
 
 s32 DuelAI_GuessHandCardType(s32 side, s32 index);
+s32 DuelAI_CallOminousType(const DuelEffectSource *source, s32 cid, u32 mask);
 u32 DuelAI_CompareEffectDetails(const DuelAIEffectDetails *next, const DuelAIEffectDetails *best);
 
 s32 DuelAI_RunEffectCheck(s32 side, s32 mode, s32 cid, s32 argument, s32 allowRetry,

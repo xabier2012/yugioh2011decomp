@@ -3856,6 +3856,43 @@ kept 8000 LP. Use the ARM cases above to distinguish the two samplers.
 
 Restore `FALSE`, `(-1)` and both story reads, then run `ninja sha1 mod`.
 
+#### Use individual reveal marks for Ominous Fortunetelling
+
+Set `DUEL_AI_OMINOUS_USE_MARKS` to `TRUE` in
+[duel_ai_ominous.c](../src/ov005/duel_ai_ominous.c). The original
+callback sends the opposing side and chosen index to the
+[shared predictor](#guess-hidden-hand-types-without-reading-cards).
+It ignores individual reveal marks.
+
+With the edit, Ominous Fortunetelling checks the selected card's
+nine-bit instance ID for a reveal effect (0x0FE0 or 0x1DB9). If the
+type is allowed by the request, the AI declares it without drawing
+a random number. This takes priority over a fixed hidden call or
+blind sampling. A mark on another copy of the same card does not count.
+The whole-hand flag by itself is not an individual mark. Continuous
+reveals still work through the shared predictor. Ordeal of a Traveler
+does not use this callback.
+
+```sh
+python tools/check_hand_guess.py build/eur
+# Enable DUEL_AI_OMINOUS_USE_MARKS.
+ninja mod
+python tools/check_hand_guess.py build/eur/mod --ominous-marks
+# Also enable DUEL_AI_BLIND_HAND_GUESSES in duel_ai_hand_guess.c.
+ninja mod
+python tools/check_hand_guess.py build/eur/mod --ominous-marks --blind
+# Restore both switches to FALSE.
+ninja sha1 mod
+```
+
+The ARM test stages two copies of The Eye of Truth with Archfiend's
+Oath between them. Only the last copy has a mark. With seed 1 and
+all three types available, the original calls Spell for either copy
+and ends at seed 0x18BE873A. With only the Ominous edit, selecting
+the first copy gives the same answer and seed. Selecting the last
+gives Trap and leaves the seed at 1. Excluding Trap restores the
+original prediction. The test stages these requests directly in ARM.
+
 #### Keep an open hand revealed after Fengsheng Mirror
 
 Set `FENGSHENG_MIRROR_KEEP_REVEALED` to 1 in

@@ -61,6 +61,7 @@ LAYOUT = """        OV003_TEXT_START = .;
         duel_ai_attack_targets.o(.text)
         duel_ai_candidate_mask.o(.text)
         duel_ai_field_refresh.o(.text)
+        duel_ai_ominous.o(.text)
         duel_ai_attribute_rank.o(.text)
         duel_ai_hand_guess.o(.text)
         ai.o(.text)

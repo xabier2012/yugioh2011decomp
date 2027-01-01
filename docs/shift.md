@@ -4205,8 +4205,8 @@ scans skip slot links. The list filter by value has no kind check.
 
 The [direct attack](#replay-a-direct-attack-with-pyramid-energy)
 uses the same 44 recorded actions as the original for each choice.
-Garnet deals 2300 damage with ATK and 1900 with DEF. The screen
-check follows the ATK replay. The DEF result is checked in ARM.
+Garnet deals 2300 damage with ATK and 1900 with DEF. The command
+above follows the ATK choice. For DEF, [check the card panel](#check-garnets-def-in-a-replay).
 The ATK-only edit moves `Duel_ApplySlotEffect` from 0x021BE044
 to 0x0226C210 and grows it from 112 to 224 bytes. The Thumb call at
 0x021C3E68 follows the new address. The original handler has no
@@ -4216,6 +4216,30 @@ For +200 ATK or +1000 DEF, use 1 and 2 instead and run the two
 ARM checks with `--boosts 1 --def-boosts 2`. To restore the original,
 set `PYRAMID_ENERGY_BOOSTS` to 1, restore the DEF macro to
 `PYRAMID_ENERGY_BOOSTS` and run `ninja sha1 mod`.
+
+#### Check Garnet's DEF in a replay
+
+Leave `PYRAMID_ENERGY_BOOSTS` at 1. In
+[duel_apply_slot_effect.c](../src/ov003/duel_apply_slot_effect.c),
+change only `PYRAMID_ENERGY_DEF_BOOSTS` from `PYRAMID_ENERGY_BOOSTS` to 2.
+Keep the original link in `build/eur`.
+
+```sh
+ninja mod
+python tools/check_pyramid_energy.py build/eur/mod --boosts 1 --def-boosts 2
+python tools/check_pyramid_replay.py build/eur/mod --boosts 1 --def-boosts 2
+python tools/check_melonds_replays.py path/to/melonDS.exe build/eur --pyramid-defense 1
+python tools/check_melonds_replays.py path/to/melonDS.exe build/eur/mod --pyramid-defense 2
+```
+
+Both replays select the second option from the same 44 recorded actions.
+Just before Garnet attacks, the upper screen briefly shows the current
+DEF above the printed 0. It reads 500 in the original and 1000 in the edit. Garnet stays
+in attack position with 1900 ATK. The direct attack still deals 1900
+damage and leaves 6100 LP in both runs. These are controls for ATK.
+A battle against a defending monster would require a different replay.
+
+Restore the DEF macro to `PYRAMID_ENERGY_BOOSTS` and run `ninja sha1 mod`.
 
 #### Double the Pyramid Energy bonus
 

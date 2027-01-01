@@ -244,7 +244,8 @@ the local jump over an occupied zone in melonDS. Test an AI turn
 and the case where both adjacent zones are occupied on screen.
 A [recorded duel](shift.md#replay-a-direct-attack-with-pyramid-energy)
 covers both choices from the hand through direct damage in ARM and
-shows the ATK difference in a melonDS replay.
+shows the ATK difference in a melonDS replay. The [DEF replay](shift.md#check-garnets-def-in-a-replay)
+shows 500 or 1000 DEF on Garnet's card panel with the same direct damage.
 The [duration edit](shift.md#extend-pyramid-energy-through-the-next-turn)
 covers expiration across ARM turn changes, including [independent ATK and DEF timers](shift.md#time-the-atk-and-def-bonuses-independently)
 on the same monster. A [four-turn replay](shift.md#watch-pyramid-energy-expire-in-a-replay)

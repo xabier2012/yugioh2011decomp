@@ -143,6 +143,23 @@ def test_pyramid_duration_uses_four_turns(monkeypatch, extra):
 
 
 @pytest.mark.parametrize("boosts", [1, 2])
+def test_pyramid_defense_changes_panel_but_preserves_damage_and_lp(monkeypatch, boosts):
+    run = Mock()
+    monkeypatch.setattr(replays, "check_replays", run)
+    monkeypatch.setattr("sys.argv", ["check", "emu", "link", "--pyramid-defense", str(boosts)])
+    replays.main()
+    playback = run.call_args.kwargs["playback"]
+    assert playback == replays.PyramidReplay(boosts, defense=True)
+    steps = playback.steps()
+    control = replays.PyramidReplay(3 - boosts, defense=True).steps()
+    assert steps[:4] == control[:4]
+    assert steps[4][0] == "Garnet DEF"
+    assert steps[4][2] != control[4][2]
+    assert steps[5:] == control[5:]
+    assert [step[2] for step in steps[5:7]] == [0x4DF3DE70, 0xC8DCAA30]
+
+
+@pytest.mark.parametrize("boosts", [1, 2])
 def test_pyramid_replay_checks_damage_and_remaining_lp(monkeypatch, boosts):
     run = Mock()
     monkeypatch.setattr(replays, "check_replays", run)
@@ -328,6 +345,7 @@ def test_servant_return_requires_the_right_destination(monkeypatch, tmp_path):
         replays.EquipReplay(edited, rival) for edited in (False, True) for rival in (False, True)
     )),
     *((game, game.steps()) for game in (replays.PyramidReplay(1), replays.PyramidReplay(2))),
+    *((game, game.steps()) for game in (replays.PyramidReplay(1, defense=True), replays.PyramidReplay(2, defense=True))),
     *((game, game.steps()) for game in (replays.PyramidReplay(1, 0), replays.PyramidReplay(1, 1))),
     *((coin, coin.steps()) for coin in (replays.CoinReplay(0, False), replays.CoinReplay(1, False))),
 ])
@@ -338,7 +356,10 @@ def test_playback_requires_each_frame_without_sending_duel_input(monkeypatch, pl
     monkeypatch.setattr(replays, "time", SimpleNamespace(monotonic=lambda: 0, sleep=lambda _: None))
     monkeypatch.setattr(replays, "zlib", SimpleNamespace(crc32=lambda value: value))
 
-    def window(root, seconds, inspect):
+    def window(root, seconds, inspect, *, poll_ms=120):
+        defense = isinstance(playback, replays.PyramidReplay) and playback.defense
+        assert poll_ms == (50 if defense else 120)
+
         def frame(step, *, corrupt=False):
             _, box, crc, _ = step
             eight = isinstance(playback, replays.CoinReplay) or (

@@ -1697,6 +1697,14 @@ Use `--pyramid-energy 1` or `--pyramid-energy 2` with
 `tools/check_melonds_replays.py` for the ATK replay. The number selects
 the expected boost count. It does not change the ROM.
 
+For the [DEF replay](shift.md#check-garnets-def-in-a-replay), use `--pyramid-defense 1`
+on the original or `--pyramid-defense 2` after doubling DEF. The recorder
+selects option 1 (label 409) and checks the current stats in ARM.
+In melonDS the checker uses a 50 ms polling interval to catch the card panel
+before the attack. It requires the expected 500 or 1000 DEF, then
+1900 damage and 6100 LP. A missing panel fails the check even if the
+damage and LP match.
+
 For the [effect option edit](shift.md#choose-a-fallback-effect-option),
 run `python tools/check_hand_guess.py build/eur/mod --fallback 1` with
 the chosen index. The test checks both callers, all 16 low masks,

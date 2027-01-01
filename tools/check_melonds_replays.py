@@ -216,13 +216,21 @@ class ServantReplay:
 class PyramidReplay:
     boosts: int
     extra_turns: int | None = None
+    defense: bool = False
 
     @property
     def extended(self):
         return self.extra_turns is not None
 
     def steps(self):
-        damage, remaining = (0x5BCB3457, 0x84EFD79B) if self.boosts == 1 else (0xA61B4391, 0x127DEA12)
+        panel = ()
+        if self.defense:
+            # The panel briefly shows the boosted DEF above Garnet's printed 1900/0.
+            stats = 0xFEC08A0F if self.boosts == 1 else 0xF3A87F59
+            panel = (("Garnet DEF", (8, 124, 96, 152), stats, None),)
+            damage, remaining = 0x4DF3DE70, 0xC8DCAA30
+        else:
+            damage, remaining = (0x5BCB3457, 0x84EFD79B) if self.boosts == 1 else (0xA61B4391, 0x127DEA12)
         start, end = LAST_TURN[0], BACK_TO_LIST
         checks = ()
         if self.extended:
@@ -235,6 +243,7 @@ class PyramidReplay:
         return (
             start, LAST_TURN[1], LAST_TURN[3],
             ("Pyramid Energy title", (68, 3, 187, 20), 0xCE73DC76, None),
+            *panel,
             ("Garnet direct damage", (152, 64, 233, 90), damage, None),
             ("remaining LP", (8, 152, 40, 164), remaining, None),
             *checks, FIVE_TURNS[-2], end,
@@ -469,7 +478,9 @@ def play(root, count, playback=None):
         step = current + 1
         last = time.monotonic()
 
-    if not run_window(root, 210 if playback else 120, inspect):
+    # Catch the short card preview before the direct attack animation.
+    options = {"poll_ms": 50} if isinstance(playback, PyramidReplay) and playback.defense else {}
+    if not run_window(root, 210 if playback else 120, inspect, **options):
         raise SystemExit(f"timed out waiting for {steps[step][0]}")
 
 
@@ -498,7 +509,7 @@ def initial_save(link, count, playback=None, *, lp=1000, rom=None):
             from check_pyramid_replay import record_pyramid
 
             record, turn = record_pyramid(link, cards, archives, slots, playback.boosts,
-                                          extra_turns=playback.extra_turns)
+                                          choice=int(playback.defense), extra_turns=playback.extra_turns)
             expect("Pyramid Energy recording length", len(record), 919 if playback.extended else 873)
             expect("last recorded turn", turn, 3 if playback.extended else 1)
         elif isinstance(playback, EquipReplay):
@@ -628,8 +639,10 @@ def check_replays(emulator, link, count=0, *, playback=None, lp=1000, rom=None):
         trap = "DNA Transplant" if playback.transplant else "DNA Surgery"
         result = f"turns 1-2, {trap}, Darius, YOU WIN and replay list"
     elif isinstance(playback, PyramidReplay):
-        damage = 1900 + 200 * playback.boosts
+        damage = 1900 if playback.defense else 1900 + 200 * playback.boosts
         result = f"Pyramid Energy, {damage} damage, {8000 - damage} LP"
+        if playback.defense:
+            result += f", Garnet DEF {500 * playback.boosts}"
         if playback.extended:
             result += f", turn 3 ATK {2100 if playback.extra_turns else 1900}, turn 4 ATK 1900"
         result += ", YOU WIN and replay list"
@@ -667,6 +680,8 @@ def main():
                        help="play a two-turn duel through the draw, discard and surrender")
     group.add_argument("--pyramid-energy", type=int, choices=(1, 2), metavar="BOOSTS",
                        help="replay Garnet's direct attack with one or two Pyramid Energy boosts")
+    group.add_argument("--pyramid-defense", type=int, choices=(1, 2), metavar="BOOSTS",
+                       help="check Garnet's DEF before the direct attack with one or two DEF boosts")
     group.add_argument("--pyramid-duration", type=int, choices=(0, 1), metavar="EXTRA_TURNS",
                        help="check Garnet's ATK on turns 3 and 4 after a single Pyramid Energy boost")
     group.add_argument("--servant-equip", action="store_true", help="target Servant with Axe of Despair")
@@ -696,6 +711,8 @@ def main():
     args = parser.parse_args()
     if args.pyramid_energy:
         args.playback = PyramidReplay(args.pyramid_energy)
+    if args.pyramid_defense:
+        args.playback = PyramidReplay(args.pyramid_defense, defense=True)
     if args.pyramid_duration is not None:
         args.playback = PyramidReplay(1, args.pyramid_duration)
     if args.last_turn_lp is not None and (args.playback != "battle" or not 1 <= args.last_turn_lp <= 32767):

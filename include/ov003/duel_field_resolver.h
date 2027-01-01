@@ -35,6 +35,11 @@ void Duel_ClearLinksFromSlot(s32 side, s32 slot);
 void Duel_RemoveEffectList(s32 index);
 void Duel_RemoveSlotLinks(s32 index, s32 source, BOOL all);
 void Duel_ClearLinksFromKey(s32 source);
+void Duel_RemoveEffectsBySource(s32 index, s32 source, BOOL all);
+void Duel_RemoveEffectsByKind(s32 index, s32 source, s32 kind, BOOL all);
+void Duel_RemoveEffectsByValue(s32 index, s32 source, s32 value, BOOL all);
+void Duel_RemoveMatchingEffects(s32 source, s32 value);
+void Duel_ClearMatchingEffectValues(s32 source, s32 value);
 void Duel_ExpireTurnEffects(void);
 
 DuelEffectNode *Duel_FindEffectByKey(s32 index, s32 key);

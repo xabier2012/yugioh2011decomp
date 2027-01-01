@@ -87,6 +87,7 @@ def check_bonus(m, side, defending, boosts, second, durations):
     expect("AI job finished", m.call("func_ov003_0226ad8c", limit=5000000), 1)
     answer = int(second or defending)
     extra = durations[answer]
+    count = boosts[answer]
     expect("AI answer", m.word(reply), answer)
     expect("record", m.call(SELECT, SOURCE), 1)
     expect("stored count and value", struct.unpack("<2H", m.cpu.mem_read(SOURCE + 18, 4)), (1, answer + 1))
@@ -98,8 +99,8 @@ def check_bonus(m, side, defending, boosts, second, durations):
     command(m, 53 | (side << 15), 0x202 | (extra << 12), PYRAMID, answer + 1)
     m.call("func_ov003_021c4028")
     expect("queue drained", m.word(m.queue + 8), 0)
-    atk = 2500 if answer else 2500 + 200 * boosts
-    defense = 2100 + 500 * boosts if answer else 2100
+    atk = 2500 if answer else 2500 + 200 * count
+    defense = 2100 + 500 * count if answer else 2100
     expect("current and base stats", stats(m, side, 2), (atk, defense, 2500, 2100))
     expect("face-down card", stats(m, side, 3), BASE)
     expect("opponent", stats(m, 1 - side, 2), BASE)
@@ -116,7 +117,7 @@ def node(m, index):
     return struct.unpack("<5H", m.cpu.mem_read(address, 10))
 
 
-def check_capacity(root, cards, boosts, extra):
+def check_capacity(root, cards, boosts, extra, choice):
     """The pool has 255 usable nodes. A prior command may take one after selection."""
     for free, prior in ((1, False), (2, False), (2, True)):
         m = Opening(root, cards)
@@ -127,10 +128,10 @@ def check_capacity(root, cards, boosts, extra):
         m.cpu.mem_write(pool + 10, occupied)
         m.store(m.addr["gDuelState"] + 0x30AC, 0x12345678)
         m.store(SOURCE + 0x10, 1 << 16)
-        m.store(SOURCE + 0x14, 1)
+        m.store(SOURCE + 0x14, choice)
         if prior:
             # The instance route shares the pool but must never repeat the bonus.
-            m.call("Duel_QueueSlotEffect", 1, 2, PYRAMID | 0x8000, 2, 1)
+            m.call("Duel_QueueSlotEffect", 1, 2, PYRAMID | 0x8000, 2, choice)
         m.call(RESOLVE, SOURCE)
         expect("one command per target", m.word(m.queue + 8), 1 + prior)
         for _ in range(1 + prior):
@@ -138,32 +139,71 @@ def check_capacity(root, cards, boosts, extra):
         if prior:
             head = m.addr["data_ov003_0229c33c"] + 5 * 8 + 4
             expect("instance head", m.word(head) & 0xFFFF, 254)
-            expect("instance node", node(m, 254), (PYRAMID, 2, 1, 0x5678, 0))
+            expect("instance node", node(m, 254), (PYRAMID, 2, choice, 0x5678, 0))
         first = 256 - free + prior
         count = boosts if free - prior >= boosts else 0
         expect("occupied prefix", m.cpu.mem_read(pool + 10, len(occupied)) == occupied, True)
         expect("field head", m.word(slot(m, 1, 2) + 8) >> 16, first if count else 0)
         for i in range(first, 256):
             link = i + 1 if i + 1 < first + count else 0
-            expected = (PYRAMID, 2 | (extra << 4), 1, 0x5678, link) if i < first + count else (0,) * 5
+            expected = (PYRAMID, 2 | (extra << 4), choice, 0x5678, link) if i < first + count else (0,) * 5
             expect(f"pool node {i}", node(m, i), expected)
-        expect("all or nothing", stats(m, 1, 2), (2500 + 200 * count, 2100, 2500, 2100))
+        atk, defense = (2500 + 200 * count, 2100) if choice == 1 else (2500, 2100 + 500 * count)
+        expect("all or nothing", stats(m, 1, 2), (atk, defense, 2500, 2100))
 
     # The last queue entry can carry the entire bonus. A full queue rejects the next request.
     m = Opening(root, cards)
     prepare(m, PYRAMID, 1)
     m.store(SOURCE + 0x10, 1 << 16)
-    m.store(SOURCE + 0x14, 1)
+    m.store(SOURCE + 0x14, choice)
     m.store(m.queue + 8, 255)
     m.call(RESOLVE, SOURCE)
     last = struct.unpack("<4H", m.cpu.mem_read(m.commands + 255 * 8, 8))
-    expect("last queue entry", last, (0x8035, 0x202 | (extra << 12), PYRAMID, 1))
+    expect("last queue entry", last, (0x8035, 0x202 | (extra << 12), PYRAMID, choice))
     expect("queue filled", m.word(m.queue + 8), 256)
     snapshot = m.cpu.mem_read(m.commands, 256 * 8)
-    m.store(SOURCE + 0x14, 2)
+    m.store(SOURCE + 0x14, 3 - choice)
     m.call(RESOLVE, SOURCE)
     expect("queue still full", m.word(m.queue + 8), 256)
     expect("no overwritten commands", m.cpu.mem_read(m.commands, 256 * 8) == snapshot, True)
+
+
+def check_filters(m):
+    """Compare list filters with pool scans, including a slot link with the same numeric key."""
+    prepare(m, PYRAMID, 1)
+    pool = m.addr["data_ov003_0229d33c"]
+    field = slot(m, 1, 2) + 8
+    for i, choice in enumerate((1, 2, 1), 1):
+        expect("register", m.call("Duel_RegisterSlotEffect", 1, 2, 2, PYRAMID, choice), i)
+    expect("three bonuses", stats(m, 1, 2), (2900, 2600, 2500, 2100))
+    m.call("Duel_RemoveEffectsByValue", 1, PYRAMID, 1, 0)
+    expect("remove first ATK", stats(m, 1, 2), (2700, 2600, 2500, 2100))
+    expect("DEF head", m.word(field) >> 16, 2)
+    m.call("Duel_RemoveEffectsByValue", 2, PYRAMID, 1, 1)
+    expect("leave DEF", stats(m, 1, 2), (2500, 2600, 2500, 2100))
+    m.call("Duel_RemoveEffectsByKind", 2, PYRAMID, 3, 1)
+    expect("wrong kind", node(m, 2)[:3], (PYRAMID, 2, 2))
+    m.call("Duel_RemoveEffectsByKind", 2, PYRAMID, 2, 1)
+    expect("no bonuses", stats(m, 1, 2), BASE)
+
+    def put(index, source, kind, value, link=0):
+        m.cpu.mem_write(pool + index * 10, struct.pack("<5H", source, kind, value, 0, link))
+
+    put(1, PYRAMID, 6, 2, 2)
+    put(2, PYRAMID, 2, 2, 3)
+    put(3, PYRAMID, 3, 1, 4)
+    put(4, TETROGRE, 2, 2)
+    put(255, PYRAMID, 2, 2)
+    m.call("Duel_ClearMatchingEffectValues", PYRAMID, 2)
+    expect("clear value only", node(m, 2), (PYRAMID, 2, 0, 0, 3))
+    expect("pool end", node(m, 255), (PYRAMID, 2, 0, 0, 0))
+    m.call("Duel_RemoveMatchingEffects", PYRAMID, 0)
+    expect("removed across pool", (node(m, 2), node(m, 255)), ((0,) * 5,) * 2)
+    expect("different value", node(m, 3), (PYRAMID, 3, 1, 0, 4))
+    m.call("Duel_RemoveEffectsBySource", 1, PYRAMID, 1)
+    expect("source removed", node(m, 3), (0,) * 5)
+    expect("preserved slot link", node(m, 1), (PYRAMID, 6, 2, 0, 4))
+    expect("different source", node(m, 4), (TETROGRE, 2, 2, 0, 0))
 
 
 def check_unlink(m):
@@ -206,15 +246,15 @@ def check_turns(root, cards, slots, boosts, durations):
     elapsed = 0
 
     atk_turns, def_turns = durations
-    split = atk_turns != def_turns
+    split = atk_turns != def_turns or boosts[0] != boosts[1]
     # In the split case resolve two choices on the same monster. Otherwise retain
     # the permanent kind 3 DEF control after the timed ATK nodes.
-    effects = [(1, atk_turns)] * boosts
-    effects += [(2, def_turns)] * boosts if split else [(2, None)]
+    effects = [(1, atk_turns)] * boosts[0]
+    effects += [(2, def_turns)] * boosts[1] if split else [(2, None)]
 
     def verify():
-        atk = 2500 + (200 * boosts if elapsed <= atk_turns else 0)
-        defense = 2100 + (500 * boosts if elapsed <= def_turns else 0) if split else 2600
+        atk = 2500 + (200 * boosts[0] if elapsed <= atk_turns else 0)
+        defense = 2100 + (500 * boosts[1] if elapsed <= def_turns else 0) if split else 2600
         expect("turn stats", stats(m, 1, 2), (atk, defense, 2500, 2100))
         # Check the links in reverse so each survivor must point to the next live node.
         head = 0
@@ -276,13 +316,17 @@ def main():
     parser.add_argument("--def-extra-turns", type=int, choices=range(16), help="override --extra-turns for DEF")
     parser.add_argument("--boosts", type=int, choices=(1, 2), default=1)
     parser.add_argument("--pyramid-second", action="store_true", help="expect the AI to prefer option 1")
+    parser.add_argument("--def-boosts", type=int, choices=(1, 2), help="override --boosts for DEF")
     args = parser.parse_args()
+    boosts = (args.boosts, args.def_boosts or args.boosts)
     durations = (args.extra_turns, args.extra_turns if args.def_extra_turns is None else args.def_extra_turns)
     for root in args.links:
         cards, _, _, slots = read_slots(root / "yugioh2011_eur.nds")
-        check_capacity(root, cards, args.boosts, args.extra_turns)
+        for i in range(2):
+            check_capacity(root, cards, boosts[i], durations[i], i + 1)
+        check_filters(Opening(root, cards))
         check_unlink(Opening(root, cards))
-        check_turns(root, cards, slots, args.boosts, durations)
+        check_turns(root, cards, slots, boosts, durations)
         m = Opening(root, cards)
         check_routes(m)
         check_labels(m)
@@ -293,8 +337,8 @@ def main():
         command(m, 53, 0x202, 0x1F7E, 1250)
         for side in (0, 1):
             for defending in (0, 1):
-                check_bonus(open_ai(root, cards), side, defending, args.boosts, args.pyramid_second, durations)
-        print(f"{root} OK: both sides, {args.boosts} boost(s), extra turns ATK {durations[0]}, DEF {durations[1]}")
+                check_bonus(open_ai(root, cards), side, defending, boosts, args.pyramid_second, durations)
+        print(f"{root} OK: both sides, boosts ATK/DEF {boosts}, extra turns ATK/DEF {durations}")
 
 
 if __name__ == "__main__":

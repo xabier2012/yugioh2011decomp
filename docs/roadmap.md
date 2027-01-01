@@ -231,6 +231,8 @@ The preliminary rules now cover 20 card IDs in C, including an
 [editable Pyramid Energy choice](shift.md#prefer-the-second-pyramid-energy-option).
 The option and stat callbacks now link from C. The [bonus edit](shift.md#double-the-pyramid-energy-bonus)
 runs from the generated AI request to the current ATK or DEF in ARM.
+The [two options](shift.md#double-just-one-pyramid-energy-option) can use different
+numbers of applications, including when only one effect record remains.
 A [recorded duel](shift.md#replay-a-direct-attack-with-pyramid-energy)
 covers both choices from the hand through direct damage in ARM and
 shows the ATK difference in a melonDS replay.

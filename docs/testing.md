@@ -1631,6 +1631,13 @@ monster instead of the permanent DEF control. It checks every node and
 the field head after each turn. The reverse case uses
 `--extra-turns 15 --def-extra-turns 0 --boosts 2` to remove the tail before the head.
 
+For [independent bonus counts](shift.md#double-just-one-pyramid-energy-option),
+pass `--boosts 2 --def-boosts 1` to both `tools/check_pyramid_energy.py`
+and `tools/check_pyramid_replay.py` on the ATK-only edit. Omitting
+`--def-boosts 1` must fail when the replay finds 500 DEF instead of
+1000. The effect test checks removal by source, kind and value,
+pool-wide removal and clearing a value without unlinking its node.
+
 For the [Pyramid Energy bonus](shift.md#double-the-pyramid-energy-bonus),
 run `python tools/check_pyramid_energy.py build/eur build/eur/shift-ov003`.
 Use `--boosts 2` on the edited link and add `--pyramid-second` for the

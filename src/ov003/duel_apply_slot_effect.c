@@ -6,13 +6,18 @@
 #include "ov003/duel_effect_choice.h"
 #include "ov003/duel_field_resolver.h"
 
-// Set to 2 to apply the selected Pyramid Energy bonus twice.
+// By default DEF follows ATK. Override DEF to double only one option.
 #define PYRAMID_ENERGY_BOOSTS 1
+#define PYRAMID_ENERGY_DEF_BOOSTS PYRAMID_ENERGY_BOOSTS
 #if PYRAMID_ENERGY_BOOSTS < 1 || PYRAMID_ENERGY_BOOSTS > 2
 #error PYRAMID_ENERGY_BOOSTS must be 1 or 2
 #endif
 
-#if PYRAMID_ENERGY_BOOSTS == 2
+#if PYRAMID_ENERGY_DEF_BOOSTS < 1 || PYRAMID_ENERGY_DEF_BOOSTS > 2
+#error PYRAMID_ENERGY_DEF_BOOSTS must be 1 or 2
+#endif
+
+#if PYRAMID_ENERGY_BOOSTS == 2 || PYRAMID_ENERGY_DEF_BOOSTS == 2
 static BOOL HasRoomForPair(void)
 {
     s32 freeCount = 0;
@@ -37,8 +42,9 @@ void Duel_ApplySlotEffect(void)
 
     if (data_ov003_02299b60.low & 0x8000) {
         Duel_RegisterInstanceEffect(side + slot * 2, effect, source, value);
-#if PYRAMID_ENERGY_BOOSTS == 2
-    } else if (source == CID_PYRAMID_ENERGY && (effect & 0xF) == 2 && (value == 1 || value == 2)) {
+#if PYRAMID_ENERGY_BOOSTS == 2 || PYRAMID_ENERGY_DEF_BOOSTS == 2
+    } else if (source == CID_PYRAMID_ENERGY && (effect & 0xF) == 2 &&
+               ((value == 1 && PYRAMID_ENERGY_BOOSTS == 2) || (value == 2 && PYRAMID_ENERGY_DEF_BOOSTS == 2))) {
         // Check at dispatch so earlier commands cannot consume either node between the two registrations.
         if (HasRoomForPair()) {
             Duel_RegisterSlotEffect(side, slot, effect, source, value);

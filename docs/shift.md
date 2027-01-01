@@ -4028,11 +4028,47 @@ Both DEF nodes expire at the first turn end. ATK stays at 2900 through
 the fifteenth draw and returns to 2500 at the sixteenth.
 Restore the alias, 0 extra turns and 1 boost, then run `ninja sha1 mod`.
 
+#### Double just one Pyramid Energy option
+
+In [duel_apply_slot_effect.c](../src/ov003/duel_apply_slot_effect.c),
+`PYRAMID_ENERGY_BOOSTS` sets the ATK count and
+`PYRAMID_ENERGY_DEF_BOOSTS` defaults to that same count. Each accepts
+1 or 2. To give +400 ATK or +500 DEF, set the first to 2 and the
+second to 1. Leave both duration settings at zero.
+
+```sh
+ninja mod
+python tools/check_pyramid_energy.py build/eur/mod --boosts 2 --def-boosts 1
+python tools/check_pyramid_replay.py build/eur/mod --boosts 2 --def-boosts 1
+python tools/check_melonds_replays.py path/to/melonDS.exe build/eur/mod --pyramid-energy 2
+```
+
+With a single free effect record, the ATK choice skips the target
+and DEF still applies once. With two free records, ATK uses both.
+The card still emits a single command per eligible target.
+[Removal by value](../src/ov003/duel_effect_filters.c) can remove
+one or all ATK nodes while leaving DEF in the same list. The pool
+scans skip slot links. The list filter by value has no kind check.
+
+The [direct attack](#replay-a-direct-attack-with-pyramid-energy)
+uses the same 44 recorded actions as the original for each choice.
+Garnet deals 2300 damage with ATK and 1900 with DEF. The screen
+check follows the ATK replay. The DEF result is checked in ARM.
+The ATK-only edit moves `Duel_ApplySlotEffect` from 0x021BE044
+to 0x0226C210 and grows it from 112 to 224 bytes. The Thumb call at
+0x021C3E68 follows the new address. The original handler has no
+other direct Thumb callers or aligned pointers in overlay 3.
+
+For +200 ATK or +1000 DEF, use 1 and 2 instead and run the two
+ARM checks with `--boosts 1 --def-boosts 2`. To restore the original,
+set `PYRAMID_ENERGY_BOOSTS` to 1, restore the DEF macro to
+`PYRAMID_ENERGY_BOOSTS` and run `ninja sha1 mod`.
+
 #### Double the Pyramid Energy bonus
 
 Set `PYRAMID_ENERGY_BOOSTS` to 2 in
 [duel_apply_slot_effect.c](../src/ov003/duel_apply_slot_effect.c).
-The original value is 1. Both options use the same setting.
+The original value is 1. Leave the DEF count at its default to change both options.
 The producer still checks target protection and queues one command 53
 per eligible slot. When that command runs, the handler checks for two
 free records in the shared pool. If both fit, it applies the ordinary

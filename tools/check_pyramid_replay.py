@@ -161,12 +161,14 @@ if __name__ == "__main__":
     parser.add_argument("--extra-turns", type=int, choices=(0, 1),
                         help="play four turns and check expiration with zero or one extra turn")
     parser.add_argument("--export", type=Path, help="write the two verified replay entries to a new directory")
+    parser.add_argument("--def-boosts", type=int, choices=(1, 2), help="override --boosts for DEF")
     args = parser.parse_args()
+    boosts = (args.boosts, args.def_boosts or args.boosts)
     cards, _, archives, slots = read_slots(args.link / "yugioh2011_eur.nds")
     extended = args.extra_turns is not None
     entries = []
     for choice in (0, 1):
-        record, turn = record_pyramid(args.link, cards, archives, slots, args.boosts, choice, extra_turns=args.extra_turns)
+        record, turn = record_pyramid(args.link, cards, archives, slots, boosts[choice], choice, extra_turns=args.extra_turns)
         expect("last turn", turn, 3 if extended else 1)
         entries.append(finished(record, turn))
     attack, defense = entries
@@ -182,4 +184,4 @@ if __name__ == "__main__":
     if extended:
         print(f"Both bonuses expire before the Draw Phase of turn {3 + args.extra_turns}")
     count = 66 if extended else 44
-    print(f"{args.link} OK: {count} actions, ATK leaves {6100 - 200 * args.boosts} LP, DEF leaves 6100 LP")
+    print(f"{args.link} OK: {count} actions, ATK leaves {6100 - 200 * args.boosts} LP, DEF +{500 * boosts[1]} leaves 6100 LP")

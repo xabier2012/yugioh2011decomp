@@ -17,7 +17,6 @@
 #endif
 
 extern BOOL func_ov008_02154570(CardListMenu *menu, s32 pack); // Build the card rows
-extern BOOL func_ov008_021541f0(CardListMenu *menu, s32 list); // Sort and format rows
 
 #pragma optimize_for_size off
 BOOL CardList_InitView(CardListMenu *menu, s32 pack)
@@ -38,7 +37,7 @@ BOOL CardList_InitView(CardListMenu *menu, s32 pack)
             CardList_SetFilter(menu, list, 4, FILTER_OFF);
             CardList_SetFilter(menu, list, 5, FILTER_OFF);
             CardList_SetFilter(menu, list, 6, FILTER_OFF);
-            func_ov008_021541f0(menu, list);
+            CardList_SortVisibleRows(menu, list);
         }
     }
     menu->pack = pack;

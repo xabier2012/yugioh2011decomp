@@ -71,7 +71,7 @@ def check_order(link, save, ranks, expected, frame, *, frame_mask=0x8002):
     # Exercise both pure name order and the frame-first comparison used at entry.
     for mode, mask, order in ((0, 1, expected), (1, frame_mask, frame)):
         cpu.mem_write(menu.addr["gCardListSortModes"], struct.pack("<H", mode))
-        expect("sort All Cards", menu.call("func_ov008_021541f0", CONTEXT, 0, thumb=False), 1)
+        expect("sort All Cards", menu.call("CardList_SortVisibleRows", CONTEXT, 0, thumb=False), 1)
         expect("sort mask", int.from_bytes(cpu.mem_read(menu.addr["gCardListMasks"], 2), "little"), mask)
         expect("visible count", int.from_bytes(cpu.mem_read(CONTEXT + 0x1D46A, 2), "little"), count)
         expect(f"mode {mode}", rows(visible), [(cid, 1) for cid in order])
@@ -279,7 +279,7 @@ def row_names(screen):
     return tuple(name(y) for y in range(232, 329, 32))
 
 
-def play(root, *, initial_abc=False, spells=False, tap_clear=False, frame_cid=False, language="EN"):
+def play(root, *, initial_abc=False, spells=False, tap_clear=False, frame_cid=False, missing_first=False, language="EN"):
     from check_melonds_exchange import STEPS, STORY, press
     from check_melonds_purchase import HELP, TITLE
     from check_melonds_shop import tap_screen
@@ -299,7 +299,19 @@ def play(root, *, initial_abc=False, spells=False, tap_clear=False, frame_cid=Fa
         ("Card List", HELP, 0x24858D3E if spanish else 0xE03CB2ED, "A"),
         ("All Cards", TITLE, 0xEB6E5BB5 if spanish else 0xDF67C575, "A"),
     ]
-    if spanish:
+    if missing_first:
+        frame_title = 0x77FDF3A1
+        frame = (0xD4F6D24F, 0x2C316ACB, 0xBE55BD3C, 0xA591C847)
+        abc = (0x9587035A, 0xBE55BD3C, 0x3E6C6932, 0xADB84FB4)
+        steps[-1] = ("All Cards", TITLE, 0xDF67C575, "Down")
+        steps.extend([
+            ("RISE", TITLE, 0xD40262D9, "A"),
+            ("frame order", TITLE, 0x6F1FBD98, (112, 81)),
+            ("Harpie Girl", TITLE, 0x0EAA8FD5, (40, 14)),
+            ("sort menu", (32, 223, 52, 241), 0xA3192279, (42, 39)),
+            ("ABC order", TITLE, 0x69FD3686, None),
+        ])
+    elif spanish:
         # White letter masks in the Spanish list, independent of the selected row.
         dragon, black_c, hurricane, rival = 0x33C9A693, 0x40623A7A, 0xF46108CA, 0x313F902F
         frame = (dragon, black_c, hurricane, rival)
@@ -359,9 +371,9 @@ def play(root, *, initial_abc=False, spells=False, tap_clear=False, frame_cid=Fa
             return
         if name in ("frame order", "ABC order", "spells only", "cleared") and crc((82, 199, 245, 214)) != frame_title:
             return
-        if name in ("Continue", "Story", "Duelist Menu", "All Cards"):
+        if name in ("Continue", "Story", "Duelist Menu", "All Cards", "RISE"):
             time.sleep(1.3)
-        if name == "frame order":
+        if name in ("frame order", "Harpie Girl"):
             expect(name, row_names(screen), frame)
         if name == "spells only":
             expect(name, row_names(screen), (BREEDING, INCUBATOR, SCATTER, EMPTY_ROW))

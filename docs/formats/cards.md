@@ -1464,6 +1464,39 @@ enabled for booster lists. The [ARM check](../testing.md#check-the-all-cards-ord
 also compares all 50 rows of pack 32 before and after the edit.
 Restore `SORT_BY_FRAME` and run `ninja mod sha1`.
 
+### Show missing cards first in a booster
+
+Set `CARD_LIST_MISSING_FIRST` to `TRUE` in
+[card_list_settings.c](../../src/ov008/card_list_settings.c). Keep
+the default sort mode and card data. Start with a matching base.
+
+```sh
+ninja mod
+python tools/check_booster_order.py build/eur build/eur/mod --melonds C:/tools/melonDS.exe
+```
+
+Open **Duelist Menu → Card List → RISE OF DESTINY**. The temporary
+English profile has acquired 42 of the 53 cards in this booster.
+
+| View | Original | Edited |
+| --- | --- | --- |
+| First Normal Monster | Harpie Girl | Woodborg Inpachi |
+| Second Normal Monster | Woodborg Inpachi | Harpie Girl |
+| First card in ABC | Astral Barrier | Astral Barrier |
+
+The original frame order uses name ranks within each frame, even for
+missing cards. The edit moves cards never acquired to the front of
+**each frame**. Woodborg Inpachi shows a card back. Tap the second
+row to see Harpie Girl, then select **ABC**. All Cards keeps its
+original order.
+
+The switch uses `Card_WasAcquired`. A card with zero copies still
+counts as acquired if its acquisition flag is set. The normal booster
+comparison handles different frames and ties within each subgroup.
+The [test](../testing.md#check-missing-cards-in-a-booster) enables
+the booster in a temporary save. The game still uses the original
+unlock rules. Restore `FALSE` and run `ninja mod sha1`.
+
 ### Break frame ties by CID
 
 Set `CARD_LIST_FRAME_THEN_CID` to `TRUE` in

@@ -1932,6 +1932,21 @@ the selected title and the card artwork in the hand. In Spanish it
 also checks the localized selection prompt because Zanki has the same
 name in both languages. It stops before saving the puzzle.
 
+## Check missing cards in a booster
+
+For the [booster edit](formats/cards.md#show-missing-cards-first-in-a-booster),
+run `python tools/check_booster_order.py build/eur build/eur/mod`.
+The ARM check opens pack 6 through `CardList_InitView` with the list
+flag set in a temporary profile. It uses the allocation and formatting
+hooks described below. It checks all 53 CIDs and copy counts against
+the original rows grouped by frame and acquisition, including a separate
+run with the last copy of Harpie Girl removed. It compares ABC and All
+Cards on both links and checks the profile after sorting.
+
+Add `--melonds C:/tools/melonDS.exe` to check the edited English list,
+the first two selected titles and the first four rows after switching
+to ABC. The acquisition flag with zero copies is an ARM-only control.
+
 ## Check the All Cards order
 
 For the [English row swap](formats/cards.md#change-the-order-in-all-cards),
@@ -1939,7 +1954,8 @@ run `python tools/check_card_order.py build/eur build/eur/pac/yugioh2011_eur.nds
 It compares the members of `bin2.pac`, checks both inverse tables and
 runs the linked overlay 8 list builder at `02154570` with four acquired
 cards. The harness supplies cached ranks and intercepts allocation,
-release and row formatting. The sort at `021541F0` uses `CardList_BuildSortMask` at `02155E90` to
+release and row formatting. `CardList_SortVisibleRows` at `021541F0` uses
+`CardList_BuildSortMask` at `02155E90` to
 set the comparison mask. In `02155F08`, mask `0x8002` compares frames
 before name ranks and mask `1` uses name ranks directly. The separate
 CID comparator at `02155EE8` gives the same order with both ROMs.

@@ -160,6 +160,7 @@ MOVABLE_TEXT = {
     "peer_reward_dialog.o": ("OV006", 0x20),
     "dialog_input.o": ("OV006", 0x3C4),
     "card_list_view.o": ("OV008", 0x11C),
+    "card_list_settings.o": ("OV008", 0x170),
     "card_list_sort.o": ("OV008", 0x78),
     "card_list_touch.o": ("OV008", 0x4C),
     "trade_rewards.o": ("OV008", 0x2C),

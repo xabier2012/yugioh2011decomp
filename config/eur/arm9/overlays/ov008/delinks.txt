@@ -11,7 +11,7 @@ src/ov008/card_list_view.c:
 
 src/ov008/card_list_settings.c:
     complete
-    .text       start:0x021542f8 end:0x02154360
+    .text       start:0x021541f0 end:0x02154360
 
 src/ov008/card_list_sort.c:
     complete

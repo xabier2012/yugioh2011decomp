@@ -1464,6 +1464,42 @@ enabled for booster lists. The [ARM check](../testing.md#check-the-all-cards-ord
 also compares all 50 rows of pack 32 before and after the edit.
 Restore `SORT_BY_FRAME` and run `ninja mod sha1`.
 
+### Hide spent cards in All Cards
+
+Set `ALL_CARDS_OWNED_ONLY` to `TRUE` in
+[card_list_build.c](../../src/ov008/card_list_build.c). Leave the initial
+frame filter off. The original **All Cards** view lists every card
+marked as acquired, including cards whose last copy was spent. The edit
+keeps rows with at least one copy before sorting and filtering.
+
+```sh
+ninja mod
+python tools/check_card_order.py build/eur --owned-only build/eur/mod --melonds C:/tools/melonDS.exe
+```
+
+The English profile has three "A" Cell Spells and a history entry for
+Blue-Eyes White Dragon with zero copies. Open **Duelist Menu → Card List
+→ All Cards**. The first three rows show the Spells and the fourth is
+blank. Switching to ABC preserves the set. Acquiring two copies of
+Blue-Eyes brings it back as a single row in the [ARM test](../testing.md#check-the-all-cards-order).
+
+If no copies remain in the entire collection, the edit keeps the
+original history so the player can still browse it. A profile without
+any history still has zero rows. The edit leaves booster lists and
+the two other row builders unchanged.
+
+| Function | Which cards it lists | Second counter |
+| --- | --- | --- |
+| `CardList_BuildPackRows` | Acquisition history for pack 0 or the contents of a specific booster | Rows |
+| `CardList_BuildCollectionRows` | Owned or previously acquired cards | Copies |
+| `CardList_BuildModeRows` | The same collection with profile mode restrictions | Copies |
+
+Mode 0 excludes Speed Spells. Mode 1 excludes other Spells. The high
+bit of the profile mode bypasses these restrictions. All three paths
+still run the original cleanup for the 74 excluded IDs. To restore
+the original view, set `ALL_CARDS_OWNED_ONLY` to `FALSE` and run
+`ninja mod sha1`.
+
 ### Show only missing cards in a booster
 
 Set `CARD_LIST_MISSING_ONLY` to `TRUE` in

@@ -161,6 +161,7 @@ MOVABLE_TEXT = {
     "dialog_input.o": ("OV006", 0x3C4),
     "card_list_view.o": ("OV008", 0x11C),
     "card_list_settings.o": ("OV008", 0x170),
+    "card_list_build.o": ("OV008", 0x330),
     "card_list_filter.o": ("OV008", 0x2D4),
     "card_list_sort.o": ("OV008", 0x78),
     "card_list_match.o": ("OV008", 0x368),

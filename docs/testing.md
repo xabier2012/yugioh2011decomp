@@ -1966,6 +1966,19 @@ The optional melonDS run uses the 42-card profile.
 
 ## Check the All Cards order
 
+For the [owned cards view](formats/cards.md#hide-spent-cards-in-all-cards), run
+`python tools/check_card_order.py build/eur --owned-only build/eur/mod`.
+The ARM check opens All Cards with all seven filters disabled. It
+compares source, filtered and visible counts and checks both frame
+and ABC order. The original keeps Blue-Eyes at zero copies. The edit
+drops it, restores it at two copies and keeps all four history rows
+after spending every copy. On an empty profile, switching from RISE
+OF DESTINY to All Cards and back gives 53, 0 and 53 rows. A separate
+five-card sample checks the mode restrictions and the distinction
+between row counts and copy totals. Add `--melonds C:/tools/melonDS.exe`
+to check the three remaining cards, blank fourth row, ABC order and
+second title in the edited English view.
+
 For the [English row swap](formats/cards.md#change-the-order-in-all-cards),
 run `python tools/check_card_order.py build/eur build/eur/pac/yugioh2011_eur.nds`.
 It compares the members of `bin2.pac`, checks both inverse tables and

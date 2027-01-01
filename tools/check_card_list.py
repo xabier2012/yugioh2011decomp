@@ -39,7 +39,7 @@ def members(table, pack):
     return [i for i, value in enumerate(table[3 + slot::8]) if value == pack]
 
 
-def cartridge(link, indices, *, language=1):
+def cartridge(link, indices, *, language=1, spent=()):
     """Sign a temporary collection with the requested three-bit profile language."""
     if not 0 <= language <= 7:
         raise ValueError("invalid profile language")
@@ -48,7 +48,9 @@ def cartridge(link, indices, *, language=1):
     profile = PROFILES[1]
     data[profile + 0x2439] = (data[profile + 0x2439] & 0xF8) | language
     for index in indices:
-        data[profile + COLLECTION + index // 2] |= 1 << (4 * (index % 2))
+        # A spent card keeps its acquisition flags but has no copies left.
+        if index not in spent:
+            data[profile + COLLECTION + index // 2] |= 1 << (4 * (index % 2))
         data[profile + COLLECTION + FLAGS + index] = 0x19
     end = profile + PROFILE_SIZE - 4
     struct.pack_into("<I", data, end, zlib.crc32(data[profile:end]))
@@ -107,7 +109,7 @@ def check_lists(link, save, table, cids, acquired, minimum, moved):
         indices = members(table, pack) if pack else sorted(acquired)
         records = [(cids[i], int(i in acquired)) for i in indices]
         cpu.mem_write(context, bytes(0x14000))
-        expect("card list", menu.call("func_ov008_02154570", context, pack, thumb=False, limit=8000000), 1)
+        expect("card list", menu.call("CardList_BuildPackRows", context, pack, thumb=False, limit=8000000), 1)
         counts = struct.unpack("<H8xH", cpu.mem_read(context + 0x12948, 12))
         expect(f"pack {pack} counts", counts, (len(indices), len(indices)))
         actual = list(struct.iter_unpack("<HBx", cpu.mem_read(context + 0xDA00, 4 * len(indices))))

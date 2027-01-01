@@ -97,6 +97,7 @@ LAYOUT = """        OV003_TEXT_START = .;
         OV008_TEXT_START = .;
         card_list_view.o(.text)
         card_list_settings.o(.text)
+        card_list_build.o(.text)
         card_list_filter.o(.text)
         card_list_sort.o(.text)
         card_list_match.o(.text)

@@ -57,7 +57,7 @@ def check_order(link, save, ranks, expected, frame, *, frame_mask=0x8002):
     menu = prepare_menu(link, save, ranks)
     cpu = menu.cpu
     before = cpu.mem_read(menu.profile, PROFILE_SIZE)
-    expect("build All Cards", menu.call("func_ov008_02154570", CONTEXT, 0, thumb=False, limit=8000000), 1)
+    expect("build All Cards", menu.call("CardList_BuildPackRows", CONTEXT, 0, thumb=False, limit=8000000), 1)
     records = CONTEXT + 0xDA00
     count, = struct.unpack("<H", cpu.mem_read(CONTEXT + 0x12948, 2))
     expect("row count", count, len(expected))
@@ -168,6 +168,74 @@ def check_title(menu, view, enabled):
     expect("sort button", hit(40, 14), (1, 3, 0))
     expect("back button", hit(236, 173), (1, 0, 0))
     expect("unused action", hit(180, 175), (0, 0, 0) if enabled else (1, 32, 0))
+
+
+def check_collection_builders(root, save, ranks):
+    """The two other builders total copies, including multiple copies in a single row."""
+    menu = prepare_menu(root, save, ranks)
+    cpu = menu.cpu
+    menu.call("Card_AddCopies", CIDS[0], 1)
+    rows = [(SPEED_CID, 1), (4007, 0), (6994, 1), (7128, 2), (7315, 1)]
+    for mode, expected in ((0, rows[1:]), (1, rows[:2]), (0x80000001, rows), (None, rows)):
+        builder = "CardList_BuildCollectionRows"
+        if mode is not None:
+            builder = "CardList_BuildModeRows"
+            cpu.mem_write(menu.addr["gSaveProfileMode"], struct.pack("<I", mode))
+        expect(builder, menu.call(builder, CONTEXT, thumb=False, limit=8000000), 1)
+        counts = struct.unpack("<H8xH", cpu.mem_read(CONTEXT + 0x12948, 12))
+        expect("rows and copies", counts, (len(expected), sum(n for _, n in expected)))
+        actual = list(struct.iter_unpack("<HBx", cpu.mem_read(CONTEXT + 0xDA00, 4 * len(expected))))
+        expect("mode selection", actual, expected)
+
+
+def check_owned(link, mod, save):
+    data = tables(link / "yugioh2011_eur.nds")
+    expect("unchanged card tables", tables(mod / "yugioh2011_eur.nds") == data, True)
+    ranks = data["card_sort_e.bin"]
+    spells = [(cid, 1) for cid in CIDS[:3]]
+    spent = (CIDS[-1], 0)
+    history = [spent, *spells]
+
+    def check_view(menu, rows):
+        cpu = menu.cpu
+        before = cpu.mem_read(menu.profile, PROFILE_SIZE)
+        expect("open All Cards", menu.call("CardList_InitView", CONTEXT, 0, thumb=False, limit=8000000), 1)
+        expect("no active filters", cpu.mem_read(menu.addr["gCardListFilters"], 14), b"\xff" * 14)
+        count = len(rows)
+        expect("source counts", struct.unpack("<H8xH", cpu.mem_read(CONTEXT + 0x12948, 12)), (count, count))
+        for mode in (1, 0):
+            if mode == 0:
+                menu.call("CardList_SetSortMode", CONTEXT, 0, mode, thumb=False)
+                expect("ABC sort", menu.call("CardList_SortVisibleRows", CONTEXT, 0, thumb=False), 1)
+            counts = struct.unpack("<H8xH", cpu.mem_read(CONTEXT + 0x1D460, 12))
+            expect("filtered and visible counts", counts, (count, count))
+            if count:
+                actual = list(struct.iter_unpack("<HBx", cpu.mem_read(CONTEXT + 0x16D18, count * 4)))
+                order = rows if mode else sorted(rows, key=lambda row: CIDS.index(row[0]))
+                expect("current copies in sorted rows", actual, order)
+        expect("profile preserved", cpu.mem_read(menu.profile, PROFILE_SIZE) == before, True)
+
+    mixed = cartridge(link, (*INDICES, SPEED_INDEX), spent=(INDICES[-1],))
+    empty = cartridge(link, ())
+    for root, expected in ((link, history), (mod, spells)):
+        check_collection_builders(root, mixed, ranks)
+        menu = prepare_menu(root, save, ranks)
+        expect("Blue-Eyes acquisition", menu.call("Card_WasAcquired", spent[0]), 1)
+        expect("last copy spent", menu.call("Card_GetOwnedCount", spent[0]), 0)
+        check_view(menu, expected)
+        menu.call("Card_AddCopies", spent[0], 2)
+        check_view(menu, [(spent[0], 2), *spells])
+        for cid in CIDS:
+            menu.call("Card_RemoveCopies", cid, 2)
+        check_view(menu, [(cid, 0) for cid, _ in history])
+
+        menu = prepare_menu(root, empty, ranks)
+        for pack, total in ((6, 53), (0, 0), (6, 53)):
+            expect("empty profile", menu.call("CardList_InitView", CONTEXT, pack, thumb=False, limit=8000000), 1)
+            for offset in (0x12948, 0x1D460):
+                counts = struct.unpack("<H8xH", menu.cpu.mem_read(CONTEXT + offset, 12))
+                expect("list counts after switching views", counts, (total, total))
+    print("All Cards ARM OK: spent copy, two copies, all spent, frame and ABC order")
 
 
 def check_speed_spells(link, save, ranks, *, separate):
@@ -450,6 +518,7 @@ def main():
     case.add_argument("edited", type=Path, nargs="?", help="PAC ROM with the first two name rows swapped")
     case.add_argument("--frame-cid", type=Path, metavar="LINK", help="break frame ties by CID in the collection")
     case.add_argument("--initial-abc", type=Path, metavar="LINK", help="mod link with All Cards opening in ABC order")
+    case.add_argument("--owned-only", type=Path, metavar="LINK", help="hide spent cards in All Cards")
     case.add_argument("--spells", type=Path, metavar="LINK", help="mod link with All Cards filtered to spells")
     parser.add_argument("--melonds", type=Path, help="also open All Cards in Windows melonDS 1.1")
     parser.add_argument("--separate-speed-spells", action="store_true", help="exclude Speed Spells with --spells")
@@ -466,8 +535,12 @@ def main():
     indices = SPANISH_INDICES if spanish else INDICES
     if args.separate_speed_spells:
         indices = (*indices, SPEED_INDEX)
-    save = cartridge(args.link, indices, language=5 if spanish else 1)
-    if args.spells:
+    spent = (INDICES[-1],) if args.owned_only else ()
+    save = cartridge(args.link, indices, language=5 if spanish else 1, spent=spent)
+    if args.owned_only:
+        check_owned(args.link, args.owned_only, save)
+        rom = args.owned_only / "yugioh2011_eur.nds"
+    elif args.spells:
         check_spells(args.link, args.spells, save, tap_clear=args.tap_clear, separate=args.separate_speed_spells)
         rom = args.spells / "yugioh2011_eur.nds"
     elif args.frame_cid:
@@ -484,7 +557,8 @@ def main():
 
         with field_session(args.melonds, args.link, save, trade=True, resume=True,
                            rom=rom, language=args.language) as (_, root, _):
-            play(root, initial_abc=bool(args.initial_abc), spells=bool(args.spells),
+            # Removing the last Blue-Eyes leaves the same three rows as the spell filter.
+            play(root, initial_abc=bool(args.initial_abc), spells=bool(args.spells or args.owned_only),
                  tap_clear=args.tap_clear, frame_cid=bool(args.frame_cid), language=args.language)
         print(f"All Cards melonDS OK: {args.language} row order and selected card titles")
 

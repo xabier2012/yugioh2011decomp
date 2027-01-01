@@ -16,14 +16,12 @@
 #error Choose SORT_BY_NAME or SORT_BY_FRAME for All Cards
 #endif
 
-extern BOOL func_ov008_02154570(CardListMenu *menu, s32 pack); // Build the card rows
-
 #pragma optimize_for_size off
 BOOL CardList_InitView(CardListMenu *menu, s32 pack)
 {
     s32 list;
 
-    func_ov008_02154570(menu, pack);
+    CardList_BuildPackRows(menu, pack);
     // Only the booster lists distinguish acquired cards from unseen ones.
     menu->groupByAcquisition = pack != 0;
     for (list = 0; list < 5; list++) {

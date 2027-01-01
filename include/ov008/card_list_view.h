@@ -23,7 +23,8 @@ typedef struct {
     /* 0x12348 */ CardListRow source3[128];
     /* 0x12548 */ CardListRow source4[256];
     /* 0x12948 */ u16 sourceCount[5];
-    /* 0x12952 */ u8 unk_12952[0x129D0 - 0x12952];
+    /* 0x12952 */ u16 sourceTotal[5]; // Copies in deck views, rows in Card List
+    /* 0x1295C */ u8 unk_1295C[0x129D0 - 0x1295C];
     /* 0x129D0 */ CardListRow filtered[4306];
     /* 0x16D18 */ CardListRow collection[4306];
     /* 0x1B060 */ CardListRow filtered1[256];
@@ -56,6 +57,9 @@ extern s32 data_ov008_0217c9a8;
 extern s16 gCardListSortModes[5];
 extern CardListMasks gCardListMasks;
 
+BOOL CardList_BuildModeRows(CardListMenu *menu);
+BOOL CardList_BuildCollectionRows(CardListMenu *menu);
+BOOL CardList_BuildPackRows(CardListMenu *menu, s32 pack);
 BOOL CardList_MatchesFilters(s32 list, s32 cid);
 BOOL CardList_FilterRows(CardListMenu *menu, s32 list);
 BOOL CardList_CopyVisibleRows(CardListMenu *menu, s32 list, BOOL filtered);

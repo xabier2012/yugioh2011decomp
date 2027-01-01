@@ -12,7 +12,7 @@ from check_peer_import import load_overlay
 from check_shift import destination, overlays
 from check_story_save import ARGUMENT
 from unicorn import UC_HOOK_CODE
-from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
+from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_SP
 
 VIEW = ARGUMENT + 0x8000
 EVENT = ARGUMENT + 0x4000
@@ -38,7 +38,76 @@ def check_start(save):
     expect("callbacks", cpu.mem_read(VIEW + 0x2088, 16), steps)
 
 
-def check_reward(save, calls, ids, quantity, owned, *, persist=False):
+def check_view(save):
+    """Check the link indicator and both update destinations without rendering."""
+    cpu, addr = save.cpu, save.addr
+    reward = ARGUMENT + 0x5020
+    trace = []
+
+    def observe(cpu, pc, size, name):
+        if name == "Link_GetLevel":
+            cpu.reg_write(ARGS[0], level & 0xFFFFFFFF)
+        elif name == "func_ov006_02152e7c":
+            args = tuple(cpu.reg_read(reg) for reg in ARGS)
+            trace.append(args + struct.unpack("<5I", cpu.mem_read(cpu.reg_read(UC_ARM_REG_SP), 20)))
+        else:
+            trace.append((name, cpu.reg_read(ARGS[0])))
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    with ExitStack() as ui:
+        for name in ("Link_GetLevel", "func_ov006_02152e7c", "func_ov006_0218f690", "func_ov006_0218f8cc"):
+            address = addr[name] & ~1
+            ui.callback(cpu.hook_del, cpu.hook_add(UC_HOOK_CODE, observe, name, begin=address, end=address))
+        for mode, level, frame, tile in ((0, -1, 0, 0), (0, 2, 127, 4), (1, 2, 128, 5)):
+            trace.clear()
+            cpu.mem_write(reward + 0x2C, bytes([mode]))
+            save.store(reward + 0xE58, frame)
+            save.call("PeerReward_UpdateView", reward, thumb=False)
+            handler = "func_ov006_0218f690" if mode else "func_ov006_0218f8cc"
+            expect("view route", trace, [(reward, 4, 240, 0, 0, tile, 0x40000000, 1, 0), (handler, reward)])
+
+
+def check_pages(save):
+    """Distinguish a page request from a press that only highlights the prompt."""
+    cpu, addr = save.cpu, save.addr
+    parent = ARGUMENT + 0x5000
+    panel = addr["sCardInfoPanel"]
+    keys = addr["data_ov006_021d4ca4"]
+    advances = []
+
+    def advance(cpu, pc, size, data):
+        advances.append(pc)
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    target = addr["CardInfo_AdvancePage"] & ~1
+    with ExitStack() as ui:
+        ui.callback(cpu.hook_del, cpu.hook_add(UC_HOOK_CODE, advance, begin=target, end=target))
+        for first, second, button, prompt, pressed, next_page in (
+            (5, 0, 0, 1, 1, 1),
+            (0, 5, 0, 1, 1, 0),
+            (0, 0, 0x800, 1, 1, 1),
+            (0, 0, 1, 1, 0, 0),
+            (5, 0, 0x800, 0, 0, 0),
+        ):
+            advances.clear()
+            cpu.mem_write(parent, bytes(0xEA0))
+            cpu.mem_write(parent + 0xE84, bytes((first, second)))
+            cpu.mem_write(parent + 0x134, b"\xff")
+            save.store(keys, button)
+            save.store(panel, 1)
+            save.store(panel + 0x34, 1)
+            save.store(panel + 0x1C, prompt)
+            save.call("PeerRewardScene_CheckClose", parent, thumb=False)
+            expect("page press", cpu.mem_read(parent + 0x134, 1)[0], pressed)
+            expect("page request", len(advances), next_page)
+            expect("page inputs", cpu.mem_read(parent + 0xE84, 2), bytes(2) if pressed else bytes((first, second)))
+    save.store(keys, 0)
+    save.store(panel, 0)
+    save.store(panel + 0x34, 0)
+    save.store(panel + 0x1C, 0)
+
+
+def check_reward(save, calls, ids, quantity, owned, close_tick, *, persist=False):
     """Run the session 17 handoff and advance the reward screen with A."""
     cpu, addr = save.cpu, save.addr
     parent = ARGUMENT + 0x5000
@@ -59,7 +128,7 @@ def check_reward(save, calls, ids, quantity, owned, *, persist=False):
 
     def tick(pressed=0):
         cpu.mem_write(buttons, struct.pack("<H", pressed))
-        save.call("func_ov006_0218f604", reward, thumb=False)
+        save.call("PeerReward_UpdateView", reward, thumb=False)
 
     with ExitStack() as ui:
         for name in ("func_ov006_02190550", "TextPage_Init", "Display_GetCharBase", "GameText_Get",
@@ -73,6 +142,8 @@ def check_reward(save, calls, ids, quantity, owned, *, persist=False):
         save.call("func_ov006_0218ddd8", parent, thumb=False)
         save.call("func_ov006_0218debc", parent, thumb=False)
         expect("reward child", save.word(parent + 4), reward)
+        expect("scene callback", save.word(save.word(parent) + 0x14), addr["PeerRewardScene_Update"])
+        expect("view callback", save.word(save.word(reward) + 0x0C), addr["PeerReward_UpdateView"])
         expect("session mode", save.word(parent + 0xE80), 1)
         expect("reward route", cpu.mem_read(reward + 0x2C, 1), b"\0")
         expect("pending after handoff", save.word(pending), quantity)
@@ -92,6 +163,8 @@ def check_reward(save, calls, ids, quantity, owned, *, persist=False):
             expect("cursor", save.word(cursor), index)
             expect("reward tick", save.word(reward + 0x118), 32)
             expect("no early reward", calls, [])
+            expect("not closing at award", save.call("PeerRewardScene_Update", parent, thumb=False), 1)
+            expect("award allowed", cpu.mem_read(reward + 0x11C, 2), bytes(2))
             expect("before reward", save.call("Card_GetOwnedCount", cid), owned[cid])
             tick()
             expect("reward sound", calls, sound(193))
@@ -105,13 +178,33 @@ def check_reward(save, calls, ids, quantity, owned, *, persist=False):
         expect("no extra reward", calls, [])
         expect("no next quantity", save.word(pending), 0)
         if persist:
-            # Supply the close flag. The reward routine commits the profile only once.
-            cpu.mem_write(reward + 0x11C, b"\x01")
+            # Let the parent request a save. Only the dialog state is supplied.
+            dialog = addr["data_ov006_02258f6c"] + 0x2C
+
+            def scene():
+                return save.call("PeerRewardScene_Update", parent, thumb=False)
+
+            save.store(dialog, 0)
+            for frame in range(34, close_tick):
+                expect("wait tick", save.word(reward + 0x118), frame)
+                expect("still active", scene(), 1)
+                expect(f"no early close at {frame}", cpu.mem_read(reward + 0x11C, 2), bytes(2))
+                tick()
+            expect("close threshold", save.word(reward + 0x118), close_tick)
+            save.store(dialog, 1)
+            expect("busy scene", scene(), 1)
+            expect("busy dialog blocks save", cpu.mem_read(reward + 0x11C, 2), bytes(2))
+            save.store(dialog, 0)
+            expect("wait for profile commit", scene(), 1)
+            expect("save requested", cpu.mem_read(reward + 0x11C, 2), b"\x01\0")
             tick()
             expect("closed", cpu.mem_read(reward + 0x11D, 1), b"\x01")
             expect("wrote profile", bool(save.transfers), True)
             tick()
             expect("no repeated commit", save.transfers, [])
+            expect("scene exit", scene(), 0)
+            expect("finished", cpu.mem_read(parent + 0xE90, 1), b"\x01")
+            expect("result", save.word(parent + 0xE94), 1)
             save.load_copy(0, 0, False, story_index=1)
             for card, count in owned.items():
                 expect(f"reloaded copies of {card}", save.call("Card_GetOwnedCount", card), count)
@@ -121,7 +214,7 @@ def sound(number):
     return [("sound", number, 0xFFFFFFFF, 0, 1)]
 
 
-def check_confirm(save, calls, rom, target, first):
+def check_confirm(save, calls, rom, target, first, close_tick):
     cpu = save.cpu
     db = ARGUMENT + 0xB000
     save.call("Card_InitFiles", db)
@@ -196,7 +289,7 @@ def check_confirm(save, calls, rom, target, first):
         expect(label + " option", cpu.mem_read(option, 1)[0], {5: 0, 6: 0x81}.get(state, 0xA5))
         expect(label + " before reward", save.call("Card_GetOwnedCount", dragon), owned)
         if accepted:
-            check_reward(save, calls, accepted, missing, {dragon: owned, elf: 1}, persist=persist)
+            check_reward(save, calls, accepted, missing, {dragon: owned, elf: 1}, close_tick, persist=persist)
 
     for owned in range(4):
         confirm(4, owned, accepted=(dragon,) if owned < target else (), missing=target - owned)
@@ -212,7 +305,7 @@ def check_confirm(save, calls, rom, target, first):
         confirm(state, 1)
 
 
-def check(root, cue, single_target, first):
+def check(root, cue, single_target, first, close_tick):
     with ExitStack() as hooks:
         save = cartridge(root, hooks)
         rom = (root / "yugioh2011_eur.nds").read_bytes()
@@ -291,7 +384,9 @@ def check(root, cue, single_target, first):
         dispatch(14, 1, tap, initial=rows, y=81)
         changed = {**tap, 0x2098: 0, 0x1890: 1}
         dispatch(14, 1, changed, sound(73), initial=rows, y=82, armed=1)
-        check_confirm(save, calls, rom, single_target, first)
+        check_view(save)
+        check_pages(save)
+        check_confirm(save, calls, rom, single_target, first, close_tick)
 
 
 if __name__ == "__main__":
@@ -300,9 +395,10 @@ if __name__ == "__main__":
     parser.add_argument("--event-9-cue", type=int, choices=(73, 74), default=74)
     parser.add_argument("--single-target", type=int, choices=(2, 3), default=3)
     parser.add_argument("--first-quantity", action="store_true", help="use the first eligible card for the initial quantity")
+    parser.add_argument("--close-tick", type=int, choices=(48, 64), default=64)
     args = parser.parse_args()
     for root in args.links:
-        check(root, args.event_9_cue, args.single_target, args.first_quantity)
+        check(root, args.event_9_cue, args.single_target, args.first_quantity, args.close_tick)
         print(f"{root} OK: peer dispatch, event 9 cue {args.event_9_cue}, event 16, row edges and taps")
-        print(f"{root} OK: single card target {args.single_target}, ten-ID limit and profile reload")
+        print(f"{root} OK: single card target {args.single_target}, ten-ID limit, close tick {args.close_tick} and reload")
         print(f"{root} OK: initial quantity from the {'first' if args.first_quantity else 'last'} eligible ID")

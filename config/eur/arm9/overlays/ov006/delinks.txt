@@ -68,3 +68,19 @@ src/ov006/download_queue.c:
 src/ov006/download_page.c:
     complete
     .text       start:0x021726e8 end:0x021727dc
+
+src/ov006/peer_reward_scene.c:
+    complete
+    .text       start:0x0218dfdc end:0x0218e01c
+
+src/ov006/peer_reward_close.c:
+    complete
+    .text       start:0x0218e29c end:0x0218e2f8
+
+src/ov006/peer_reward_page.c:
+    complete
+    .text       start:0x0218e460 end:0x0218e4f0
+
+src/ov006/peer_reward_view.c:
+    complete
+    .text       start:0x0218f604 end:0x0218f690

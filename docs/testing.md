@@ -270,6 +270,12 @@ The test checks the local copy,
 the mode 1 advertisement buffer and a captured mode 2 message passed
 through the list builder. Mode 0 must leave both outputs untouched.
 
+For the [peer reward wait](arm9_main.md#shorten-the-peer-reward-wait),
+run `python tools/check_peer_events.py build/eur/mod --close-tick 48`.
+The original expects 64 and must reject the earlier request. The test
+supplies dialog states, checks both view routes and page requests,
+then verifies a single profile write and reload in the reward path.
+
 For the [initial peer reward quantity](arm9_main.md#use-the-first-card-quantity-in-a-peer-offer),
 run `python tools/check_peer_events.py build/eur/mod --first-quantity`.
 The original expectation must reject the edited list with two and one

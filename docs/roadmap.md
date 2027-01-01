@@ -550,8 +550,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    [Change the event 9 sound request](arm9_main.md#change-the-peer-list-event-sound)
    and check row boundaries. [Limit single card offers](arm9_main.md#limit-a-single-peer-card-offer-to-two-copies)
    on confirmation. [Keep the first eligible quantity](arm9_main.md#use-the-first-card-quantity-in-a-peer-offer)
-   and verify subsequent cards and a profile reload. Link the later
-   quantity calculation. Confirm the event mapping in a connected session.
+   and verify subsequent cards and a profile reload. [Shorten the wait](arm9_main.md#shorten-the-peer-reward-wait)
+   while preserving the dialog check. Link the later quantity calculation
+   and verify live dialog timing and event mapping in a connected session.
    Identify the effect of each option and verify wireless delivery.
    Identify the trailer and test long messages.
    The local profile sends zero. The receiver accepts a

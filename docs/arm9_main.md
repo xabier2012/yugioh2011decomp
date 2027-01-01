@@ -922,6 +922,44 @@ notification. It does not test wireless delivery or screen rendering.
 Restore 0, run `ninja sha1 mod` and repeat the mod check without
 `--keep-options`.
 
+#### Shorten the peer reward wait
+
+Set `PEER_REWARD_CLOSE_TICK` from 64 to 48 in
+[peer_reward_close.c](../src/ov006/peer_reward_close.c). This lets the
+scene request a save 16 updates earlier when the dialog is idle. The
+counter belongs to the current card. It restarts when A advances to
+another card. The close check uses the counter and dialog state without
+checking how many IDs remain, so a shorter wait can reduce the time
+available to advance. The replay advances promptly between cards.
+
+```sh
+python tools/check_peer_events.py build/eur
+ninja mod
+python tools/check_peer_events.py build/eur/mod --close-tick 48
+```
+
+| Condition | Result with the edit |
+| --- | --- |
+| Tick 32 | Add the pending copies. No close request. |
+| Tick 47, idle dialog | Wait. |
+| Tick 48, busy dialog | Wait. |
+| Tick 48, idle dialog | Set the closing byte at reward +0x11C. |
+| Next view update | Commit the profile and set +0x11D. A repeat skips the write. |
+| Next scene update after saving | Report completion and leave the scene. |
+
+The allowed range is 33 through 64. A lower threshold could precede
+the award and the counter cannot advance beyond 64. The example changes
+only the comparison at 0x0218E2B4. Restore 64 and run `ninja mod` to
+return to the original behavior.
+
+[PeerRewardScene_Update](../src/ov006/peer_reward_scene.c) selects the
+reward path for session 17. Its [page handler](../src/ov006/peer_reward_page.c)
+checks the card panel before handling a page press. The
+[view update](../src/ov006/peer_reward_view.c) draws the link indicator
+and calls the reward routine at 0x0218F8CC. The ARM replay supplies
+idle and busy dialog states and verifies the saved copies on reload.
+The live dialog duration and physical input timing remain unverified.
+
 #### Use the first card quantity in a peer offer
 
 Set `PEER_KEEP_FIRST_QUANTITY` to 1 in
@@ -954,8 +992,8 @@ copies. A later A press advances the index and recalculates three
 minus the current count for the next nonzero ID. Changing only
 `PEER_LIST_CARD_TARGET` would leave that later calculation at three.
 
-For the 0, 1 case the test supplies the close flag, checks that the
-profile is written once and reloads the collection from a simulated
+For the 0, 1 case the test runs the [close check](#shorten-the-peer-reward-wait),
+checks that the profile is written once and reloads it from a simulated
 cartridge. Rendering, resource loads and sound playback are intercepted.
 Live radio and the physical input sequence remain unverified. See the
 [link checks](shift.md#peer-confirmation-in-overlay-6). Restore the

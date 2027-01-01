@@ -177,7 +177,7 @@ func_ov008_02155bf4 kind:function(arm,size=0x3c) addr:0x02155bf4
 func_ov008_02155c30 kind:function(arm,size=0x50) addr:0x02155c30
 func_ov008_02155c80 kind:function(arm,size=0x8) addr:0x02155c80
 func_ov008_02155c88 kind:function(arm,size=0x8) addr:0x02155c88
-func_ov008_02155c90 kind:function(arm,size=0xc) addr:0x02155c90
+CardList_HasGenre kind:function(arm,size=0xc) addr:0x02155c90
 func_ov008_02155c9c kind:function(arm,size=0x40) addr:0x02155c9c
 func_ov008_02155cdc kind:function(arm,size=0x30) addr:0x02155cdc
 func_ov008_02155d0c kind:function(arm,size=0x158) addr:0x02155d0c
@@ -578,8 +578,8 @@ func_ov008_02172b4c kind:function(arm,size=0x64) addr:0x02172b4c
 func_ov008_02172bb0 kind:function(arm,size=0x34) addr:0x02172bb0
 func_ov008_02172be4 kind:function(arm,size=0x2c) addr:0x02172be4
 data_ov008_02172c10 kind:data(any) addr:0x02172c10
-data_ov008_02172c2c kind:data(any) addr:0x02172c2c
-data_ov008_02172c48 kind:data(any) addr:0x02172c48
+gCardListSpellIcons kind:data(any) addr:0x02172c2c
+gCardListTrapIcons kind:data(any) addr:0x02172c48
 data_ov008_02172c64 kind:data(any) addr:0x02172c64
 data_ov008_02172c80 kind:data(any) addr:0x02172c80
 data_ov008_02172ca0 kind:data(any) addr:0x02172ca0
@@ -1508,12 +1508,6 @@ gCardListMasks kind:bss addr:0x021fd18c
 gCardListSortModes kind:bss addr:0x021fd190
 data_ov008_021fd19c kind:bss addr:0x021fd19c
 gCardListFilters kind:bss addr:0x021fd1a8
-data_ov008_021fd1aa kind:bss addr:0x021fd1aa
-data_ov008_021fd1ac kind:bss addr:0x021fd1ac
-data_ov008_021fd1ae kind:bss addr:0x021fd1ae
-data_ov008_021fd1b0 kind:bss addr:0x021fd1b0
-data_ov008_021fd1b2 kind:bss addr:0x021fd1b2
-data_ov008_021fd1b4 kind:bss addr:0x021fd1b4
 data_ov008_021fd1f0 kind:bss addr:0x021fd1f0
 data_ov008_021fe2c4 kind:bss addr:0x021fe2c4
 data_ov008_02200000 kind:bss addr:0x02200000 ambiguous

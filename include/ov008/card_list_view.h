@@ -56,6 +56,7 @@ extern s32 data_ov008_0217c9a8;
 extern s16 gCardListSortModes[5];
 extern CardListMasks gCardListMasks;
 
+BOOL CardList_MatchesFilters(s32 list, s32 cid);
 BOOL CardList_FilterRows(CardListMenu *menu, s32 list);
 BOOL CardList_CopyVisibleRows(CardListMenu *menu, s32 list, BOOL filtered);
 BOOL CardList_BuildSortMask(CardListMenu *menu, s32 list);

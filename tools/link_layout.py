@@ -163,6 +163,7 @@ MOVABLE_TEXT = {
     "card_list_settings.o": ("OV008", 0x170),
     "card_list_filter.o": ("OV008", 0x2D4),
     "card_list_sort.o": ("OV008", 0x78),
+    "card_list_match.o": ("OV008", 0x368),
     "card_list_touch.o": ("OV008", 0x4C),
     "trade_rewards.o": ("OV008", 0x2C),
     "password_dialog.o": ("OV011", 0x148),

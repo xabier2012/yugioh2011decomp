@@ -2021,6 +2021,16 @@ intact and all 50 rows of pack 32 match the original. Add
 `--melonds C:/tools/melonDS.exe` to check the empty fourth row before
 and after switching to ABC and the detail panel for the second card.
 
+For the [Speed Spell edit](formats/cards.md#separate-speed-spells-from-other-spells), add
+`--separate-speed-spells` to the spell test. The ARM check adds CID 3574
+to the profile. Four cards pass the original Spell filter and three pass
+the edit. The dedicated Speed Spell choice still selects just CID 3574.
+Check Speed World separately, then combine the Spell filter with icon
+choice 4. Two cards remain. RISE OF DESTINY keeps 12 Spells and 24 Spells
+or Traps. Pack 57 has 50 Speed Spells, so the edited Spell filter returns
+zero rows there. The dedicated and combined choices each restore 50.
+Only the English All Cards path runs in melonDS.
+
 With the [title shortcut](formats/cards.md#tap-the-title-to-clear-filters)
 enabled, add `--tap-clear` to the spell test. The ARM check probes the
 center, corners and points outside the title, plus Sort and Back. It

@@ -1578,6 +1578,47 @@ The [ARM test](../testing.md#check-the-all-cards-order) clears the
 filters and applies the spell filter again through the internal menu
 command. To clear the filter in game, enable the optional shortcut below.
 
+### Separate Speed Spells from other Spells
+
+Set `CARD_LIST_SEPARATE_SPEED_SPELLS` to `TRUE` in
+[card_list_match.c](../../src/ov008/card_list_match.c). This changes the
+Spell filter wherever the game uses `CardList_MatchesFilters`. It keeps
+Speed World in the Spell results because the game excludes that card
+from [the Speed Spell group](../../src/main/card_archetype.c).
+
+For the example, also [open All Cards with spells only](#open-all-cards-with-spells-only)
+by setting `ALL_CARDS_FRAME_FILTER` to `CARD_FRAME_SPELL` in
+[card_list_view.c](../../src/ov008/card_list_view.c).
+
+```sh
+ninja mod
+python tools/check_card_order.py build/eur --spells build/eur/mod --separate-speed-spells --melonds C:/tools/melonDS.exe
+```
+
+The test profile adds Speed Spell - Gold Sarcophagus to the four cards
+in the previous example. In All Cards, the three "A" Cell Spells fill the
+first three rows and the fourth stays blank, including after switching
+to ABC. Clearing the filter restores all five cards in the ARM test.
+
+Each selected filter must pass. Slot 1 accepts frame numbers and four
+extra choices. The table shows which results change for CID 3574.
+
+| Slot 1 value | Choice | Original | Edited |
+| --- | --- | --- | --- |
+| 7 | Spell | Included | Hidden |
+| 20 | Speed Spell | Included | Included |
+| 0xF0 | Normal or Effect Monster | Hidden | Hidden |
+| 0xF1 | Spell or Trap | Included | Included |
+| 0xF2 | Monster frames 0 through 6 and 10 | Hidden | Hidden |
+
+Slots 2 through 6 select level, attribute, race, icon and genre. The
+first three level choices cover 1–4, 5–6 and 7 or higher. Choices 3–14
+match levels 1–12 individually. Spell and Trap icons use different
+lookup tables. The predicate does not read slot 0.
+
+Restore `CARD_LIST_SEPARATE_SPEED_SPELLS` to `FALSE` and
+`ALL_CARDS_FRAME_FILTER` to `FILTER_OFF`, then run `ninja mod sha1`.
+
 ### Tap the title to clear filters
 
 Keep the [spells-only setting](#open-all-cards-with-spells-only) and

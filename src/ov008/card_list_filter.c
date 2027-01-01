@@ -4,8 +4,6 @@
 #include "card.h"
 #include "mi.h"
 
-extern BOOL CardList_MatchesFilters(s32 list, s32 cid);
-
 // Restrict a booster to cards never acquired, keeping existing filters in effect.
 #define CARD_LIST_MISSING_ONLY FALSE
 

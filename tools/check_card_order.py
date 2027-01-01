@@ -17,6 +17,8 @@ from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
 
 INDICES = (2334, 2503, 2242, 245)
 CIDS = (7128, 7315, 6994, 4007)
+SPEED_INDEX = 134
+SPEED_CID = 3574  # Speed Spell - Gold Sarcophagus
 SPANISH_INDICES = (3391, 1387, 1848, 245)
 SPANISH_CIDS = (8315, 5839, 6443, 4007)
 CONTEXT = 0x02370000
@@ -80,7 +82,7 @@ def check_order(link, save, ranks, expected, frame, *, frame_mask=0x8002):
     expect("unchanged profile", cpu.mem_read(menu.profile, PROFILE_SIZE) == before, True)
 
 
-def initial_rows(link, save, ranks, pack, mode):
+def initial_rows(link, save, ranks, pack, mode, *, collection=CIDS):
     menu = prepare_menu(link, save, ranks)
     cpu = menu.cpu
     modes = menu.addr["gCardListSortModes"]
@@ -95,7 +97,7 @@ def initial_rows(link, save, ranks, pack, mode):
     expect("grouping", int.from_bytes(cpu.mem_read(CONTEXT + 0xD9FC, 4), "little"), int(pack != 0))
     expect("unchanged profile", cpu.mem_read(menu.profile, PROFILE_SIZE) == before, True)
     count = int.from_bytes(cpu.mem_read(CONTEXT + 0x1D46A, 2), "little")
-    expect("visible count", count, 50 if pack else len(CIDS))
+    expect("visible count", count, 50 if pack else len(collection))
     return list(struct.iter_unpack("<HBx", cpu.mem_read(CONTEXT + 0x16D18, count * 4)))
 
 
@@ -168,13 +170,53 @@ def check_title(menu, view, enabled):
     expect("unused action", hit(180, 175), (0, 0, 0) if enabled else (1, 32, 0))
 
 
-def check_spells(link, mod, save, *, tap_clear=False):
+def check_speed_spells(link, save, ranks, *, separate):
+    menu = prepare_menu(link, save, ranks)
+    cpu = menu.cpu
+    before = cpu.mem_read(menu.profile, PROFILE_SIZE)
+
+    def select(frame):
+        menu.call("CardList_SetFilter", CONTEXT, 0, 1, frame, thumb=False)
+        expect("apply frame", menu.call("CardList_SortVisibleRows", CONTEXT, 0, thumb=False), 1)
+        count, = struct.unpack("<H", cpu.mem_read(CONTEXT + 0x1D46A, 2))
+        if not count:
+            return []
+        rows = cpu.mem_read(CONTEXT + 0x16D18, count * 4)
+        return [cid for cid, in struct.iter_unpack("<Hxx", rows)]
+
+    expect("open collection", menu.call("CardList_InitView", CONTEXT, 0, thumb=False, limit=8000000), 1)
+    spells = list(CIDS[:3])
+    expect("spell selection", select(7), spells if separate else [*spells, SPEED_CID])
+    # Speed World is a Spell in the same ID range but the archetype excludes it.
+    expect("Speed World is a spell", menu.call("CardList_MatchesFilters", 0, 3500, thumb=False), 1)
+    expect("Speed Spells", select(20), [SPEED_CID])
+    expect("Speed World is not a Speed Spell", menu.call("CardList_MatchesFilters", 0, 3500, thumb=False), 0)
+    expect("mixed selection", select(0xF1), [*spells, SPEED_CID])
+    menu.call("CardList_SetFilter", CONTEXT, 0, 5, 4, thumb=False)
+    expect("spell icon intersection", select(7), spells[:2])
+
+    # The first booster mixes frames. The second consists entirely of Speed Spells.
+    for pack, total, regular, speed, combined in ((6, 53, 12, 0, 24), (57, 50, 0 if separate else 50, 50, 50)):
+        expect("open booster", menu.call("CardList_InitView", CONTEXT, pack, thumb=False, limit=8000000), 1)
+        expect("unfiltered booster", int.from_bytes(cpu.mem_read(CONTEXT + 0x1D46A, 2), "little"), total)
+        expect("spell count", len(select(7)), regular)
+        expect("Speed Spell count", len(select(20)), speed)
+        expect("spell/trap count", len(select(0xF1)), combined)
+    expect("profile preserved", cpu.mem_read(menu.profile, PROFILE_SIZE) == before, True)
+
+
+def check_spells(link, mod, save, *, tap_clear=False, separate=False):
     original = tables(link / "yugioh2011_eur.nds")
     expect("unchanged card tables", tables(mod / "yugioh2011_eur.nds") == original, True)
     ranks = original["card_sort_e.bin"]
     spells = [(cid, 1) for cid in CIDS[:3]]
     all_cards = [(CIDS[-1], 1), *spells]
-    expect("original collection", initial_rows(link, save, ranks, 0, 1), all_cards)
+    if separate:
+        all_cards.append((SPEED_CID, 1))
+        check_speed_spells(link, save, ranks, separate=False)
+        check_speed_spells(mod, save, ranks, separate=True)
+        print("Speed Spell ARM OK: separate frame choices, icon intersection, packs 6 and 57")
+    expect("original collection", initial_rows(link, save, ranks, 0, 1, collection=all_cards), all_cards)
     expect("pack 32", initial_rows(mod, save, ranks, 32, 1), initial_rows(link, save, ranks, 32, 1))
 
     menu = prepare_menu(mod, save, ranks)
@@ -192,7 +234,7 @@ def check_spells(link, mod, save, *, tap_clear=False):
         menu.call("CardList_UpdateFilterState", view, thumb=False)
         expect("filter active", int.from_bytes(cpu.mem_read(view + 0x15C, 4), "little"), int(frame >= 0))
         expect("frame filter", menu.call("CardList_GetFilter", context, 0, 1, thumb=False), frame & 0xFFFFFFFF)
-        expect("unfiltered count", int.from_bytes(cpu.mem_read(context + 0x12948, 2), "little"), 4)
+        expect("unfiltered count", int.from_bytes(cpu.mem_read(context + 0x12948, 2), "little"), len(all_cards))
         count = int.from_bytes(cpu.mem_read(context + 0x1D46A, 2), "little")
         expect("visible count", count, len(expected))
         rows = list(struct.iter_unpack("<HBx", cpu.mem_read(context + 0x16D18, count * 4)))
@@ -410,6 +452,7 @@ def main():
     case.add_argument("--initial-abc", type=Path, metavar="LINK", help="mod link with All Cards opening in ABC order")
     case.add_argument("--spells", type=Path, metavar="LINK", help="mod link with All Cards filtered to spells")
     parser.add_argument("--melonds", type=Path, help="also open All Cards in Windows melonDS 1.1")
+    parser.add_argument("--separate-speed-spells", action="store_true", help="exclude Speed Spells with --spells")
     parser.add_argument("--tap-clear", action="store_true", help="clear the initial spell filter by tapping All Cards")
     parser.add_argument("--language", choices=("EN", "SP"), default="EN", help="language of the PAC row swap")
     args = parser.parse_args()
@@ -417,10 +460,15 @@ def main():
         parser.error("--language SP requires the edited PAC ROM")
     if args.tap_clear and not args.spells:
         parser.error("--tap-clear requires --spells")
+    if args.separate_speed_spells and (not args.spells or args.tap_clear):
+        parser.error("--separate-speed-spells requires --spells without --tap-clear")
     spanish = args.language == "SP"
-    save = cartridge(args.link, SPANISH_INDICES if spanish else INDICES, language=5 if spanish else 1)
+    indices = SPANISH_INDICES if spanish else INDICES
+    if args.separate_speed_spells:
+        indices = (*indices, SPEED_INDEX)
+    save = cartridge(args.link, indices, language=5 if spanish else 1)
     if args.spells:
-        check_spells(args.link, args.spells, save, tap_clear=args.tap_clear)
+        check_spells(args.link, args.spells, save, tap_clear=args.tap_clear, separate=args.separate_speed_spells)
         rom = args.spells / "yugioh2011_eur.nds"
     elif args.frame_cid:
         check_frame_cid(args.link, args.frame_cid, save)

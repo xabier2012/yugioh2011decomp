@@ -4321,6 +4321,28 @@ in [password_touch.c](../src/ov011/password_touch.c) match the
 original data. Changing only the [copy limit](formats/cards.md#lower-the-password-copy-limit)
 from 9 to 3 changes only byte 0x02144078 in the linked overlay.
 
+## Card List filter slots in overlay 8
+
+[CardList_MatchesFilters](../src/ov008/card_list_match.c) indexes each
+of six signed halfwords with a stride of 14 bytes per list. The literals
+at 0x02156C84–0x02156C94 and 0x02156CA0 refer to slots 1–6 of the array
+at 0x021FD1A8. Fold the interior symbols into that array with addends
+2, 4, 6, 8, 10 and 12. The two intervening literals select seven-entry
+Spell and Trap icon maps. The final call goes through a local tail
+branch to `Card_HasGenre`.
+
+```sh
+python tools/dsd_fix.py fold-symbol ov008 data_ov008_021fd1aa gCardListFilters
+python tools/dsd_fix.py fold-symbol ov008 data_ov008_021fd1ac gCardListFilters
+python tools/dsd_fix.py fold-symbol ov008 data_ov008_021fd1ae gCardListFilters
+python tools/dsd_fix.py fold-symbol ov008 data_ov008_021fd1b0 gCardListFilters
+python tools/dsd_fix.py fold-symbol ov008 data_ov008_021fd1b2 gCardListFilters
+python tools/dsd_fix.py fold-symbol ov008 data_ov008_021fd1b4 gCardListFilters
+python tools/rename_symbol.py data_ov008_02172c2c gCardListSpellIcons
+python tools/rename_symbol.py data_ov008_02172c48 gCardListTrapIcons
+python tools/rename_symbol.py func_ov008_02155c90 CardList_HasGenre
+```
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

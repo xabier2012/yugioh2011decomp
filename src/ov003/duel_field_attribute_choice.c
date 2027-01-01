@@ -3,6 +3,7 @@
 
 #include "ov003/duel_effect_choice.h"
 
+#include "functions.h"
 #include "ov003/duel_field_attribute.h"
 #include "variables.h"
 
@@ -10,8 +11,6 @@ enum {
     CID_GOZEN_MATCH = 0x1EFE,
     CID_BATTLE_OF_THE_ELEMENTS = 0x20AD
 };
-
-s32 Duel_CountBits(u32 value);
 
 BOOL DuelSelection_ChooseFieldAttribute(s32 side, s32 cid)
 {

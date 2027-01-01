@@ -4,7 +4,7 @@ import argparse
 import struct
 from pathlib import Path
 
-from check_display_cells import expect
+from check_display_cells import RETURN, expect
 from check_draw_counts import source
 from check_duel_opening import read_opening
 from check_field_value import slot
@@ -16,7 +16,7 @@ from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ
 from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1
 
 GUESS = "DuelAI_GuessHandCardType"
-DECLARATION = "func_ov005_02390531_unk"
+DECLARATION = "DuelAI_ChooseDeclaration"
 ORDEAL = "func_ov005_0238f0fd_unk"
 OMINOUS = "DuelAI_CallOminousType"
 SKULL, OATH, EYE = 0x0FBE, 0x169D, 0x137B
@@ -114,9 +114,91 @@ def check_marks(m, side, enabled, blind, fixed, bounds, requests):
     m.store(player + 0x120, 0)
 
 
-def check(root, cards, blind, fixed, marks):
+def check_declarations(m, preferred):
+    """Exercise the fallback, a registered callback and a full candidate stack."""
+    for caller, offset in (("func_ov003_0226ad8c", 0x246), ("DuelAI_SelectEffectOption", 0x12)):
+        site = m.addr[caller] + offset
+        pair = m.word(site)
+        expect(f"declaration BL at {site:#x}", pair & 0xF800F800, 0xF800F000)
+        expect(caller, destination("thumb_call", site, pair), m.addr[DECLARATION])
+
+    def fallback(mask):
+        if mask & 0x1000:
+            return 0xFFFFFFFF
+        options = [i for i in range(4) if mask & (1 << i)]
+        return preferred if preferred in options else min(options, default=0)
+
+    counter = m.addr["gDuelResponse"] + 0x14
+    stack = m.addr["data_ov003_0229e6ac"] + 0x20
+    saved = m.word(counter), m.word(m.players), m.word(m.players + STRIDE)
+    m.store(counter, 27)
+    m.store(m.players, 8000)
+    m.store(m.players + STRIDE, 8000)
+
+    def depth():
+        return (m.word(stack) >> 20) & 63
+
+    def choose(mask, expected, entry=DECLARATION):
+        before = m.cpu.mem_read(WINDOW, 0x24), depth(), m.word(counter)
+        expect(f"{entry} mask {mask:#x}", m.call(entry, WINDOW, mask), expected)
+        expect("restored candidate and counter", (m.cpu.mem_read(WINDOW, 0x24), depth(), m.word(counter)), before)
+
+    # Pyramid Energy has no declaration row. Exercise the low bits and the decline bit.
+    source(m, 0x153D, 1)
+    for mask in (*range(16), 16, 0x1000, 0x1003, 0x1007):
+        choose(mask, fallback(mask))
+    # The preliminary rule already chose option zero on the wrapped path.
+    choose(3, 0, "DuelAI_SelectEffectOption")
+
+    # Koitsu tries the Union handler on an empty field, then needs the fallback.
+    source(m, 0x1620, 1)
+    union_calls = []
+    handler = m.addr["func_ov005_0238a699_unk"]
+    hook = m.cpu.hook_add(UC_HOOK_CODE, lambda *args: union_calls.append(True), begin=handler, end=handler)
+    choose(7, fallback(7))
+    m.cpu.hook_del(hook)
+    expect("Union handler", len(union_calls), 1)
+    choose(3, fallback(3), "DuelAI_SelectEffectOption")
+
+    # Only the high byte of the request halfword changes on success.
+    current = m.addr["data_ov003_022c432c"] + 0x58
+    previous = m.word(current)
+    request = RETURN - 0x900
+    m.store(current, request)
+    m.store(request + 0xC, 0x7654A53C)
+    choose(3, fallback(3), "DuelAI_RecordEffectOption")
+    expect("stored option", m.word(request + 0xC), 0x7654003C | (fallback(3) << 8))
+    m.store(request + 0xC, 0x7654A53C)
+    choose(0x1003, 0xFFFFFFFF, "DuelAI_RecordEffectOption")
+    expect("declined option", m.word(request + 0xC), 0x7654A53C)
+    m.store(current, 0)
+    choose(3, fallback(3), "DuelAI_RecordEffectOption")
+    expect("missing request", m.word(request + 0xC), 0x7654A53C)
+    m.store(current, previous)
+
+    # Poison of the Old Man has its own rule. It can return a choice even with bit 12 set.
+    source(m, 0x15E7, 1)
+    expect("empty stack", depth(), 0)
+    m.call("DuelAI_PushCandidates", WINDOW, 15)
+    expect("one free candidate", depth(), 15)
+    for lp, answer in ((8000, 0), (500, 1)):
+        m.store(m.players, lp)
+        choose(3, answer)
+        choose(0x1003, answer)
+    m.call("DuelAI_PushCandidates", WINDOW, 1)
+    expect("full stack", depth(), 16)
+    choose(3, fallback(3))
+    choose(0x1003, 0xFFFFFFFF)
+    expect("unwind candidates", m.call("DuelAI_PopCandidates", 0, 16), 1)
+    expect("stack after unwind", depth(), 0)
+    for address, value in zip((counter, m.players, m.players + STRIDE), saved):
+        m.store(address, value)
+
+
+def check(root, cards, blind, fixed, marks, preferred):
     m = open_ai(root, cards)
-    row = m.word(m.addr[DECLARATION] + 0xD0) + 5 * 8
+    check_declarations(m, preferred)
+    row = m.addr["data_ov005_02399f6c"] + 5 * 8
     expect("Ominous row", (m.word(row), m.word(row + 4)), (0x1519, m.addr[OMINOUS] | 1))
     if not marks:
         expect("Ominous tail call", m.word(m.addr[OMINOUS] + 0x10), m.addr[GUESS] | 1)
@@ -178,7 +260,7 @@ def check(root, cards, blind, fixed, marks):
         m.cpu.hook_del(watch)
         m.cpu.mem_write(eye, bytes(20))
         check_marks(m, side, marks, blind, fixed, bounds, requests)
-    print(f"{root} OK: both declarations, revealed and hidden hands, blind {blind}, fixed {fixed}, marks {marks}")
+    print(f"{root} OK: fallback {preferred}, revealed and hidden hands, blind {blind}, fixed {fixed}, marks {marks}")
 
 
 def main():
@@ -187,6 +269,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--fixed", type=int, choices=range(3), help="expect a fixed hidden declaration")
     mode.add_argument("--blind", action="store_true", help="expect no card reads in hidden hands")
+    parser.add_argument("--fallback", type=int, choices=range(4), default=0, help="preferred fallback option")
     parser.add_argument("--ominous-marks", action="store_true", help="expect Ominous to use individual reveal marks")
     parser.add_argument("--save", type=Path, help="create a private shop save with Skull Servant and Ordeal of a Traveler")
     args = parser.parse_args()
@@ -194,7 +277,7 @@ def main():
         parser.error("--save needs a single link")
     for root in args.links:
         _, cards, _ = read_opening(root / "yugioh2011_eur.nds")
-        check(root, cards, args.blind, args.fixed, args.ominous_marks)
+        check(root, cards, args.blind, args.fixed, args.ominous_marks, args.fallback)
     if args.save:
         from check_melonds_shop import start
         from check_replay_decks import Slot

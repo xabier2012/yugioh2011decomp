@@ -4004,6 +4004,46 @@ With blind sampling enabled as well, the predictor follows at
 though the overlay grows by 320 bytes with alignment. Check the
 linked row through the dispatcher's table literal at 0x02390600.
 
+## Declaration and effect option callers in overlay 5
+
+The BL at 0x0226AFD2 in overlay 3 calls 0x02390530 directly. The
+wrapper at 0x02390178 tries the preliminary rule at 0x023901C0 before
+its BL at 0x0239018A. The Thumb pointer at 0x023107D4 selects the
+recording wrapper at 0x02390190. Its pool at 0x023901B8 holds the
+request context and mask 0xFFFF00FF. The declaration pool at
+0x023905FC holds the response and the 53-row table addresses.
+
+```sh
+python tools/dsd_fix.py merge-function ov005 0x02390530 0x02390604
+python tools/rename_symbol.py func_ov005_02390530 DuelAI_ChooseDeclaration
+python tools/dsd_fix.py merge-function ov005 0x02390190 0x023901c0
+python tools/rename_symbol.py func_ov005_02390190 DuelAI_RecordEffectOption
+```
+
+Add the missing 24-byte Thumb function `DuelAI_SelectEffectOption`
+at 0x02390178 by hand. Preserve the two functions after the
+declaration pool at 0x02390604 and 0x02390698, ending at 0x023907B0.
+The first calls into another pair starting at 0x0235AD64 and
+0x0235AF78, ending at 0x0235AFC0. Their separate prologues, returns
+and inbound BL pairs give the following additional `thumb_call`
+records within overlay 5.
+
+| Sites | Destination |
+| --- | --- |
+| 0x0232B54E, 0x0232CB8C, 0x0237422A | 0x02390190 |
+| 0x0238EEB8 | 0x0235AF78 |
+| 0x0239017E | 0x023901C0 |
+| 0x02390192 | 0x02390178 |
+| 0x0239062C | 0x0235AD64 |
+| 0x02390736 | 0x0235AB04 |
+| 0x02390854 | 0x02390604 |
+| 0x02390864 | 0x02390698 |
+
+[Preferring option 1](shift.md#choose-a-fallback-effect-option)
+moves the dispatcher to 0x02391590 and its table to 0x0239A048.
+Read the table symbol from the link map when checking a resized
+dispatcher. Its literal offset also changes.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

@@ -208,8 +208,10 @@ without changing their eligibility. A [minimum advantage](shift.md#set-a-minimum
 lets the full score decide close calls. Both [hand type declarations](shift.md#guess-hidden-hand-types-without-reading-cards)
 now share a C predictor. The Ominous Fortunetelling callback can
 [use an individual reveal mark](shift.md#use-individual-reveal-marks-for-ominous-fortunetelling).
-Recover the dispatcher at 0x02390530 and the Ordeal branch at
-0x0238F0FC. Reproduce a live Ominous request with an active mark. The [battle status filter](shift.md#adjust-the-battle-status-filter)
+The [declaration fallback](shift.md#choose-a-fallback-effect-option)
+and the choice stored in the effect request are linked from C.
+Recover the preliminary rule at 0x023901C0 and the Ordeal branch
+at 0x0238F0FC. Reproduce a live Ominous request with an active mark. The [battle status filter](shift.md#adjust-the-battle-status-filter)
 and its cache now link from C. Find a live attack with a positive
 filter value and recover the evaluator at 0x022DFBA8. Identify the 0x18E5 branch
 in attacker adjustment and recover the

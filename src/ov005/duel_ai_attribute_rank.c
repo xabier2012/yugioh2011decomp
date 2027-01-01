@@ -3,9 +3,8 @@
 
 #include "ov005/duel_ai_lists.h"
 
+#include "functions.h"
 #include "ov003/duel_card_registry.h"
-
-s32 Duel_CountBits(u32 value);
 
 u32 DuelAI_RankAttributes(s32 side, s32 cid, s32 count, u32 mask, BOOL allowNone)
 {

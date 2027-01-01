@@ -1478,6 +1478,14 @@ dispatchers for each side, observes the helper's card reads and draw
 bounds, and checks the answers and final seed. Only the hidden empty
 hand test calls the helper directly. It still draws with bound zero.
 
+For the [effect option edit](shift.md#choose-a-fallback-effect-option),
+run `python tools/check_hand_guess.py build/eur/mod --fallback 1` with
+the chosen index. The test checks both callers, all 16 low masks,
+bit 12, the Union handler, a full candidate stack and the response
+counter. It compares the request word on success, decline and a null
+request. The direct and wrapped Pyramid Energy calls deliberately
+exercise different rules.
+
 Append `--ominous-marks` for the [individual mark edit](shift.md#use-individual-reveal-marks-for-ominous-fortunetelling).
 The ARM check covers both reveal keys, duplicate cards, owner and
 high instance bits, invalid indices without a continuous reveal,

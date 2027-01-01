@@ -32,6 +32,7 @@ BOOL func_0205adb0(const void *left, const void *right);
 // Loads an ARM9 overlay through the file reader at 0x02036C3C.
 BOOL func_02036d28(s32 id);
 void Duel_ClearMemory(void *dest, u32 size);
+s32 Duel_CountBits(u32 value);
 s32 Duel_CountActiveFieldCopies(s32 side, s32 cid, s32 excludedSlot);
 s32 Duel_CountActiveCopiesOnBothFields(s32 cid);
 s32 Duel_FindHandInstance(s32 side, u32 instance);

@@ -51,7 +51,9 @@ typedef struct {
 } DuelAIEffectState;
 
 typedef struct {
-    /* 0x00 */ u8 unk_00[0x16];
+    /* 0x00 */ u8 unk_00[0x0C];
+    /* 0x0C */ s16 options; // The high byte holds the selected effect option.
+    /* 0x0E */ u8 unk_0E[0x16 - 0x0E];
     /* 0x16 */ u16 flags;
 } EffectRequest;
 

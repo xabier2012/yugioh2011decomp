@@ -37,6 +37,9 @@ typedef struct {
     /* 0xE8 */ DuelAIPlanEntry entries[10];
 } DuelAIEffectDetails;
 
+s32 DuelAI_SelectEffectOption(DuelEffectSource *source, u32 mask);
+s32 DuelAI_RecordEffectOption(DuelEffectSource *source, u32 mask);
+s32 DuelAI_ChooseDeclaration(DuelEffectSource *source, u32 mask);
 s32 DuelAI_GuessHandCardType(s32 side, s32 index);
 s32 DuelAI_CallOminousType(const DuelEffectSource *source, s32 cid, u32 mask);
 u32 DuelAI_CompareEffectDetails(const DuelAIEffectDetails *next, const DuelAIEffectDetails *best);

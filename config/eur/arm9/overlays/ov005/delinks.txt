@@ -243,6 +243,14 @@ src/ov005/duel_ai_ominous.c:
     complete
     .text       start:0x02388380 end:0x02388398
 
+src/ov005/duel_ai_effect_option.c:
+    complete
+    .text       start:0x02390178 end:0x023901c0
+
+src/ov005/duel_ai_declaration.c:
+    complete
+    .text       start:0x02390530 end:0x02390604
+
 src/ov005/duel_ai_attribute_rank.c:
     complete
     .text       start:0x023909a4 end:0x02390a70

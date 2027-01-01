@@ -19,7 +19,6 @@
 #endif
 #define CID_PATRICIAN_OF_DARKNESS 0x139C
 
-s32 Duel_CountBits(u32 value);
 s32 Duel_CountOccupiedFieldSlots(s32 side);
 BOOL func_ov005_02349120(s32 side, s32 zone);
 BOOL func_ov005_022c5bb8(s32 side, s32 zone);

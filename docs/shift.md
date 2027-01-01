@@ -3856,6 +3856,39 @@ kept 8000 LP. Use the ARM cases above to distinguish the two samplers.
 
 Restore `FALSE`, `(-1)` and both story reads, then run `ninja sha1 mod`.
 
+#### Choose a fallback effect option
+
+Set `DUEL_AI_DECLARATION_FALLBACK` in
+[duel_ai_declaration.c](../src/ov005/duel_ai_declaration.c) to an
+option index from 0 to 3. The original value 0 chooses the lowest
+available option. With 1, the AI prefers the second option if bit 1
+is set. If the preferred option is missing, the original order applies.
+Bit 12 (0x1000) declines the fallback. Without that bit or any low
+option bits, the original return value is zero.
+
+```sh
+python tools/check_hand_guess.py build/eur
+# Change DUEL_AI_DECLARATION_FALLBACK from 0 to 1.
+ninja mod
+python tools/check_hand_guess.py build/eur/mod --fallback 1
+# Restore the definition to 0.
+ninja sha1 mod
+```
+
+With mask 3 and an empty field, Koitsu reaches the fallback after
+the Union handler declines. The stored option changes from 0 to 1.
+[DuelAI_RecordEffectOption](../src/ov005/duel_ai_effect_option.c)
+writes the high byte of the current request at +0x0C. A negative
+answer leaves the request intact.
+
+Check which path the caller uses before editing a card. In the ARM
+fixture, Pyramid Energy with mask 3 changes from 0 to 1 when called
+through `DuelAI_ChooseDeclaration` directly. Through
+`DuelAI_SelectEffectOption`, an earlier rule returns 0 in both builds.
+A registered rule such as Poison of the Old Man can also choose an
+option before bit 12 is tested. These examples stage the requests
+in memory. They do not establish which masks a live duel will offer.
+
 #### Use individual reveal marks for Ominous Fortunetelling
 
 Set `DUEL_AI_OMINOUS_USE_MARKS` to `TRUE` in

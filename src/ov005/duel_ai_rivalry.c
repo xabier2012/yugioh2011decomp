@@ -3,9 +3,9 @@
 
 #include "ov005/duel_ai_rules.h"
 
+#include "functions.h"
 #include "ov003/duel_field_race.h"
 
-s32 Duel_CountBits(u32 value);
 BOOL DuelAI_IsMonsterSlotOccupied(s32 side, s32 zone);
 
 s32 DuelAI_CheckRivalry(DuelAICandidate *card, const DuelAICandidate *other, u16 param)

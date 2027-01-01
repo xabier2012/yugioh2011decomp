@@ -4,7 +4,7 @@ import argparse
 import struct
 from pathlib import Path
 
-from check_attack_target import ANSWER, GILA, NARUMI, SKULL, advance, card, deal
+from check_attack_target import ANSWER, GILA, NARUMI, SALIDA, SKULL, advance, card, deal
 from check_display_cells import expect
 from check_field_value import slot
 from check_replay_decks import read_slots
@@ -106,8 +106,51 @@ def check_records(root, low, attack_bonus, defense_bonus):
     print(f"{root} OK: both sides, visibility, level bands, Magical Hats and field changes")
 
 
-def check_duel(root, fixed, high, defense_bonus):
-    m = deal(root, fixed, NARUMI)
+def check_profile(m, opponent, capped):
+    """Probe the real LP rule and isolate the participant selector in a copy of the position."""
+    setup = m.addr["gDuelSetup"]
+    work = m.addr["data_ov003_0229deac"]
+    state = m.addr["data_ov003_022c3dd8"] + 0x1A0
+    percent = m.addr["data_ov003_0229912c"] + 4
+    before = bytes(m.cpu.mem_read(0x02000000, 0x400000))
+    expect("participant and row", (m.word(setup + 0xDC), m.word(setup + 0xEC)), (opponent.participant, opponent.row))
+    expect("AI perspective", m.word(work) & 0xFFFF, 1)
+    expect("stored mode", m.word(state) & 7, 3)
+    expect("percentage", m.word(percent), 0)
+    expect("battle threshold", m.call("DuelAI_AdjustBattleThreshold", 1000), 1000)
+    if opponent == SALIDA:
+        m.cpu.mem_write(0x02000000, before)
+        return
+
+    for lp, trap, mode in ((300, 0, 0), (301, 0, 1), (999, 0, 1), (1000, 0, 2), (2499, 0, 2), (2500, 0, 3),
+                           (8000, 0x130C, 0), (8000, 0x1720, 0), (8000, MIRROR, 3)):
+        m.cpu.mem_write(0x02000000, before)
+        m.store(m.players + 0xB3C, lp)
+        if trap:
+            m.cpu.mem_write(slot(m, 0, 5), struct.pack("<5I", trap | 5 << 23, 7, 1, 0, 256))
+        m.call("func_ov005_0238462c", 1)
+        expect("mode after field evaluation", m.word(state) & 7, mode)
+        effective = min(mode, 1) if capped else mode
+        for level, bands in ((4, (2000, 1800, 1600, 1300)), (6, (2600, 2400, 2200, 2000)),
+                             (7, (3000, 2800, 2600, 2400))):
+            expect("effective band", m.call("DuelAI_GetLevelEstimate", level), bands[effective])
+        expect("unchanged mode", m.word(state) & 7, mode)
+
+    # Narumi and Salida share the last three digits of their participant IDs.
+    for offset, value in ((0x80, 1), (0xBC, 1), (0x464, 1), (0xE8, 1), (0xDC, SALIDA.participant),
+                          (0xEC, SALIDA.row)):
+        m.cpu.mem_write(0x02000000, before)
+        m.store(setup + offset, value)
+        expect("selector", m.call("DuelAI_GetLevelEstimate", 4), 1800 if capped and offset == 0xEC else 1300)
+    m.cpu.mem_write(0x02000000, before)
+    m.store(work, 0)
+    expect("player perspective", m.call("DuelAI_GetLevelEstimate", 4), 1300)
+    m.cpu.mem_write(0x02000000, before)
+
+
+def check_duel(root, fixed, high, defense_bonus, profile=None, opponent=NARUMI):
+    m = deal(root, fixed, opponent)
+    capped = profile == "narumi" and opponent == NARUMI
     expect("draw", m.advance(31)[-1], (31, (4, 1, 0, 0xFFFFFFFF)))
     m.call(ANSWER, 0, 13, 0, 12)
     expect("main", m.advance(67)[-1], (67, (4, 2, 0, 0)))
@@ -122,7 +165,9 @@ def check_duel(root, fixed, high, defense_bonus):
     expect("face down", m.word(field + 8) & 0xFFFF, 0)
     expect("assumed CID", m.call("DuelAI_GetFieldCid", 0, 2), BLUE_EYES if high else ALLIGATOR)
     row = m.call("func_ov005_022cc958", 0, 2)
-    attack = 2400 if high else 1300
+    if profile:
+        check_profile(m, opponent, capped)
+    attack = 2400 if high else 1800 if capped else 1300
     defense = attack + defense_bonus
     expect("current and base ATK and DEF", struct.unpack("<4i", m.cpu.mem_read(row + 16, 16)),
            (attack, defense, attack, defense))
@@ -132,9 +177,15 @@ def check_duel(root, fixed, high, defense_bonus):
     expect("revealed identity", m.call("DuelAI_GetFieldCid", 0, 2), SKULL)
     expect("revealed ATK and DEF", struct.unpack("<4i", m.cpu.mem_read(row + 16, 16)), (300, 200, 300, 200))
     m.cpu.mem_write(0x02000000, before)
-    events += advance(m, 440)
+    events += advance(m, 520 if opponent == SALIDA else 440)
     actions = [(t, event) for t, event in events if event[0] in (12, 32)]
-    if high or defense_bonus:
+    if opponent == SALIDA:
+        expect("Salida attacks", actions, [])
+        expect("Salida defender remains", card(m.word(field)), (SKULL, 24))
+        expect("Salida field", [card(m.word(slot(m, 1, z))) for z in (2, 6, 7, 8)],
+               [(5503, 31), (7013, 73), (6782, 71), (6278, 69)])
+        expect("Salida turn three", (501, (4, 1, 0, 0xFFFFFFFF)) in events, True)
+    elif high or defense_bonus or capped:
         expect("no attack", actions, [])
         expect("defender remains", card(m.word(field)), (SKULL, 24))
         if defense_bonus:
@@ -144,7 +195,12 @@ def check_duel(root, fixed, high, defense_bonus):
             expect("face-up attack", m.word(dino + 8) & 0xFFFF, 1)
             expect("Seismic Shockwave", card(m.word(slot(m, 1, 7))), (0x1AA9, 31))
             expect("set back row", (299, (26, 262175, 23, 15)) in events, True)
-        draw_tick = 413 if high else 353
+        if capped:
+            for zone, expected in ((2, (8565, 73)), (7, (6825, 31))):
+                placed = slot(m, 1, zone)
+                expect("Narumi set card", card(m.word(placed)), expected)
+                expect("face down", m.word(placed + 8) & 0xFFFF, 0)
+        draw_tick = 353 if defense_bonus else 413
         expect("turn three", (draw_tick, (4, 1, 0, 0xFFFFFFFF)) in events, True)
     else:
         expect("Guaiba summoned", (202, (26, 65599, 279, 16389)) in events, True)
@@ -153,8 +209,8 @@ def check_duel(root, fixed, high, defense_bonus):
         expect("vacated", m.word(field), 0)
         expect("graveyard", card(m.word(m.players + 0x55C)), (SKULL, 24))
     expect("LP", (m.word(m.players), m.word(m.players + 0xB3C)), (8000, 8000))
-    result = "survives" if high or defense_bonus else "destroyed"
-    print(f"{root} OK: estimated {attack}/{defense}, Skull Servant {result}")
+    result = "destroyed" if actions else "survives"
+    print(f"{root} OK: {opponent.name.decode()} estimated {attack}/{defense}, Skull Servant {result}")
 
 
 def main():
@@ -165,7 +221,11 @@ def main():
     parser.add_argument("--records-only", action="store_true", help="check only field readers and writers")
     parser.add_argument("--attack-bonus", type=int, default=0, help="expected ATK bonus for --records-only")
     parser.add_argument("--defense-bonus", type=int, default=0, help="expected DEF bonus, 1100 for the edited duel")
+    parser.add_argument("--profiles", choices=("original", "narumi"),
+                        help="compare two shop opponents with no cap or participant 31 capped at mode 1")
     args = parser.parse_args()
+    if args.profiles and (args.records_only or args.blue_eyes or args.attack_bonus or args.defense_bonus):
+        parser.error("--profiles requires both duels and the original substitute and bonuses")
     if not (0 <= args.attack_bonus <= 3000 and 0 <= args.defense_bonus <= 3000):
         parser.error("bonuses must be between 0 and 3000")
     if not args.records_only and (args.attack_bonus or args.defense_bonus not in (0, 1100)
@@ -173,7 +233,9 @@ def main():
         parser.error("the duel covers the original, --blue-eyes or --defense-bonus 1100 separately")
     check_records(args.link, BLUE_EYES if args.blue_eyes else ALLIGATOR, args.attack_bonus, args.defense_bonus)
     if not args.records_only:
-        check_duel(args.link, args.fixed_deal, args.blue_eyes, args.defense_bonus)
+        check_duel(args.link, args.fixed_deal, args.blue_eyes, args.defense_bonus, args.profiles)
+        if args.profiles:
+            check_duel(args.link, args.fixed_deal, False, 0, args.profiles, SALIDA)
 
 
 if __name__ == "__main__":

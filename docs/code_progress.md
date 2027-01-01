@@ -2350,6 +2350,16 @@ at 0x022F1C44 now links from C. Its 1,540 bytes include two literal pools.
 The [link check](dsd_fixes.md#overlay-5-battle-target-marker) covers the
 hand count and field marker references.
 
+### Hidden monster estimates
+
+At 0x0238481A, the field evaluation loop in overlay 5 selects mode
+0 for up to 300 LP, 1 for 301–999, 2 for 1000–2499 and 3 from 2500
+upwards. It checks each side's LP separately. An active Robbin' Goblin
+(0x130C) or Robbin' Zombie (0x1720) on the opposite field forces
+mode 0. The [participant cap](shift.md#change-one-opponents-hidden-monster-estimates)
+limits the mode at the reader. It leaves the packed state intact,
+including the other side's settings.
+
 The [hidden stat calculation](shift.md#tune-hidden-atk-and-def-separately)
 uses the first signed halfword at 0x0229DEAC to select the perspective.
 Bits 0–2 of its 0x1A0-byte record at 0x022C3DD8 hold a signed mode.
@@ -2362,6 +2372,12 @@ same word.
 | 1 | 1800 | 2400 | 2800 |
 | 2 | 1600 | 2200 | 2600 |
 | 3 | 1300 | 2000 | 2400 |
+
+Overlay 3 copies 0x338 bytes from `gDuelSetup` + 0x460 to
+0x02299114. The word at setup offset 0x478 + 4 × side becomes
+the signed adjustment at 0x0229912C + 4 × side. Both shop opponents
+start at zero. The reads through 0x022699A8 and 0x02269E1C also
+compare that word with 10000 outside this calculation.
 
 Negative modes start at zero. The signed percentage at 0x0229912C
 for this perspective saturates at ±100. Positive values subtract
@@ -2385,6 +2401,8 @@ CID. For a Spell or Trap, it looks for another occupied monster zone
 with a type 5 Magical Hats effect and falls back to the low substitute.
 Changing a simulated CID or effect value sends command 12 and marks
 the battle record for refresh if the monster zone remains occupied.
+
+### Defender comparisons
 
 The [last defender comparison](shift.md#break-a-tie-between-defenders)
 calls 0x021A1E18 for each candidate and reads the AI's view of its

@@ -545,6 +545,16 @@ checks 66 calls to the attacker selector and both planner calls.
 The Narumi case also tests one and two candidates, a different
 attacker and the mode and option boundaries.
 
+For the [participant cap](shift.md#change-one-opponents-hidden-monster-estimates),
+run `python tools/check_hidden_field.py build/eur --profiles original`
+or use `build/eur/mod --profiles narumi` with participant 31 and cap 1.
+Both runs play the same opening against Narumi and Salida Noula in
+ARM. They check the estimated and revealed stats, the attack decision,
+survivors, LP and the next draw for a pass. Separate RAM copies test
+the LP boundaries, active Traps, perspective, duel setup, participant
+ID and deck row. The two profiles require the original substitute and
+zero bonuses. Use `--fixed-deal` only with the story reads replaced.
+
 For the [independent hidden stats](shift.md#tune-hidden-atk-and-def-separately),
 use `python tools/check_hidden_field.py build/eur/mod --defense-bonus 1100`.
 The duel asserts the original substitute and ATK, the new DEF and

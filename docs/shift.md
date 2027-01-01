@@ -10374,6 +10374,55 @@ ordinary duel does not demonstrate a different attack in melonDS.
 
 Restore the tolerance to 0 and run `ninja sha1 mod`.
 
+#### Change one opponent's hidden monster estimates
+
+To make Narumi more cautious about a set monster, edit
+[duel_ai_hidden_stats.c](../src/ov005/duel_ai_hidden_stats.c).
+Set `DUEL_AI_ESTIMATE_PARTICIPANT` to **31** and leave
+`DUEL_AI_ESTIMATE_MODE_CAP` at **1**. Keep the original substitute
+and leave both stat bonuses at zero. The participant setting defaults to
+zero, which disables the edit.
+
+Look up the second number in [deck_participants.inc](../src/main/deck_participants.inc).
+Narumi is participant 31 on deck row 22. Salida Noula is 1031 on
+row 23. The check compares the entire ID in `deckParticipants[1]`,
+even if the deck row changes. It applies to the AI in slot 1 in
+two-player mode 0 with the player in slot 0 and player deck row 0.
+Any encounter matching these conditions can use the edit. The
+compiler checks the signed ID range but cannot confirm a matching
+opponent exists.
+
+The cap is the highest allowed [estimate mode](code_progress.md#hidden-monster-estimates).
+Lower modes predict stronger monsters. A cap of 1 turns modes 2
+and 3 into 1 while preserving 0 and 1. At level 4, Narumi now
+assumes at least 1800 before percentage adjustments. At 300 LP
+she still assumes 2000. The setting accepts 0–3. Mode 3 as the
+cap leaves all four bands unchanged. The edit only changes how the
+AI reads the mode and leaves the stored field and battle threshold
+alone.
+
+```sh
+python tools/check_hidden_field.py build/eur --profiles original
+# Set DUEL_AI_ESTIMATE_PARTICIPANT to 31.
+ninja mod
+python tools/check_hidden_field.py build/eur/mod --profiles narumi
+# Restore the participant to zero.
+ninja sha1 mod
+```
+
+| Shop opponent | Original ATK/DEF estimate | With participant 31 capped at 1 | Turn two |
+| --- | --- | --- | --- |
+| Narumi | 1300/1300 | 1800/1800 | Guaiba destroys Skull Servant in the original. With the cap, Narumi sets two cards and passes. |
+| Salida Noula | 1300/1300 | 1300/1300 | Same cards on the field and same turn-three draw in both ARM runs. |
+
+For a visual check, follow the [shop opening](#change-how-the-ai-estimates-a-hidden-card)
+with first turn 0 and seed 44967. Use the participant edit alone and
+add `--fixed-deal` to the edited ARM command. Against Narumi, set
+the third card in the middle zone and pass. Skull Servant should still
+be there at the next draw, with 8000 LP on both sides. The ARM check
+identifies the two face-down cards as Jurrac Aeolo and Seismic
+Shockwave. Restore both story reads and participant zero afterwards.
+
 #### Tune hidden ATK and DEF separately
 
 In [duel_ai_hidden_stats.c](../src/ov005/duel_ai_hidden_stats.c),

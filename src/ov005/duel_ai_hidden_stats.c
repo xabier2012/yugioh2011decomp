@@ -5,6 +5,19 @@
 
 #include "functions.h"
 
+// Use the full participant ID from deck_participants.inc. Zero disables the cap.
+// A smaller mode predicts higher stats. Keep any more cautious in-game choice.
+#define DUEL_AI_ESTIMATE_PARTICIPANT 0
+#define DUEL_AI_ESTIMATE_MODE_CAP 1
+
+#if DUEL_AI_ESTIMATE_PARTICIPANT < 0 || DUEL_AI_ESTIMATE_PARTICIPANT > 0x7FFFFFFF
+#error The estimate participant must be a nonnegative signed ID
+#endif
+
+#if DUEL_AI_ESTIMATE_MODE_CAP < 0 || DUEL_AI_ESTIMATE_MODE_CAP > 3
+#error The estimate mode cap must be between 0 and 3
+#endif
+
 // Apply independent margins after the shared level and percentage adjustments.
 #define DUEL_AI_HIDDEN_ATK_BONUS 0
 #define DUEL_AI_HIDDEN_DEF_BONUS 0
@@ -20,8 +33,16 @@ __declspec(noinline) s32 DuelAI_GetLevelEstimate(s32 level)
 {
     s32 estimate = 0;
     s32 side = *(s16 *)data_ov003_0229deac;
+    s32 mode = data_ov003_022c3dd8[side].estimateMode;
 
-    switch (data_ov003_022c3dd8[side].estimateMode) {
+#if DUEL_AI_ESTIMATE_PARTICIPANT
+    if (side == 1 && gDuelSetup.mode == 0 && !gDuelSetup.fourPlayers && gDuelSetup.playerSlot == 0
+        && gDuelSetup.participantIds[0] == 0 && gDuelSetup.deckParticipants[1] == DUEL_AI_ESTIMATE_PARTICIPANT
+        && mode > DUEL_AI_ESTIMATE_MODE_CAP) {
+        mode = DUEL_AI_ESTIMATE_MODE_CAP;
+    }
+#endif
+    switch (mode) {
     case 3:
         if (level <= 4) {
             estimate = 1300;

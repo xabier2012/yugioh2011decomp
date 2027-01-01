@@ -4102,10 +4102,8 @@ records from the original overlay 3 code.
 | 0x022374CC, 0x022374D6, 0x022374E0 | 0x021E5748 |
 | 0x02237536 | 0x021C3BC8 |
 
-The [double bonus](shift.md#double-the-pyramid-energy-bonus)
-moves the stat callback to 0x0226C210 and grows it from 472 to
-508 bytes. Its eight table pointers move by 508 bytes, while BSS
-moves by 512. Check the selection literals against the linked
+When the stat callback grows, verify its eight table pointers and
+both incoming calls. Check the selection literals against the linked
 addresses of `gDuelResponse` and `gDuelState + 0x3100`.
 
 ## Effect removal in overlay 3
@@ -4126,12 +4124,37 @@ python tools/rename_symbol.py func_ov003_0219f31c Duel_ClearLinksFromKey
 python tools/rename_symbol.py func_ov003_0219f9e0 Duel_ExpireTurnEffects
 ```
 
-Link 0x0219F03C–0x0219F190 and 0x0219F2BC–0x0219F35C separately.
+The removal unit now starts at 0x0219F020 with the free-node scan.
+Keep 0x0219F2BC–0x0219F35C in a separate unit.
 Keep the Thumb pointer 0x0219F03D at 0x0219F118. The existing
 relocations cover these calls. The expiration routine at 0x0219F9E0
 remains in its original object. [Extending Pyramid Energy](shift.md#extend-pyramid-energy-through-the-next-turn)
 moves its stat callback to 0x0226C210. It occupies 484 bytes with
-one extra turn, or 528 bytes with fifteen extra turns and two bonuses.
+one extra turn and the original single bonus.
+
+## Effect registration in overlay 3
+
+```sh
+python tools/rename_symbol.py func_ov003_0219f020 Duel_FindFreeEffectNode
+python tools/rename_symbol.py func_ov003_0219f190 Duel_RegisterSlotEffect
+python tools/rename_symbol.py func_ov003_0219f230 Duel_RegisterInstanceEffect
+python tools/rename_symbol.py func_ov003_021be044 Duel_ApplySlotEffect
+```
+
+The free-node scan starts at index 1. The original tests the low
+nibble at 0x0229D33E with stride 10 until it finds zero. Both
+[registration functions](../src/ov003/duel_effect_register.c) reject
+indices at or above 256 after the scan. The instance head starts at
+0x0229C340 with stride 8 and the next index at 0x0229D344 with stride
+10. The order field takes the low halfword of `gDuelState + 0x30AC`.
+
+Command 53 reaches 0x021BE044 from the Thumb call at 0x021C3E68.
+Bit 15 of the source selects an instance with index twice the slot
+plus the side. The [double bonus](shift.md#double-the-pyramid-energy-bonus)
+grows the handler from 112 to 228 bytes at 0x0226C210. Check its
+incoming call and the command and control literals. Combining it
+with fifteen extra turns moves the 484-byte stat callback to
+0x0226C2F4. The table pointers move by 712 bytes and BSS by 704.
 
 ## Build settings that differ from zeldaret/ph
 

@@ -7,12 +7,6 @@
 #include "functions.h"
 #include "ov003/duel_field_value.h"
 
-// Set to 2 to apply the selected Pyramid Energy bonus twice.
-#define PYRAMID_ENERGY_BOOSTS 1
-#if PYRAMID_ENERGY_BOOSTS < 1 || PYRAMID_ENERGY_BOOSTS > 2
-#error PYRAMID_ENERGY_BOOSTS must be 1 or 2
-#endif
-
 // Zero expires at the end of the current turn. Each extra turn uses one
 // countdown step in the high nibble of the slot effect command.
 #define PYRAMID_ENERGY_EXTRA_TURNS 0
@@ -71,11 +65,6 @@ s32 Duel_QueueMonsterStatEffects(DuelEffectSource *source)
             case CID_PYRAMID_ENERGY:
                 effect |= PYRAMID_ENERGY_EXTRA_TURNS << 4;
                 value = source->choices[0];
-#if PYRAMID_ENERGY_BOOSTS == 2
-                if (value == 1 || value == 2) {
-                    Duel_TryQueueSlotEffect(source, side, slot, source->cid, effect, value);
-                }
-#endif
                 break;
             case CID_BIG_MARCH_OF_ANIMALS:
                 value = Duel_CountFaceUpRace(side, CARD_RACE_BEAST) * 200;

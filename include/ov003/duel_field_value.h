@@ -8,6 +8,25 @@
 #define DUEL_COMMAND_SIDE        0x8000
 #define DUEL_FIELD_VALUE_ADD     0x100
 
+typedef struct {
+    u16 command;
+    u16 argument;
+    u16 low;
+    u16 high;
+} DuelValueCommand;
+
+typedef struct {
+    u8 unk_00[0xC];
+    s32 active;
+} DuelCommandControl;
+
+extern DuelValueCommand data_ov003_02299b60;
+extern DuelCommandControl data_ov003_0229a360;
+
+void func_ov003_021a04dc(void);
+void func_ov003_0219c99c(s32 event, s32 arg1, s32 arg2, s32 arg3);
+
+void Duel_ApplySlotEffect(void);
 void Duel_QueuePlayerEffect(s32 side, s32 cid, s32 effect, s32 instance);
 void Duel_QueueSlotEffect(s32 side, s32 slot, u16 key, u16 effect, u16 value);
 BOOL Duel_TryQueueSlotEffect(DuelEffectSource *source, s32 side, s32 slot, u16 key, u16 effect, u16 value);

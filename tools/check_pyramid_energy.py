@@ -34,6 +34,8 @@ def stats(m, side, zone):
 
 
 def check_routes(m):
+    site = 0x021C3E68 + m.addr["Duel_GetFieldCid"] - 0x021A36EC
+    expect("command 53", destination("thumb_call", site, m.word(site)), m.addr["Duel_ApplySlotEffect"])
     delta = m.addr["data_ov003_02279d74"] - 0x02279D74
     for site in (0x0227FFE8, 0x02280900, 0x02280C78, 0x02281E00, 0x02284EA8, 0x02285370, 0x0228C990, 0x0228CFD8):
         expect(f"stat effect pointer at {site:#x}", m.word(site + delta), m.addr[RESOLVE] | 1)
@@ -91,12 +93,9 @@ def check_bonus(m, side, defending, boosts, second, extra):
     m.call("func_ov003_021c4028")
 
     expect("resolve", m.call(RESOLVE, SOURCE), 0)
-    expect("bonus count", m.word(m.queue + 8), boosts)
-    for i in range(boosts):
-        record = struct.unpack("<4H", m.cpu.mem_read(m.commands + i * 8, 8))
-        expect("stat command", record, (53 | (side << 15), 0x202 | (extra << 12), PYRAMID, answer + 1))
-    for _ in range(boosts):
-        m.call("func_ov003_021c4028")
+    expect("one stat command", m.word(m.queue + 8), 1)
+    command(m, 53 | (side << 15), 0x202 | (extra << 12), PYRAMID, answer + 1)
+    m.call("func_ov003_021c4028")
     expect("queue drained", m.word(m.queue + 8), 0)
     atk = 2500 if answer else 2500 + 200 * boosts
     defense = 2100 + 500 * boosts if answer else 2100
@@ -114,6 +113,56 @@ def check_bonus(m, side, defending, boosts, second, extra):
 def node(m, index):
     address = m.addr["data_ov003_0229d33c"] + 10 * index
     return struct.unpack("<5H", m.cpu.mem_read(address, 10))
+
+
+def check_capacity(root, cards, boosts, extra):
+    """The pool has 255 usable nodes. A prior command may take one after selection."""
+    for free, prior in ((1, False), (2, False), (2, True)):
+        m = Opening(root, cards)
+        prepare(m, PYRAMID, 1)
+        pool = m.addr["data_ov003_0229d33c"]
+        # Mark the prefix occupied without attaching it to the staged field.
+        occupied = struct.pack("<5H", 1, 3, 0, 0, 0) * (255 - free)
+        m.cpu.mem_write(pool + 10, occupied)
+        m.store(m.addr["gDuelState"] + 0x30AC, 0x12345678)
+        m.store(SOURCE + 0x10, 1 << 16)
+        m.store(SOURCE + 0x14, 1)
+        if prior:
+            # The instance route shares the pool but must never repeat the bonus.
+            m.call("Duel_QueueSlotEffect", 1, 2, PYRAMID | 0x8000, 2, 1)
+        m.call(RESOLVE, SOURCE)
+        expect("one command per target", m.word(m.queue + 8), 1 + prior)
+        for _ in range(1 + prior):
+            m.call("func_ov003_021c4028")
+        if prior:
+            head = m.addr["data_ov003_0229c33c"] + 5 * 8 + 4
+            expect("instance head", m.word(head) & 0xFFFF, 254)
+            expect("instance node", node(m, 254), (PYRAMID, 2, 1, 0x5678, 0))
+        first = 256 - free + prior
+        count = boosts if free - prior >= boosts else 0
+        expect("occupied prefix", m.cpu.mem_read(pool + 10, len(occupied)) == occupied, True)
+        expect("field head", m.word(slot(m, 1, 2) + 8) >> 16, first if count else 0)
+        for i in range(first, 256):
+            link = i + 1 if i + 1 < first + count else 0
+            expected = (PYRAMID, 2 | (extra << 4), 1, 0x5678, link) if i < first + count else (0,) * 5
+            expect(f"pool node {i}", node(m, i), expected)
+        expect("all or nothing", stats(m, 1, 2), (2500 + 200 * count, 2100, 2500, 2100))
+
+    # The last queue entry can carry the entire bonus. A full queue rejects the next request.
+    m = Opening(root, cards)
+    prepare(m, PYRAMID, 1)
+    m.store(SOURCE + 0x10, 1 << 16)
+    m.store(SOURCE + 0x14, 1)
+    m.store(m.queue + 8, 255)
+    m.call(RESOLVE, SOURCE)
+    last = struct.unpack("<4H", m.cpu.mem_read(m.commands + 255 * 8, 8))
+    expect("last queue entry", last, (0x8035, 0x202 | (extra << 12), PYRAMID, 1))
+    expect("queue filled", m.word(m.queue + 8), 256)
+    snapshot = m.cpu.mem_read(m.commands, 256 * 8)
+    m.store(SOURCE + 0x14, 2)
+    m.call(RESOLVE, SOURCE)
+    expect("queue still full", m.word(m.queue + 8), 256)
+    expect("no overwritten commands", m.cpu.mem_read(m.commands, 256 * 8) == snapshot, True)
 
 
 def check_unlink(m):
@@ -193,8 +242,8 @@ def check_turns(root, cards, slots, boosts, extra):
                     m.call(RESOLVE, SOURCE)
                     # Add a synthetic kind 3 DEF bonus to the same list as a control.
                     m.call("Duel_QueueSlotEffect", 1, 2, PYRAMID, 3, 2)
-                    expect("pending effects", m.word(m.queue + 8), boosts + 1)
-                    for _ in range(boosts + 1):
+                    expect("pending effects", m.word(m.queue + 8), 2)
+                    for _ in range(2):
                         m.call("func_ov003_021c4028")
                     started = True
                     verify()
@@ -211,6 +260,7 @@ def main():
     args = parser.parse_args()
     for root in args.links:
         cards, _, _, slots = read_slots(root / "yugioh2011_eur.nds")
+        check_capacity(root, cards, args.boosts, args.extra_turns)
         check_unlink(Opening(root, cards))
         check_turns(root, cards, slots, args.boosts, args.extra_turns)
         m = Opening(root, cards)

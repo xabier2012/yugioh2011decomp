@@ -8,6 +8,25 @@
 
 s32 func_ov003_021b3944(DuelEffectNode *node);
 
+// The original scan has no upper bound. Its callers reject indices from 256 on.
+typedef struct {
+    u16 kind : 4;
+    u16 flags : 12;
+    u8 padding[sizeof(DuelEffectNode) - sizeof(u16)];
+} DuelEffectKind;
+
+extern DuelEffectKind data_ov003_0229d33e[];
+
+s32 Duel_FindFreeEffectNode(void)
+{
+    s32 index = 1;
+
+    while (data_ov003_0229d33e[index].kind) {
+        index++;
+    }
+    return index;
+}
+
 void Duel_RemoveEffectNode(s32 index, BOOL force)
 {
     DuelEffectNode *node = &data_ov003_0229d33c[index];

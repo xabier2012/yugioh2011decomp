@@ -3869,7 +3869,8 @@ python tools/check_pyramid_energy.py build/eur
 # Change PYRAMID_ENERGY_EXTRA_TURNS to 1.
 ninja mod
 python tools/check_pyramid_energy.py build/eur/mod --extra-turns 1
-# Set PYRAMID_ENERGY_EXTRA_TURNS to 15 and PYRAMID_ENERGY_BOOSTS to 2.
+# Set PYRAMID_ENERGY_EXTRA_TURNS to 15.
+# In duel_apply_slot_effect.c, set PYRAMID_ENERGY_BOOSTS to 2.
 ninja mod
 python tools/check_pyramid_energy.py build/eur/mod --extra-turns 15 --boosts 2
 # Restore 0 extra turns and 1 boost.
@@ -3893,12 +3894,18 @@ in ARM and supplies the player's answers directly.
 #### Double the Pyramid Energy bonus
 
 Set `PYRAMID_ENERGY_BOOSTS` to 2 in
-[duel_stat_effects.c](../src/ov003/duel_stat_effects.c).
+[duel_apply_slot_effect.c](../src/ov003/duel_apply_slot_effect.c).
 The original value is 1. Both options use the same setting.
-Each eligible slot gets a second command 53 with the same effect
-value and the same protection check. This uses two command entries
-and two applications of the ordinary effect. The card text and
-the original constants in the stat evaluator stay unchanged.
+The producer still checks target protection and queues one command 53
+per eligible slot. When that command runs, the handler checks for two
+free records in the shared pool. If both fit, it applies the ordinary
+effect twice before refreshing the field. Otherwise it skips that slot.
+An earlier command may have used a record since target selection.
+
+This guarantee applies separately to each slot. A full command queue
+can still reject a target. The instance route, other cards and other
+effect kinds keep the original behavior. The card text and the
+constants in the stat evaluator stay unchanged.
 
 [The selection callback](../src/ov003/duel_labeled_option.c)
 announces a zero-based index with command 8 and stores the index
@@ -3927,7 +3934,10 @@ the two-option mask, runs the AI job and updates the actual stats.
 The face-down monster and the opponent's monster stay at 2500 / 2100.
 The combined edit [prefers DEF](#prefer-the-second-pyramid-energy-option)
 in both test situations. The [duration test](#extend-pyramid-energy-through-the-next-turn)
-covers turn cleanup. Queue exhaustion remains untested.
+covers turn cleanup. The capacity test stages the last of 256 command
+entries and tests both one and two free nodes among indices 1 through
+255. An instance command ahead of the bonus takes one of the two.
+In that case the double bonus leaves the last node free.
 
 #### Prefer the second Pyramid Energy option
 

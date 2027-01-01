@@ -328,7 +328,8 @@ typedef struct {
     /* 0x16A8 */ DuelCardInstance instances[512];
     /* 0x26A8 */ DuelEffectNode effects[DUEL_EFFECT_NODE_COUNT];
     /* 0x30A8 */ u32 randomSeed;
-    /* 0x30AC */ u8 unk_30AC[0x30B4 - 0x30AC];
+    /* 0x30AC */ u32 effectOrder;
+    /* 0x30B0 */ u8 unk_30B0[4];
     /* 0x30B4 */ s32 activeSide;
     /* 0x30B8 */ u8 unk_30B8[0x30C0 - 0x30B8];
     /* 0x30C0 */ u32 turn;

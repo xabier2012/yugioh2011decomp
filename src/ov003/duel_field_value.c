@@ -5,24 +5,6 @@
 
 #include "variables.h"
 
-typedef struct {
-    u16 command;
-    u16 argument;
-    u16 low;
-    u16 high;
-} DuelValueCommand;
-
-typedef struct {
-    u8 unk_00[0xC];
-    s32 active;
-} DuelCommandControl;
-
-extern DuelValueCommand data_ov003_02299b60;
-extern DuelCommandControl data_ov003_0229a360;
-
-void func_ov003_021a04dc(void);
-void func_ov003_0219c99c(s32 event, s32 arg1, s32 arg2, s32 arg3);
-
 void Duel_ApplyFieldValue(void)
 {
     s32 side = (data_ov003_02299b60.command & DUEL_COMMAND_SIDE) ? 1 : 0;

@@ -30,7 +30,7 @@ from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_SP
 STRIDE = 0xB3C
 GATE = "Duel_CheckLastTurnActivation"
 HANDLER = "Duel_ResolveLastTurn"
-REGISTER = "func_ov003_0219f190"
+REGISTER = "Duel_RegisterSlotEffect"
 LIST = "Duel_RequestTargetSelection"
 SELECT = "Duel_RequestTargetSummonPosition"
 

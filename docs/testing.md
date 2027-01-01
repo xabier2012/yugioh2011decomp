@@ -1501,7 +1501,12 @@ combined AI edit. The ARM fixture covers both players and two defender
 states. It checks the generated mask, the AI reply, the one-based
 choice, commands 8 and 53, and both current and base stats. Evigishki
 Tetrogre and Eradicator Epidemic Virus share the option callback.
-Half or Nothing controls the shared stat effect.
+Half or Nothing controls the shared stat effect. The same test checks
+the dispatcher call, the last queue entry and a rejected request at
+capacity. With one free node, the original uses index 255 and the
+double bonus skips the target. With two free nodes the double bonus
+links 254 to 255. A queued instance effect can take 254 first. These
+are staged limits in ARM, independent of how often a duel reaches them.
 
 For the [effect option edit](shift.md#choose-a-fallback-effect-option),
 run `python tools/check_hand_guess.py build/eur/mod --fallback 1` with

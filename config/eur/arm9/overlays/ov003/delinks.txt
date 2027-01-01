@@ -48,7 +48,11 @@ src/ov003/duel_random.c:
 
 src/ov003/duel_effect_remove.c:
     complete
-    .text       start:0x0219f03c end:0x0219f190
+    .text       start:0x0219f020 end:0x0219f190
+
+src/ov003/duel_effect_register.c:
+    complete
+    .text       start:0x0219f190 end:0x0219f2bc
 
 src/ov003/duel_effect_links.c:
     complete
@@ -121,6 +125,10 @@ src/ov003/duel_field_attribute.c:
 src/ov003/duel_draw_permission.c:
     complete
     .text       start:0x021bae30 end:0x021baedc
+
+src/ov003/duel_apply_slot_effect.c:
+    complete
+    .text       start:0x021be044 end:0x021be0b4
 
 src/ov003/duel_field_value.c:
     complete

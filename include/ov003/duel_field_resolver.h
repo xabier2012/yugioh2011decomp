@@ -26,6 +26,9 @@ extern DuelEffectNode data_ov003_0229d33c[];
 #define DUEL_EFFECT_KIND_LIMIT 6
 #define DUEL_EFFECT_NODE_COUNT 256
 
+s32 Duel_FindFreeEffectNode(void);
+s32 Duel_RegisterSlotEffect(s32 side, s32 slot, s32 effect, s32 source, s32 value);
+s32 Duel_RegisterInstanceEffect(s32 instance, s32 effect, s32 source, s32 value);
 void Duel_RemoveEffectNode(s32 index, BOOL force);
 void Duel_ForceRemoveEffectNode(s32 index);
 void Duel_ClearLinksFromSlot(s32 side, s32 slot);

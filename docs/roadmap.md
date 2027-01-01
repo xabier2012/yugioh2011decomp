@@ -227,7 +227,8 @@ The preliminary rules now cover 20 card IDs in C, including an
 The option and stat callbacks now link from C. The [bonus edit](shift.md#double-the-pyramid-energy-bonus)
 runs from the generated AI request to the current ATK or DEF in ARM.
 The [duration edit](shift.md#extend-pyramid-energy-through-the-next-turn)
-covers expiration across ARM turn changes. Command 53 and both
+covers expiration across ARM turn changes, including [independent ATK and DEF timers](shift.md#time-the-atk-and-def-bonuses-independently)
+on the same monster. Command 53 and both
 registration paths now link from C. The double bonus checks capacity
 per slot at dispatch. The original free-node scan remains unbounded
 for ordinary registrations. Recover the turn cleanup routine in C,

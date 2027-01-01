@@ -67,7 +67,7 @@ def check_labels(m):
         m.store(m.queue + 8, 0)
 
 
-def check_bonus(m, side, defending, boosts, second, extra):
+def check_bonus(m, side, defending, boosts, second, durations):
     prepare(m, PYRAMID, side)
     expect("initial stats", stats(m, side, 2), BASE)
     battle = m.addr["gDuelAIBattleContext"]
@@ -86,6 +86,7 @@ def check_bonus(m, side, defending, boosts, second, extra):
     m.store(reply, 0xDEAD)
     expect("AI job finished", m.call("func_ov003_0226ad8c", limit=5000000), 1)
     answer = int(second or defending)
+    extra = durations[answer]
     expect("AI answer", m.word(reply), answer)
     expect("record", m.call(SELECT, SOURCE), 1)
     expect("stored count and value", struct.unpack("<2H", m.cpu.mem_read(SOURCE + 18, 4)), (1, answer + 1))
@@ -192,7 +193,7 @@ def check_unlink(m):
     expect("removed successor", node(m, 2), (0,) * 5)
 
 
-def check_turns(root, cards, slots, boosts, extra):
+def check_turns(root, cards, slots, boosts, durations):
     """Stage a field at the first Main Phase, then advance through normal End and Draw phases."""
     recorder = Recorder(root, cards)
     recorder.header(slots[:2], turn=1, profile=PROFILE)
@@ -204,25 +205,39 @@ def check_turns(root, cards, slots, boosts, extra):
     started = False
     elapsed = 0
 
+    atk_turns, def_turns = durations
+    split = atk_turns != def_turns
+    # In the split case resolve two choices on the same monster. Otherwise retain
+    # the permanent kind 3 DEF control after the timed ATK nodes.
+    effects = [(1, atk_turns)] * boosts
+    effects += [(2, def_turns)] * boosts if split else [(2, None)]
+
     def verify():
-        active = elapsed <= extra
-        atk = 2500 + (200 * boosts if active else 0)
-        expect("turn stats", stats(m, 1, 2), (atk, 2600, 2500, 2100))
-        expect("slot head", m.word(slot(m, 1, 2) + 8) >> 16, 1 if active else boosts + 1)
-        for i in range(1, boosts + 1):
-            expected = (PYRAMID, 2 | ((extra - elapsed) << 4), 1, 0, i + 1) if active else (0,) * 5
+        atk = 2500 + (200 * boosts if elapsed <= atk_turns else 0)
+        defense = 2100 + (500 * boosts if elapsed <= def_turns else 0) if split else 2600
+        expect("turn stats", stats(m, 1, 2), (atk, defense, 2500, 2100))
+        # Check the links in reverse so each survivor must point to the next live node.
+        head = 0
+        for i in range(len(effects), 0, -1):
+            choice, duration = effects[i - 1]
+            if duration is None or elapsed <= duration:
+                kind = 3 if duration is None else 2 | ((duration - elapsed) << 4)
+                expected = (PYRAMID, kind, choice, 0, head)
+                head = i
+            else:
+                expected = (0,) * 5
             expect(f"turn {elapsed} node {i}", node(m, i), expected)
-        expect("kind 3 control", node(m, boosts + 1), (PYRAMID, 3, 2, 0, 0))
+        expect("slot head", m.word(slot(m, 1, 2) + 8) >> 16, head)
         expect("opposing card", stats(m, 0, 2), BASE)
 
-    while m.updates < 200 + 100 * extra:
+    while m.updates < 200 + 100 * max(durations):
         m.step()
         for event in list(m.events):
             if started and event[0] == 5 and event[2] == 0:
                 elapsed += 1
                 expect("completed turns", m.word(m.duel + 0x40), elapsed)
                 verify()
-                if elapsed == extra + 1:
+                if elapsed == max(durations) + 1:
                     return
             if event[0] != 4:
                 continue
@@ -240,8 +255,11 @@ def check_turns(root, cards, slots, boosts, extra):
                     m.store(SOURCE + 0x10, 1 << 16)
                     m.store(SOURCE + 0x14, 1)
                     m.call(RESOLVE, SOURCE)
-                    # Add a synthetic kind 3 DEF bonus to the same list as a control.
-                    m.call("Duel_QueueSlotEffect", 1, 2, PYRAMID, 3, 2)
+                    if split:
+                        m.store(SOURCE + 0x14, 2)
+                        m.call(RESOLVE, SOURCE)
+                    else:
+                        m.call("Duel_QueueSlotEffect", 1, 2, PYRAMID, 3, 2)
                     expect("pending effects", m.word(m.queue + 8), 2)
                     for _ in range(2):
                         m.call("func_ov003_021c4028")
@@ -255,14 +273,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--extra-turns", type=int, choices=range(16), default=0)
+    parser.add_argument("--def-extra-turns", type=int, choices=range(16), help="override --extra-turns for DEF")
     parser.add_argument("--boosts", type=int, choices=(1, 2), default=1)
     parser.add_argument("--pyramid-second", action="store_true", help="expect the AI to prefer option 1")
     args = parser.parse_args()
+    durations = (args.extra_turns, args.extra_turns if args.def_extra_turns is None else args.def_extra_turns)
     for root in args.links:
         cards, _, _, slots = read_slots(root / "yugioh2011_eur.nds")
         check_capacity(root, cards, args.boosts, args.extra_turns)
         check_unlink(Opening(root, cards))
-        check_turns(root, cards, slots, args.boosts, args.extra_turns)
+        check_turns(root, cards, slots, args.boosts, durations)
         m = Opening(root, cards)
         check_routes(m)
         check_labels(m)
@@ -273,8 +293,8 @@ def main():
         command(m, 53, 0x202, 0x1F7E, 1250)
         for side in (0, 1):
             for defending in (0, 1):
-                check_bonus(open_ai(root, cards), side, defending, args.boosts, args.pyramid_second, args.extra_turns)
-        print(f"{root} OK: both sides, {args.boosts} boost(s), {args.extra_turns} extra turn(s)")
+                check_bonus(open_ai(root, cards), side, defending, args.boosts, args.pyramid_second, durations)
+        print(f"{root} OK: both sides, {args.boosts} boost(s), extra turns ATK {durations[0]}, DEF {durations[1]}")
 
 
 if __name__ == "__main__":

@@ -3927,6 +3927,40 @@ At the next, expect 2500 / 2600. With the combined edit, expect
 The DEF control stays linked throughout. The test drives phase changes
 in ARM and supplies the player's answers directly.
 
+#### Time the ATK and DEF bonuses independently
+
+In [duel_stat_effects.c](../src/ov003/duel_stat_effects.c),
+`PYRAMID_ENERGY_DEF_EXTRA_TURNS` defaults to `PYRAMID_ENERGY_EXTRA_TURNS`.
+Replace that alias with 1 and leave the general setting at 0 to extend
+only the DEF choice. Both settings accept 0 through 15. The resolver
+reads the stored choice (1 for ATK, 2 for DEF) when it builds command 53.
+This leaves the choice menu, AI preference and card text unchanged.
+
+```sh
+ninja mod
+python tools/check_pyramid_energy.py build/eur/mod --def-extra-turns 1
+```
+
+The [ARM test](testing.md) stages two separate applications on Dark
+Magician during Main Phase. It supplies the answers directly. One activation
+still grants only the selected stat. The ATK node expires first and the
+DEF node becomes the head of the list.
+
+| Point in the duel | ATK | DEF |
+| --- | ---: | ---: |
+| After both applications | 2700 | 2600 |
+| First following Draw Phase | 2500 | 2600 |
+| Second following Draw Phase | 2500 | 2100 |
+
+For the reverse order, set the general duration to 15 and the DEF override
+to 0. Set `PYRAMID_ENERGY_BOOSTS` to 2 in
+[duel_apply_slot_effect.c](../src/ov003/duel_apply_slot_effect.c).
+Run `ninja mod` and check with
+`python tools/check_pyramid_energy.py build/eur/mod --extra-turns 15 --def-extra-turns 0 --boosts 2`.
+Both DEF nodes expire at the first turn end. ATK stays at 2900 through
+the fifteenth draw and returns to 2500 at the sixteenth.
+Restore the alias, 0 extra turns and 1 boost, then run `ninja sha1 mod`.
+
 #### Double the Pyramid Energy bonus
 
 Set `PYRAMID_ENERGY_BOOSTS` to 2 in

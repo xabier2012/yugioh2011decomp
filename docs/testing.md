@@ -1542,6 +1542,14 @@ bonus at each Draw Phase and follows the field list through removal.
 It also tests shared field and instance heads, forced removal and a
 replacement that must keep its successor until that successor expires.
 
+For [independent durations](shift.md#time-the-atk-and-def-bonuses-independently),
+use `--def-extra-turns 1` for one extra turn of DEF with the original ATK
+duration. Omitting the option makes DEF follow `--extra-turns`. When the
+durations differ, the ARM test queues two separate resolutions on one
+monster instead of the permanent DEF control. It checks every node and
+the field head after each turn. The reverse case uses
+`--extra-turns 15 --def-extra-turns 0 --boosts 2` to remove the tail before the head.
+
 For the [Pyramid Energy bonus](shift.md#double-the-pyramid-energy-bonus),
 run `python tools/check_pyramid_energy.py build/eur build/eur/shift-ov003`.
 Use `--boosts 2` on the edited link and add `--pyramid-second` for the

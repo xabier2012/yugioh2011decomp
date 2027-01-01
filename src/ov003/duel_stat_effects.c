@@ -10,8 +10,13 @@
 // Zero expires at the end of the current turn. Each extra turn uses one
 // countdown step in the high nibble of the slot effect command.
 #define PYRAMID_ENERGY_EXTRA_TURNS 0
+// By default DEF follows ATK. Set this separately to time the two choices independently.
+#define PYRAMID_ENERGY_DEF_EXTRA_TURNS PYRAMID_ENERGY_EXTRA_TURNS
 #if PYRAMID_ENERGY_EXTRA_TURNS < 0 || PYRAMID_ENERGY_EXTRA_TURNS > 15
 #error PYRAMID_ENERGY_EXTRA_TURNS must be between 0 and 15
+#endif
+#if PYRAMID_ENERGY_DEF_EXTRA_TURNS < 0 || PYRAMID_ENERGY_DEF_EXTRA_TURNS > 15
+#error PYRAMID_ENERGY_DEF_EXTRA_TURNS must be between 0 and 15
 #endif
 
 enum {
@@ -63,8 +68,8 @@ s32 Duel_QueueMonsterStatEffects(DuelEffectSource *source)
                 }
                 break;
             case CID_PYRAMID_ENERGY:
-                effect |= PYRAMID_ENERGY_EXTRA_TURNS << 4;
                 value = source->choices[0];
+                effect |= (value == 2 ? PYRAMID_ENERGY_DEF_EXTRA_TURNS : PYRAMID_ENERGY_EXTRA_TURNS) << 4;
                 break;
             case CID_BIG_MARCH_OF_ANIMALS:
                 value = Duel_CountFaceUpRace(side, CARD_RACE_BEAST) * 200;

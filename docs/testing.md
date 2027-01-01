@@ -1893,6 +1893,22 @@ After exiting the keypad, the test runs the linked `Save_Load` on the
 cartridge written by melonDS and checks the active profile, DP and all
 collection bytes.
 
+For the [initial selection](formats/cards.md#start-password-offers-on-no),
+run `python tools/check_password_purchase.py build/eur --default-choice yes`
+or use `build/eur/mod --default-choice no` for the edit. The ARM check
+enters through the keypad, skips the waiting animation and intercepts
+message setup, drawing, file access and sound. It checks both arrows, A,
+a second A during the blink, B, the acquisition notice and two refusals.
+With a staged height of 64 and button offset 52, both touch targets use
+y = 110 through 133. Yes occupies x = 43 through 84 and No x = 171
+through 212. The test checks two opposite corners and points just
+outside each edge. A touch purchase requires release. On cancellation it compares all collection
+bytes and checks that no save was requested.
+
+Add `--melonds C:/tools/melonDS.exe` to press A on the English offer.
+Add `--toggle` to press Right first. Each run uses its own save, leaves
+the keypad and reloads the profile to check the balance and collection.
+
 For the [minimum balance](formats/cards.md#reserve-dp-after-a-password-purchase),
 run `python tools/check_password_purchase.py build/eur --reserve 0` for
 the original or use `build/eur/mod --reserve 1` for the one-DP example.

@@ -811,6 +811,33 @@ alone would bypass that check.
 Restore the original row and run `ninja pac-sha1`. To stop using the CSV,
 rerun your original configure command without `--card-password-costs`.
 
+### Start password offers on No
+
+In [password_dialog.c](../../src/ov011/password_dialog.c), set
+`PASSWORD_DEFAULT_NO` to `TRUE`. The original value is `FALSE`.
+This changes the highlighted button on an affordable offer. The game
+still checks access, price, copy count and balance before opening it.
+`Password_SetupMessage` clears the dialog, so `Password_OpenDialog`
+sets the selection after that call.
+
+```sh
+ninja sha1
+python tools/check_password_purchase.py build/eur --default-choice yes
+# Set PASSWORD_DEFAULT_NO to TRUE.
+ninja mod
+python tools/check_password_purchase.py build/eur/mod --default-choice no --melonds C:/tools/melonDS.exe
+python tools/check_password_purchase.py build/eur/mod --default-choice no --toggle --melonds C:/tools/melonDS.exe
+# Restore FALSE.
+ninja sha1 mod
+```
+
+With 1,000 DP and Blue-Eyes White Dragon already acquired but no copies
+held, enter `89631139`. The price stays at 1,000 DP. Press A to decline
+and keep the balance. In a separate run, press Right and then A to buy
+one copy and finish with 0 DP. B alone cancels. Touching a button
+selects it directly. See the [confirmation checks](../testing.md#check-a-password-purchase)
+for input boundaries and save verification.
+
 ### Reserve DP after a password purchase
 
 Set `PASSWORD_DP_RESERVE` in [password_keypad.h](../../include/ov011/password_keypad.h)

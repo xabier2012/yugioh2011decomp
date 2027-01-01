@@ -10,6 +10,9 @@
 #include "save.h"
 #include "touch.h"
 
+// Select No when a purchase is offered. A still confirms the highlighted button.
+#define PASSWORD_DEFAULT_NO FALSE
+
 BOOL Password_OpenDialog(PasswordDialog *dialog, s32 request)
 {
     MIi_CpuClearFast(0, &gPasswordDialog, sizeof(gPasswordDialog));
@@ -21,6 +24,9 @@ BOOL Password_OpenDialog(PasswordDialog *dialog, s32 request)
     case 0:
         if ((s32)SAVE_PROFILE->duelPoints >= Password_RequiredDP()) {
             Password_SetupMessage(dialog, 1, PASSWORD_MESSAGE_OFFER);
+            if (PASSWORD_DEFAULT_NO) {
+                dialog->choice = 1;
+            }
         } else {
             Password_SetupMessage(dialog, 0, PASSWORD_MESSAGE_INSUFFICIENT_DP);
             dialog->choice = 1;

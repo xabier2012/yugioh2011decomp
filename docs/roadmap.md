@@ -1358,8 +1358,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     clears filters in All Cards. The [password refusal checks](testing.md#check-a-password-purchase)
     cover insufficient funds, a zero price and a [lower copy limit](formats/cards.md#lower-the-password-copy-limit).
     Overlay 11 links keypad navigation, touch rectangles, digit entry, price lookup,
-    the [access rule](formats/cards.md#require-prior-acquisition-for-passwords)
-    and the [minimum balance check](formats/cards.md#reserve-dp-after-a-password-purchase)
+    the [access rule](formats/cards.md#require-prior-acquisition-for-passwords),
+    the [minimum balance check](formats/cards.md#reserve-dp-after-a-password-purchase)
+    and the [initial offer selection](formats/cards.md#start-password-offers-on-no)
     from C. The [dialog renderer](../src/ov011/password_message.c) formats the
     price and required balance separately. Recover confirmation and payment
     in Password_UpdateDialog and check non-English layouts in game.

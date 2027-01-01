@@ -41,6 +41,10 @@ src/ov006/peer_events.c:
     complete
     .text       start:0x0215f140 end:0x0215f46c
 
+src/ov006/peer_confirm.c:
+    complete
+    .text       start:0x0215f85c end:0x0215fa7c
+
 src/ov006/download_cursor.c:
     complete
     .text       start:0x0216c220 end:0x0216c358

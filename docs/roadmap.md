@@ -548,8 +548,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    [Shorten the peer list timeout](arm9_main.md#shorten-the-peer-list-timeout)
    and check renewal, expiry and ordering in ARM.
    [Change the event 9 sound request](arm9_main.md#change-the-peer-list-event-sound)
-   and check row boundaries. Trace the action on a second tap and
-   confirm the event mapping in a connected session.
+   and check row boundaries. [Limit single card offers](arm9_main.md#limit-a-single-peer-card-offer-to-two-copies)
+   on confirmation. Trace the transition to the reward screen and
+   subsequent cards. Confirm the event mapping in a connected session.
    Identify the effect of each option and verify wireless delivery.
    Identify the trailer and test long messages.
    The local profile sends zero. The receiver accepts a

@@ -46,7 +46,8 @@ struct PeerList {
     /* 0x0000 */ u8 unk_0000[0xBDC];
     /* 0x0BDC */ u8 rows[0x1850 - 0xBDC];
     /* 0x1850 */ s32 state;
-    /* 0x1854 */ u8 unk_1854[8];
+    /* 0x1854 */ u8 unk_1854[4];
+    /* 0x1858 */ u32 unk_1858;
     /* 0x185C */ u8 unk_185C;
     /* 0x185D */ u8 unk_185D[3];
     /* 0x1860 */ s32 unk_1860;
@@ -66,6 +67,11 @@ struct PeerList {
     /* 0x2088 */ PeerListStep step;
     /* 0x2090 */ PeerListStep nextStep;
     /* 0x2098 */ u8 tapArmed;
+    /* 0x2099 */ u8 unk_2099[0x20B9 - 0x2099];
+    /* 0x20B9 */ u8 unk_20B9;
+    /* 0x20BA */ u8 unk_20BA[2];
+    /* 0x20BC */ u8 unk_20BC;
+    /* 0x20BD */ u8 unk_20BD;
 };
 
 void PeerProfile_Reset(PeerProfile *profile);
@@ -78,6 +84,7 @@ PeerListNode *PeerList_Find(PeerList *list, s32 index);
 s32 PeerList_Count(PeerList *list);
 PeerListNode *PeerList_At(PeerList *list, s32 position);
 void PeerList_Update(PeerList *list);
+void PeerList_Confirm(PeerList *list, s32 position);
 
 BOOL PeerList_BeginEvents(PeerList *list);
 void PeerList_HandleEvent(PeerList *list, s32 phase, const PeerListEvent *event, void *context);

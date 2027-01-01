@@ -12,7 +12,6 @@
 
 s32 func_ov006_0216a6b0(void *rows, s32 index);
 s32 func_ov006_02154168(PeerListSelection *selection, s32 index);
-void func_ov006_0215f85c(PeerList *list, s32 index);
 s32 func_ov006_02153f5c(PeerListSelection *selection, s32 delta);
 s32 func_ov006_02153f38(PeerListSelection *selection, s32 y);
 void func_ov006_02168820(void *rows, s32 event, s32 value);
@@ -70,7 +69,7 @@ void PeerList_HandleEvent(PeerList *list, s32 phase, const PeerListEvent *event,
                 func_02034b80(PEER_ROW_CUE, -1, 0, 1);
             } else {
                 if (list->tapArmed) {
-                    func_ov006_0215f85c(list, i);
+                    PeerList_Confirm(list, i);
                 }
                 list->tapArmed = 1;
             }

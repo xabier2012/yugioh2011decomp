@@ -270,6 +270,12 @@ The test checks the local copy,
 the mode 1 advertisement buffer and a captured mode 2 message passed
 through the list builder. Mode 0 must leave both outputs untouched.
 
+For the [single peer card target](arm9_main.md#limit-a-single-peer-card-offer-to-two-copies),
+run `python tools/check_peer_events.py build/eur/mod --single-target 2`.
+Omit the flag for the original target of three. The check covers zero
+through three owned copies, list filtering, sparse slots and the real
+collection update on a supplied reward screen.
+
 For the [peer list event sound](arm9_main.md#change-the-peer-list-event-sound),
 run `python tools/check_peer_events.py build/eur` on the original and
 `python tools/check_peer_events.py build/eur/mod --event-9-cue 73` on

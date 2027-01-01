@@ -922,6 +922,51 @@ notification. It does not test wireless delivery or screen rendering.
 Restore 0, run `ninja sha1 mod` and repeat the mod check without
 `--keep-options`.
 
+#### Limit a single peer card offer to two copies
+
+Set `PEER_SINGLE_CARD_TARGET` from 3 to 2 in
+[peer_confirm.c](../src/ov006/peer_confirm.c). Leave
+`PEER_LIST_CARD_TARGET` at 3. The target includes copies already
+owned. It applies when confirming a peer in profile state 4 with
+a nonzero byte at +0x16.
+
+```sh
+python tools/check_peer_events.py build/eur
+ninja mod
+python tools/check_peer_events.py build/eur/mod --single-target 2
+```
+
+| Owned before confirmation | Added with target 3 | Added with target 2 |
+| --- | --- | --- |
+| 0 | 3 | 2 |
+| 1 | 2 | 1 |
+| 2 | 1 | Offer rejected |
+| 3 | Offer rejected | Offer rejected |
+
+The [second tap](#change-the-peer-list-event-sound) and the call at
+0x0215F66C both enter `PeerList_Confirm`. It looks up the row by
+position. With a nonzero first name byte, the card ID comes from
+profile +0x04. The edit changes the comparison at 0x0215F8C0 and the
+subtraction at 0x0215F8D8. Rejection requests sound 76 and leaves
+the pending card buffer intact. Acceptance sets session field 0 to
+17 and the list state to 13.
+
+A zero first name byte selects a separate format. Starting at +0x17,
+the profile holds up to ten big-endian card IDs, terminated early by
+zero. This path skips cards already at three copies, retains duplicates
+and ignores the option bytes after the tenth ID. The second deck in
+`gGameState.duelSetup` doubles as temporary storage. Its main array
+holds eligible IDs followed by zero. Its count field holds the missing
+quantity for the **last** eligible ID, even when several qualify.
+
+The ARM check builds two rows from slots 0 and 2, taps the second row
+twice and checks the session and pending data. For accepted single
+offers it then enters 0x0218F8CC at tick 32 with the first ID selected.
+It skips rendering and text calls, runs `Card_AddCopies` and checks
+the collection in memory. It stops at sound request 193. This leaves
+the intervening screen transition, wireless exchange, subsequent IDs
+and saving unverified. Restore 3 and run `ninja mod` to undo the edit.
+
 #### Change the peer list event sound
 
 In [peer_events.c](../src/ov006/peer_events.c), set
@@ -947,15 +992,15 @@ State 1 at view +0x1850 routes the first byte of the event to
 | 9 | Set byte +0x185C to 1 and clear word +0x1860. | 73 |
 | 16 | Enter state 14. Preserve both fields above. | 75 |
 | 14, different row | Select the new row and disarm the tap. | 73 |
-| 14, selected row | Arm the first tap. An armed tap calls 0x0215F85C. | None from this handler |
+| 14, selected row | Arm the first tap. An armed tap calls [PeerList_Confirm](#limit-a-single-peer-card-offer-to-two-copies). | None from this handler |
 
 Event 9 also clears +0x1860 in phase 3, without requesting a sound.
 The touch scan tests rows in reverse order. A row starting at 17
 accepts Y from 18 through 81. A miss clears the armed flag and returns
 before recording the event at +0x18F0.
 
-The ARM check intercepts the sound function, the armed tap action and
-other state handlers. It checks the four sound arguments and the full
+The ARM check runs the armed tap action and intercepts the sound
+function and other state handlers. It checks the four sound arguments and the full
 view buffer. The edit changes two bytes in overlay 6 at 0x0215F200 and
 0x0215F20C. The second keeps the next argument at -1. Requests from
 the subsequent callback at 0x0215F46C are outside this edit.

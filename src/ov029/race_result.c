@@ -8,6 +8,9 @@
 // KPC-DG sets the bonus bit. Apply it once, after accumulating all pickups.
 #define RACE_PICKUP_MULTIPLIER 3
 
+// Skip the separate results payment on an ordinary course 5 story win.
+#define RACE_DIRECT_COURSE_5_RETURN 0
+#define RACE_SHOW_RESULTS (1 << 0)
 #define RACE_FAILED (1 << 1)
 #define COURSE_TAG 0x4000
 #define TICKS_TO_MS(ticks) ((ticks) * 64000 / 33514)
@@ -120,6 +123,13 @@ void Race_ExportResult(void) {
     if (race->settings->mode == 3 && race->positions[0] != 0) {
         *flags |= RACE_FAILED;
     }
+
+#if RACE_DIRECT_COURSE_5_RETURN
+    if (data_020b908c.effects.postDuelMode == 1 && report->course == 5 && report->mode == 5 &&
+        report->status == 0 && !(*flags & RACE_FAILED)) {
+        *flags &= ~RACE_SHOW_RESULTS;
+    }
+#endif
 
     switch (race->settings->mode) {
     case 0:

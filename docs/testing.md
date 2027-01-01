@@ -966,6 +966,12 @@ collection before and after the balance write. Add `--restart --melonds
 path/to/melonDS.exe` to check the paid case across two saves. This path
 uses the original card odds and skips the unrelated cutoff sweep.
 
+To check the [course 5 screen bypass](formats/race.md#skip-the-results-screen-on-a-course-5-story-win),
+use `--pair --pickup-dp 10` on the original link and add `--direct` on
+the edited link. Both exercise the race close and queued results callback.
+The screen cases stop at graphics setup. The direct cases check the
+field request and the two grants before any optional melonDS run.
+
 For [course 5 pickup values](formats/race.md#change-course-5-pickup-values),
 edit the first value to 25, run `ninja mod` and use
 `python tools/check_race_pattern.py build/eur --edited build/eur/mod --values 25 50 100`.

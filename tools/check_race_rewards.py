@@ -4,6 +4,7 @@ import argparse
 import struct
 import time
 import zlib
+from functools import partial
 from pathlib import Path
 
 import bgtiles
@@ -24,6 +25,7 @@ from check_race_pattern import (
     pay_pickups,
     race_machine,
 )
+from check_shift import overlays
 from check_story_dp import DUEL_POINTS, balance
 from check_story_grant import load_field_restart, load_field_save, prepare
 from check_story_race_limit import prepare as prepare_race
@@ -150,15 +152,86 @@ def direct_return(link, edited, override, *, pair_only=False):
     return draw(0, 2, 3, cards)
 
 
-def pickup_pair(link, files, amount):
-    """Run the lan03 setup, two card contacts and an optional object 2 through the direct return."""
-    request = StoryReplay(link, files)
-    words, name = records(files)[LAN03]
-    expect("lan03 race and return", (words, name), ((4, 0, 0, 60), RETURN_PATH))
-    settings = prepare_race(request, words, name)
-    expect("course and requested mode", struct.unpack_from("<II", settings), (5, 0))
-    expect("prize list and pattern", struct.unpack_from("<II", settings, 0x2AC), (3, 0))
-    game = race_machine(link, "ov029")
+def close_race(game, context, *, request, lost, status, course, mode, story):
+    """Run the last race stage, including export and the real deferred request."""
+    cpu, addr = game.cpu, game.addr
+    effects = addr["data_020b910c"]
+    overlay = addr["gOverlayState"]
+    stage = addr["gGameState"] + 0xB64
+    options = addr["data_ov029_02180180"]
+    cpu.mem_write(options, struct.pack("<II", course, mode))
+    cpu.mem_write(context + 0x110, struct.pack("<I", status))
+    if lost:
+        cpu.mem_write(context + 0x58, bytes(4))
+    cpu.mem_write(effects + 0x2C, struct.pack("<I", 0x10001 if story else 0x10000))
+    cpu.mem_write(effects + 0x34, struct.pack("<I", 0x40 | request))
+    cpu.mem_write(overlay, struct.pack("<II", 29, 28) + bytes(0x20))
+    cpu.mem_write(overlay + 0x28, struct.pack("<I", 1))
+    cpu.mem_write(stage, struct.pack("<I", 2))
+    events = []
+
+    def observe(cpu, pc, size, name):
+        if name in ("Race_ExportResult", "Overlay_RequestTransition"):
+            events.append(name)
+        else:
+            cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    hooks = []
+    for name in ("func_ov028_0214c940", "func_ov028_0214fec0", "func_ov029_0215d380",
+                 "Heap_Free", "Race_ExportResult", "Overlay_RequestTransition"):
+        entry = addr[name] & ~1
+        hooks.append(cpu.hook_add(UC_HOOK_CODE, observe, name, begin=entry, end=entry))
+    for _ in range(2):
+        expect("race callback", game.call("func_ov029_0216a170", 0, thumb=False), 0)
+        expect("closed stage", cpu.mem_read(stage, 4), struct.pack("<I", 3))
+        expect("single export and request", events, ["Race_ExportResult", "Overlay_RequestTransition"])
+    for hook in hooks:
+        cpu.hook_del(hook)
+    expect("previous index", cpu.mem_read(addr["gOverlayContext"] + 4, 4), struct.pack("<I", 29))
+    expect("results request", struct.unpack("<II", cpu.mem_read(overlay, 8)), (7, 34))
+    pending, callback, count = struct.unpack("<3I", cpu.mem_read(overlay + 0x20, 12))
+    expect("queued callback", (pending, callback, count), (1, addr["func_ov034_0215d220"], 0))
+
+
+def dispatch_result(game, link, modules, screen, lost, total):
+    """Supply the overlay swap but retain the report, flags and callback in main RAM."""
+    cpu, addr = game.cpu, game.addr
+    overlay = addr["gOverlayState"]
+    callback = int.from_bytes(cpu.mem_read(overlay + 0x24, 4), "little")
+    cpu.mem_write(overlay + 0x20, bytes(8))
+    _, start, size, bss, *_ = modules["ov034"]
+    cpu.mem_write(start, (link / "build/arm9_ov034.bin").read_bytes())
+    cpu.mem_write(start + size, bytes(bss))
+    cpu.ctl_remove_cache(start, start + size)
+    dp = addr["gSaveProfile"] + DUEL_POINTS
+    for key in (8, *range(16, 22)):
+        game.call("Save_SetVariable", key, 77)
+    game.call("srand", 3918)
+    # Stop at the first graphics phase if the game selects the screen.
+    phase = addr["func_ov034_0215cc5c"]
+    if screen:
+        cpu.reg_write(UC_ARM_REG_SP, STACK)
+        cpu.emu_start(callback, phase, count=200000)
+        expect("screen entry", cpu.reg_read(UC_ARM_REG_PC), phase)
+    else:
+        expect("return callback", game.call_entry(callback), 0)
+        expect("field request", struct.unpack("<II", cpu.mem_read(overlay, 8)), (31, 28))
+        expect("field callback", struct.unpack("<II", cpu.mem_read(overlay + 0x20, 8)),
+               (1, addr["func_ov031_0215f568"]))
+    expect("balance before payment", cpu.mem_read(dp, 4), struct.pack("<I", 1234))
+    variables = {key: game.call("Save_GetVariable", key) for key in (8, 16, 17, 18, 19, 20, 21)}
+    if screen:
+        expected = (77,) * 7
+    elif lost:
+        expected = (2,) + (77,) * 6
+    else:
+        expected = (1, 3527, 3543, 0, 0, 0, total)
+    expect("outcome, pair and DP", tuple(variables.values()), expected)
+    return variables
+
+
+def start_course(link, modules, settings, amount):
+    game = race_machine(link, "ov029", modules=modules)
     cpu, addr = game.cpu, game.addr
     context = 0x02200000
     options = addr["data_ov029_02180180"]
@@ -172,23 +245,39 @@ def pickup_pair(link, files, amount):
     expect("setup stop", cpu.reg_read(UC_ARM_REG_PC), setup + 0x150)
     expect("course 5 mode", int.from_bytes(cpu.mem_read(options + 4, 4), "little"), 5)
     expect("pickup values", struct.unpack("<3I", cpu.mem_read(addr["gRacePickupValues"], 12)), (amount, 50, 100))
+    return game
 
-    back = race_machine(link, "ov034")
+
+def pickup_pair(link, files, amount, *, direct=False):
+    """Run the lan03 setup, two card contacts and an optional object 2 through the direct return."""
+    request = StoryReplay(link, files)
+    words, name = records(files)[LAN03]
+    expect("lan03 race and return", (words, name), ((4, 0, 0, 60), RETURN_PATH))
+    settings = prepare_race(request, words, name)
+    expect("course and requested mode", struct.unpack_from("<II", settings), (5, 0))
+    expect("prize list and pattern", struct.unpack_from("<II", settings, 0x2AC), (3, 0))
+
+    modules = overlays((link / ROM).read_bytes())
+
+    def finish(contacts, *, request=True, lost=False, course=5, mode=5, status=0, story=True, screen=False):
+        game = start_course(link, modules, settings, amount)
+        close = partial(close_race, request=request, lost=lost, status=status, course=course, mode=mode, story=story)
+        _, total = export_pickups(game, 0, contacts, multiplier=3, flags=0, initial=0, close=close)
+        flags = game.cpu.mem_read(game.addr["data_020b910c"] + 0x34, 4)
+        expected = 0x40 | (3 if lost else int(screen))
+        expect("return flags", int.from_bytes(flags, "little"), expected)
+        return dispatch_result(game, link, modules, screen, lost, total)
+
+    # Vary just one exit condition after the same contacts.
+    for control in ({"course": 6}, {"mode": 1}, {"status": 3}, {"story": False}):
+        finish((amount,), screen=True, **control)
+    finish((amount,), lost=True)
+    requested = finish((amount,), screen=not direct)
+    print("course 5 results request:", "direct" if direct else "screen")
     for contacts in ((), (amount,)):
-        report, total = export_pickups(game, 0, contacts, multiplier=3, flags=0, initial=0)
-        expect("success", cpu.mem_read(addr["data_020b910c"] + 0x34, 1)[0] & 2, 0)
-        back.cpu.mem_write(back.addr["data_020b6d90"], report)
-        back.cpu.mem_write(back.addr["data_020b910c"] + 0x2C, struct.pack("<I", 0x10001))
-        back.cpu.mem_write(back.addr["data_020b910c"] + 0x34, bytes(4))
-        back.cpu.mem_write(back.addr["gOverlayContext"], struct.pack("<I", 0x02240000))
-        back.cpu.mem_write(back.addr["gOverlayState"], bytes(0x28))
-        for key in range(16, 22):
-            back.call("Save_SetVariable", key, 77)
-        # With the original cutoffs the two rolls are 0 and 6.
-        back.call("srand", 3918)
-        back.call("func_ov034_0215d220", thumb=False)
-        variables = {key: back.call("Save_GetVariable", key) for key in (8, 16, 17, 18, 19, 20, 21)}
-        expect("direct pair and DP", tuple(variables.values()), (1, 3527, 3543, 0, 0, 0, total))
+        variables = finish(contacts, request=False)
+        if contacts and direct:
+            expect("same rewards with or without a request", requested, variables)
         # lan03 stores the return event before starting this race.
         variables[3] = 6030
         yield variables
@@ -439,8 +528,11 @@ def main():
                       help="expect this object 2 value with --pair and the original draw cutoffs")
     parser.add_argument("--melonds", type=Path, help="check the first prize and the DP receipt on Windows")
     parser.add_argument("--pair", action="store_true", help="grant two cards and check a field save with melonDS")
+    parser.add_argument("--direct", action="store_true", help="expect the course 5 story screen bypass")
     parser.add_argument("--restart", action="store_true", help="reopen the pair save in melonDS and save again")
     args = parser.parse_args()
+    if args.direct and args.pickup_dp is None:
+        parser.error("--direct requires --pair --pickup-dp")
     if args.restart and not (args.pair and args.melonds):
         parser.error("--restart requires --pair and --melonds")
     if args.pickup_dp is not None and not args.pair:
@@ -453,7 +545,7 @@ def main():
             parser.error("use list 0..4, pattern 0..2 and 0 <= exclusive <= local <= 100")
     files = pac.nitrofs_files((args.link / ROM).read_bytes())
     if args.pickup_dp is not None:
-        cases = pickup_pair(args.link, files, args.pickup_dp)
+        cases = pickup_pair(args.link, files, args.pickup_dp, direct=args.direct)
     else:
         boundaries(args.link, args.edited, args.cutoffs)
         cases = [direct_return(args.link, args.edited, args.cutoffs, pair_only=args.pair)]

@@ -1337,8 +1337,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     in melonDS. The [pickup payment check](formats/race.md#save-a-pickup-payment-with-two-cards)
     follows a 25 DP object and both prizes through the direct return in ARM
     and verifies 125 DP after restarting from the prepared story handoff.
-    Check the full race
-    from normal play.
+    The [course 5 screen switch](formats/race.md#skip-the-results-screen-on-a-course-5-story-win)
+    keeps the payment in the script. ARM now follows the race close and
+    queued callback with the report in shared memory.
     The separate [mode 5 award](formats/race.md#change-the-results-screen-award)
     and formatter link from C. Trace the normal entry and exit of this
     screen and replay the original story route from `lan03`.

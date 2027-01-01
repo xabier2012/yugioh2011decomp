@@ -48,9 +48,10 @@ def compare(base, link, pattern):
     return settings
 
 
-def race_machine(link, overlay):
+def race_machine(link, overlay, *, modules=None):
     game = Machine(link, duel=False, hooks=[])
-    modules = overlays((link / ROM).read_bytes())
+    if modules is None:
+        modules = overlays((link / ROM).read_bytes())
     for module in ("ov028", overlay):
         game.cpu.mem_write(modules[module][1], (link / f"build/arm9_{module}.bin").read_bytes())
     return game
@@ -96,7 +97,7 @@ def check_controllers(game, settings, bonus_controllers):
     return sorted(flags)
 
 
-def export_pickups(game, pattern, values, multiplier, flags, initial):
+def export_pickups(game, pattern, values, multiplier, flags, initial, *, close=None):
     """Supply one contact per card type, then the requested prefix of the three DP objects."""
     cpu, addr = game.cpu, game.addr
 
@@ -138,14 +139,18 @@ def export_pickups(game, pattern, values, multiplier, flags, initial):
         expect("pickup flag", word(driver + 0x764), 0x02000000 if index >= 2 else 0x04000000)
         expect("all counters", tuple(word(context + i) for i in (4, 8, 12, 16)),
                (int(index >= 1), 1, total, max(0, index - 1)))
-    game.call("Race_ExportResult", thumb=False)
+    if close is None:
+        game.call("Race_ExportResult", thumb=False)
+    else:
+        close(game, context)
     final = total * (multiplier if flags & 0x200 else 1) & 0xFFFFFFFF
     expect("total in context", word(context + 12), final)
     expect("result counters", tuple(word(result + i) for i in (0x38, 0x3C, 0x40, 0x44)), (final, len(values), 1, 1))
     expect("result halfword", word(effects + 0x3A) & 0xFFFF, final & 0xFFFF)
     expect("course tag", word(result + 0x30), word(options + 0x2AC) | (0x4000 if flags & 0x100 else 0))
     expect("DP after export", word(dp), 1234)
-    expect("returned mode and pattern", (word(result + 4), word(result + 0x34)), (5, pattern))
+    mode = word(options + 4) if close else 5
+    expect("returned mode and pattern", (word(result + 4), word(result + 0x34)), (mode, pattern))
     return bytes(cpu.mem_read(result, 0x60)), final
 
 

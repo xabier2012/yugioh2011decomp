@@ -1612,6 +1612,52 @@ must still contain exactly one copy of each card, 125 DP and six
 cleared variables. This skips driving the race and the separate results
 screen. Restore 10 and run `ninja mod sha1`.
 
+## Skip the results screen on a course 5 story win
+
+If a custom race requests a results screen but its return script already
+pays for pickups, set `RACE_DIRECT_COURSE_5_RETURN` to 1 in
+[race_result.c](../../src/ov029/race_result.c). The ordinary `lan03`
+request already goes directly to `black01`. The switch matters when
+bit 0 of 0x020B9140 is set before export. It clears just that request
+for course 5, mode 5, status 0, post-duel mode 1 and a successful result.
+These tests use the exported fields, so other scripts with the same
+conditions also qualify. This skips the entire screen, including its
+pattern award. The script still receives the two cards and the pickup DP.
+
+```sh
+python tools/check_race_rewards.py build/eur --pair --pickup-dp 10
+ninja mod
+python tools/check_race_rewards.py build/eur/mod --pair --pickup-dp 10 --direct
+```
+
+The [ARM replay](../../tools/check_race_rewards.py) supplies the contacts
+and finish as above. It starts the overlay 29 callback at stage 2, skips
+resource cleanup calls and checks that two updates export once and queue
+one transition to indices 7 and 34. It loads overlay 34 in the same ARM
+machine and runs the queued callback with the original report and flags.
+The control stops at the first results phase. The edit requests the field
+instead, with the same two prizes and 10 DP as the normal direct return.
+Changing just the course to 6, mode to 1, status to 3 or post-duel mode
+to 0 preserves the screen request. A loss bypasses the screen in both
+builds and leaves the six reward variables untouched.
+
+**Controlled comparison in melonDS.** Use the [temporary course 5 request](#choose-the-course-5-object-pattern)
+and the [prepared contact](#change-course-5-pickup-values) for object 2.
+Copy elapsed time to the limit as in the [screen check](#change-the-results-screen-award).
+This time set bit 0 on **entry** to `Race_ExportResult`, before it decides
+whether to keep the request. Start a fresh race for each build.
+
+With 35 life and 10 collected DP, the original screen paid 144 DP
+including the 100 DP pattern award. With the switch enabled, the flag
+was clear at the overlay 34 callback, the balance and paid flag stayed
+zero and the game wrote 10 to variable 21. This check stops at the
+write. It uses a temporary script and a supplied contact and finish.
+The ARM replay checks the subsequent script payment separately.
+
+The edit added 56 bytes of code and grew overlay 29 by 64 bytes after
+alignment. Restore the switch to 0, the script and the configure options,
+then run `ninja sha1 mod pac-sha1`.
+
 ## Change the results screen award
 
 The mode 5 screen adds a fixed award for the object pattern to the

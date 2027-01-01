@@ -30,6 +30,14 @@ def test_invalid_override_rejected_before_loading_rom(monkeypatch, cutoffs, caps
     assert "0 <= exclusive <= local <= 100" in capsys.readouterr().err
 
 
+def test_direct_requires_pickup_comparison(monkeypatch, capsys):
+    monkeypatch.setattr("sys.argv", ["check", "unused", "--direct"])
+    with pytest.raises(SystemExit) as exc:
+        rewards.main()
+    assert exc.value.code == 2
+    assert "--direct requires --pair --pickup-dp" in capsys.readouterr().err
+
+
 def test_picture_uses_five_bits_per_channel():
     screen = Image.new("RGB", (256, 384), (251, 65, 227))
     picture = bytes((255, 64, 230)) * 4096

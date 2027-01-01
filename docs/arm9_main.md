@@ -922,6 +922,45 @@ notification. It does not test wireless delivery or screen rendering.
 Restore 0, run `ninja sha1 mod` and repeat the mod check without
 `--keep-options`.
 
+#### Shorten the peer list timeout
+
+Set `PEER_LIST_TIMEOUT` from 120 to 60 in
+[peer_list.c](../src/ov006/peer_list.c). This changes how many list
+updates a missing peer survives. The unit is a call to `PeerList_Update`.
+The caller can skip updates, so the count does not imply a duration
+in seconds.
+
+```sh
+python tools/check_peer_records.py build/eur --list-timeout 120
+ninja mod
+python tools/check_peer_records.py build/eur/mod --list-timeout 60
+```
+
+[Initialization](../src/ov006/peer_list_init.c) links 32 free nodes in
+order. Each [node](../include/ov006/peer_list.h) contains a 48-byte
+profile, a signed source index at +0x30, a signed countdown at +0x32
+and a link at +0x34. The update ages entries before it scans the
+incoming profiles. A nonzero profile refreshes its existing entry by
+index or takes the first free node and joins the end of the active list.
+
+| Event | Result with timeout 60 |
+| --- | --- |
+| First profile or refresh | The counter is 60. A refresh before expiry keeps the node in place. |
+| 60 consecutive updates without the profile | The node remains active in state 7 with counter 0. |
+| 61st missing update | The node returns to the end of the free list. |
+| Previous state 5 | The next update removes the entry immediately. A present profile can then join again. |
+
+[Resetting a node](../src/main/peer_node.c) sets its index and countdown
+to −1 and clears its link. The profile reset writes the name terminator
+and leaves the remaining name bytes, options and trailer alone.
+
+The ARM check supplies one mode 2 message and skips the UI notification.
+It checks renewal with one update left, expiry, a gap between indices,
+state 5 and two scans of a full 32-entry list. The edited overlay changes
+only the immediate at 0x0215F0EC. Radio delivery and the on-screen
+refresh rate remain unverified. Restore 120, run `ninja sha1 mod` and
+repeat the 120 check on `build/eur/mod`.
+
 #### Accept only addressed assignments
 
 The [six-byte header](../include/link_assignment.h) carries type, option,
@@ -1324,6 +1363,7 @@ to rejection and actual wireless delivery remain unverified.
 | 0x02007618-0x02007D24 | [Formatted output](../src/main/format.c) | [Parse the format string](#formatted-output), write bounded output and track the full length. | verified code and 20 relocations |
 | 0x020096B8-0x02009A78 | [Frame task manager](../src/main/task.c) | [Register, dispatch and retire tasks](#frame-task-manager) with parent and sibling links. | verified code, data and 38 relocations |
 | 0x0200EFF8–0x0200F234, 0x0200F278–0x0200F404 | [Ad-hoc game interface](#ad-hoc-game-code-in-c) | Search, connection, error recovery, task controls, shutdown and parent data. | verified code, data and 80 relocations |
+| 0x0201060C–0x0201063A | [Peer list resets](#shorten-the-peer-list-timeout) | Reset a profile and release its node for reuse. | verified 46 Thumb bytes and one relocation |
 | 0x02012100–0x0201217C, 0x02012324–0x020123F0, 0x0201288C–0x02012B40 | [Peer assignments](#accept-only-addressed-assignments) | Schedule new peers, queue messages and filter control destinations. | verified code and 41 relocations |
 | 0x0201217C–0x0201220C, 0x020127A0–0x020127D8 | [Data messages](#route-one-duel-message-to-a-single-peer) | Choose direct or broadcast delivery and scan four queues. | verified 194 code bytes and six relocations |
 | 0x02014480–0x020145C8 | [Mode 2 profiles](#keep-received-peer-options) | Send a profile, read a received entry and find the end of the list. | verified 328 code bytes and nine relocations |

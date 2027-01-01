@@ -171,7 +171,7 @@ def check_session(root, table):
         expect("no message storage", save.call("Link_GetProfileSpan"), 0)
 
 
-def read_list(save, hooks):
+def read_list(save, hooks, timeout=120):
     """Use the mode 2 scan and list builder, skipping the final UI notification."""
     exchange, view = ARGUMENT + 0x1000, ARGUMENT + 0x8000
     save.store(save.addr["data_020b4bf0"], 2)
@@ -188,12 +188,95 @@ def read_list(save, hooks):
     node = view + 0x1914
     save.cpu.mem_write(view, bytes(0x2100))
     save.store(view + 0x2078, exchange)
-    save.store(view + 0x1910, node)
-    save.call("func_ov006_0215ef98", view, thumb=False)
+    save.call("PeerList_Init", view, thumb=False)
+    save.call("PeerList_Update", view, thumb=False)
     expect("list count", save.word(view + 0x1904), 1)
     expect("list head", save.word(view + 0x190C), node)
-    expect("index and timer", save.word(node + 0x30), 120 << 16)
+    expect("index and timer", save.word(node + 0x30), timeout << 16)
     return node
+
+
+def check_list_timeout(root, table, timeout):
+    """Age an actual mode 2 entry without resetting its list between updates."""
+    with ExitStack() as hooks:
+        save = cartridge(root, hooks)
+        load_overlay(root, table, save, "ov006")
+        cpu = save.cpu
+        save.store(save.call("PeerRecords_GetState", thumb=False) + 4, 0)
+        _, statuses, message = setup_session(save, 1)
+        cpu.mem_write(statuses, bytes([63, 1, 0, 0]))
+        profile = struct.pack("<I", 1) + bytes(range(4, 48))
+        cpu.mem_write(message, profile)
+        save.store(message + 0x100, len(profile))
+        first = read_list(save, hooks, timeout)
+        view = first - 0x1914
+        exchange = save.word(view + 0x2078)
+        profiles = save.addr["gPeerProfiles"]
+        pool = [first + i * 0x38 for i in range(32)]
+
+        def update(span):
+            save.store(exchange + 4, span)
+            save.call("PeerList_Update", view, thumb=False)
+
+        def chain(offset):
+            nodes = []
+            node = save.word(view + offset)
+            while node:
+                if node not in pool or node in nodes:
+                    raise SystemExit(f"invalid or repeated node {node:#x}")
+                nodes.append(node)
+                node = save.word(node + 0x34)
+            return nodes
+
+        def check_order(active, free):
+            expect("active count", save.word(view + 0x1904), len(active))
+            expect("active order", chain(0x190C), active)
+            expect("free order", chain(0x1910), free)
+            for i, node in enumerate(active):
+                expect("list position", save.call("PeerList_At", view, i, thumb=False), node)
+
+        def check_first(remaining, state):
+            expect("profile and timer", cpu.mem_read(first, 52),
+                   struct.pack("<I", state) + profile[4:] + struct.pack("<hh", 0, remaining))
+
+        check_order(pool[:1], pool[1:])
+        check_first(timeout, 1)
+        # A refresh with one update left must not recycle the node.
+        for remaining in range(timeout - 1, 0, -1):
+            update(0)
+            check_first(remaining, 7)
+        update(1)
+        check_first(timeout, 1)
+        check_order(pool[:1], pool[1:])
+        for remaining in reversed(range(timeout)):
+            update(0)
+            check_first(remaining, 7)
+        check_order(pool[:1], pool[1:])
+        update(0)
+        check_order([], pool[1:] + pool[:1])
+        expect("released state", save.word(first), 0)
+        expect("released index and timer", save.word(first + 0x30), 0xFFFFFFFF)
+
+        # The next free nodes take slots 0 and 2. State 5 bypasses the countdown.
+        cpu.mem_write(profiles, profile + bytes(48) + struct.pack("<I", 5) + profile[4:])
+        update(3)
+        check_order(pool[1:3], pool[3:] + pool[:1])
+        expect("sparse index", save.word(pool[2] + 0x30), timeout << 16 | 2)
+        update(0)
+        check_order(pool[1:2], pool[3:] + [first, pool[2]])
+        expect("neighbor still present", save.word(pool[1] + 0x30), (timeout - 1) << 16)
+        # Fill the other 31 slots, then refresh a full list without reordering it.
+        full = b"".join(struct.pack("<II", 1, i) + profile[8:] for i in range(32))
+        cpu.mem_write(profiles, full)
+        order = [pool[1], *pool[3:], first, pool[2]]
+        for _ in range(2):
+            update(32)
+            check_order(order, [])
+            for i, node in enumerate(order):
+                expect("full list profile", cpu.mem_read(node, 52),
+                       full[i * 48:(i + 1) * 48] + struct.pack("<hh", i, timeout))
+        expect("source message unchanged", cpu.mem_read(message, 48), profile)
+        expect("no cartridge transfers", save.transfers, [])
 
 
 def check_profile(root, table, renames, change, keep_options):
@@ -297,9 +380,17 @@ if __name__ == "__main__":
     parser.add_argument("--profiles-only", action="store_true", help="skip the capacity and allocation checks")
     parser.add_argument("--keep-options", action="store_true", help="expect all four received option bytes")
     parser.add_argument("--options-only", action="store_true", help="check the session and mode 2 list only")
+    parser.add_argument("--list-timeout", type=int, choices=(60, 120), help="only check list refresh and expiry")
     args = parser.parse_args()
+    if args.list_timeout and (args.margin or args.save_renames or args.profiles_only
+                              or args.keep_options or args.options_only):
+        parser.error("--list-timeout checks the list alone")
     for link in args.links:
         overlays_by_name = overlays((link / "yugioh2011_eur.nds").read_bytes())
+        if args.list_timeout:
+            check_list_timeout(link, overlays_by_name, args.list_timeout)
+            print(f"{link} OK: renewal, {args.list_timeout} missing updates, expiry, state 5 and 32 slots")
+            continue
         check_session(link, overlays_by_name)
         for case in ("options", "unmapped", "face"):
             check_profile(link, overlays_by_name, args.save_renames, case, args.keep_options)

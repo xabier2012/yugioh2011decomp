@@ -270,6 +270,11 @@ The test checks the local copy,
 the mode 1 advertisement buffer and a captured mode 2 message passed
 through the list builder. Mode 0 must leave both outputs untouched.
 
+For the [peer list timeout](arm9_main.md#shorten-the-peer-list-timeout),
+run `python tools/check_peer_records.py build/eur/mod --list-timeout 60`
+for the shorter interval or use 120 on the original. This mode isolates
+list updates, recycling and order from cartridge tests.
+
 For [mode 2 peer options](arm9_main.md#keep-received-peer-options),
 run `python tools/check_peer_records.py build/eur --options-only`.
 Add `--keep-options` on the edited link. This checks the sender

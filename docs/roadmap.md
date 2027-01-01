@@ -545,6 +545,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    [Keep the received options in the mode 2 list](arm9_main.md#keep-received-peer-options).
    [Clear outgoing options in both modes](arm9_main.md#clear-outgoing-profile-options)
    or [select individual bytes](arm9_main.md#clear-selected-outgoing-profile-options).
+   [Shorten the peer list timeout](arm9_main.md#shorten-the-peer-list-timeout)
+   and check renewal, expiry and ordering in ARM.
    Identify the effect of each option and verify wireless delivery.
    Identify the trailer and test long messages.
    The local profile sends zero. The receiver accepts a

@@ -3856,6 +3856,44 @@ kept 8000 LP. Use the ARM cases above to distinguish the two samplers.
 
 Restore `FALSE`, `(-1)` and both story reads, then run `ninja sha1 mod`.
 
+#### Prefer the second Pyramid Energy option
+
+Set `DUEL_AI_PYRAMID_SECOND` to `TRUE` in
+[duel_ai_preliminary.c](../src/ov005/duel_ai_preliminary.c).
+The AI now chooses index 1 for Pyramid Energy (0x153D) when the
+mask is exactly 3. This changes the choice after the card is selected.
+[Candidate order](#try-pyramid-energy-first-in-battle-simulations)
+and the [general fallback](#choose-a-fallback-effect-option) have
+separate settings.
+
+```sh
+python tools/check_hand_guess.py build/eur
+# Set DUEL_AI_PYRAMID_SECOND to TRUE.
+ninja mod
+python tools/check_hand_guess.py build/eur/mod --pyramid-second
+# Restore FALSE.
+ninja sha1 mod
+```
+
+A matching saved option wins first if its bit is available, the
+request flags allow reuse and the saved choice is enabled. Otherwise
+the original multi-bit rule returns 1 when the defender matches
+`source->side ^ source->targetSideXor` and the defended slot's
+`unk_06` is nonzero. The meaning of this halfword is still open.
+
+| ARM request | Original | Edited |
+| --- | ---: | ---: |
+| Mask 3, matching defender, zero field | 0 | 1 |
+| Mask 3, matching defender, nonzero field | 1 | 1 |
+| Mask 3, valid saved option 0 | 0 | 0 |
+| Mask 1, only the first option | 0 | 0 |
+| Mask 5, matching defender, nonzero field | 1 | 1 |
+
+The last case preserves a quirk. For multiple bits the original
+Pyramid Energy rule can return 1 even when bit 1 is clear. The test
+stages these inputs in ARM and checks the index written to the
+request. It does not establish which masks occur in a live duel.
+
 #### Choose a fallback effect option
 
 Set `DUEL_AI_DECLARATION_FALLBACK` in

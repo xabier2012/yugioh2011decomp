@@ -4044,6 +4044,30 @@ moves the dispatcher to 0x02391590 and its table to 0x0239A048.
 Read the table symbol from the link map when checking a resized
 dispatcher. Its literal offset also changes.
 
+## Preliminary effect options in overlay 5
+
+The BL pairs at 0x0226AE92 in overlay 3 and 0x0239017E in overlay 5
+both target 0x023901C0. The Thumb switch branches over a literal
+pool at 0x02390458–0x023904A8. The return at 0x02390528 is followed
+by padding and the last literal at 0x0239052C.
+
+```sh
+python tools/dsd_fix.py merge-function ov005 0x023901c0 0x02390530
+python tools/rename_symbol.py func_ov005_023901c0 DuelAI_ChoosePreliminaryOption
+```
+
+Update the old `func_ov005_023901c1_unk` reference in the wrapper.
+Add the missing overlay 5 Thumb calls from 0x02390384 to 0x02352A84
+and from 0x02390404 to 0x02354908. At 0x02390494, express the load
+of 0x0229ACCE as `to:0x0229ac94 add:0x3a module:overlay(3)`.
+The offset is the field array at +0x34 plus six bytes in a slot.
+The player and slot strides are 0xB3C and 0x14.
+
+The [Pyramid Energy edit](shift.md#prefer-the-second-pyramid-energy-option)
+moves the function to 0x02391590 and grows it from 0x370 to 0x37C bytes.
+Check both incoming calls, six outgoing calls and nine data references
+after moving the code.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

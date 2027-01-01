@@ -247,6 +247,10 @@ src/ov005/duel_ai_effect_option.c:
     complete
     .text       start:0x02390178 end:0x023901c0
 
+src/ov005/duel_ai_preliminary.c:
+    complete
+    .text       start:0x023901c0 end:0x02390530
+
 src/ov005/duel_ai_declaration.c:
     complete
     .text       start:0x02390530 end:0x02390604

@@ -5,11 +5,9 @@
 
 #include "ov005/duel_ai_target.h"
 
-s32 func_ov005_023901c1_unk(DuelEffectSource *source, u32 mask);
-
 s32 DuelAI_SelectEffectOption(DuelEffectSource *source, u32 mask)
 {
-    s32 result = func_ov005_023901c1_unk(source, mask);
+    s32 result = DuelAI_ChoosePreliminaryOption(source, mask);
     if (result < 0) {
         result = DuelAI_ChooseDeclaration(source, mask);
     }

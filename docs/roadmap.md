@@ -210,8 +210,11 @@ now share a C predictor. The Ominous Fortunetelling callback can
 [use an individual reveal mark](shift.md#use-individual-reveal-marks-for-ominous-fortunetelling).
 The [declaration fallback](shift.md#choose-a-fallback-effect-option)
 and the choice stored in the effect request are linked from C.
-Recover the preliminary rule at 0x023901C0 and the Ordeal branch
-at 0x0238F0FC. Reproduce a live Ominous request with an active mark. The [battle status filter](shift.md#adjust-the-battle-status-filter)
+The preliminary rules now cover 20 card IDs in C, including an
+[editable Pyramid Energy choice](shift.md#prefer-the-second-pyramid-energy-option).
+Identify the defended slot field at +6 and trace the chosen index
+to the applied effect. Recover the Ordeal branch at 0x0238F0FC and
+reproduce a live Ominous request with an active mark. The [battle status filter](shift.md#adjust-the-battle-status-filter)
 and its cache now link from C. Find a live attack with a positive
 filter value and recover the evaluator at 0x022DFBA8. Identify the 0x18E5 branch
 in attacker adjustment and recover the

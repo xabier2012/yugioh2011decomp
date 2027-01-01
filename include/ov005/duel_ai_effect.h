@@ -37,6 +37,7 @@ typedef struct {
     /* 0xE8 */ DuelAIPlanEntry entries[10];
 } DuelAIEffectDetails;
 
+s32 DuelAI_ChoosePreliminaryOption(DuelEffectSource *source, u32 mask);
 s32 DuelAI_SelectEffectOption(DuelEffectSource *source, u32 mask);
 s32 DuelAI_RecordEffectOption(DuelEffectSource *source, u32 mask);
 s32 DuelAI_ChooseDeclaration(DuelEffectSource *source, u32 mask);

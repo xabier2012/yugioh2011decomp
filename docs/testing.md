@@ -1478,6 +1478,13 @@ dispatchers for each side, observes the helper's card reads and draw
 bounds, and checks the answers and final seed. Only the hidden empty
 hand test calls the helper directly. It still draws with bound zero.
 
+For [Pyramid Energy](shift.md#prefer-the-second-pyramid-energy-option),
+use `python tools/check_hand_guess.py build/eur/mod --pyramid-second`.
+The test holds the slot CID constant while changing the halfword at
++6. It also checks the side XOR, saved option priority, single choices,
+extra mask bits and the stored result. Both the overlay 3 caller and
+the overlay 5 wrapper must point to the linked preliminary rule.
+
 For the [effect option edit](shift.md#choose-a-fallback-effect-option),
 run `python tools/check_hand_guess.py build/eur/mod --fallback 1` with
 the chosen index. The test checks both callers, all 16 low masks,

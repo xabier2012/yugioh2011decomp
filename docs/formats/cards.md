@@ -811,6 +811,35 @@ alone would bypass that check.
 Restore the original row and run `ninja pac-sha1`. To stop using the CSV,
 rerun your original configure command without `--card-password-costs`.
 
+### Move the password selection frame
+
+Set `PASSWORD_CHOICE_CURSOR_Y` in
+[password_message.c](../../src/ov011/password_message.c) to 3 to move
+the cyan frame down three pixels. The default is 0. This adjusts the
+three cursor sprites together. It leaves the Yes and No labels, touch
+targets and the single OK button in place.
+
+```sh
+ninja sha1
+python tools/check_password_purchase.py build/eur --default-choice yes --cursor-y 0 --toggle --melonds C:/tools/melonDS.exe
+# Set PASSWORD_CHOICE_CURSOR_Y to 3.
+ninja mod
+python tools/check_password_purchase.py build/eur/mod --default-choice yes --cursor-y 3 --toggle --melonds C:/tools/melonDS.exe
+# Restore 0.
+ninja sha1 mod
+```
+
+With the [original initial choice](#start-password-offers-on-no),
+enter `89631139` with 1,000 DP and Blue-Eyes White Dragon already
+acquired. Check Yes first, then press Right to highlight No. The
+frame should move horizontally without changing its height. Press A
+to decline and check that all 1,000 DP remain. The cursor hides during
+touch contact and on the hidden part of the confirmation blink.
+
+Keep the frame within the dialog. The hardware stores only eight bits
+of the vertical coordinate. Large offsets can wrap. The
+[screen check](../testing.md#check-a-password-purchase) supports 0 and 3.
+
 ### Start password offers on No
 
 In [password_dialog.c](../../src/ov011/password_dialog.c), set

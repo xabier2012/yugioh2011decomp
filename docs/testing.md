@@ -1893,6 +1893,22 @@ After exiting the keypad, the test runs the linked `Save_Load` on the
 cartridge written by melonDS and checks the active profile, DP and all
 collection bytes.
 
+For the [selection frame](formats/cards.md#move-the-password-selection-frame),
+use `--default-choice yes --cursor-y 0` on the original link and
+`--default-choice yes --cursor-y 3` on the edit. The ARM check supplies
+memory for the sub-screen buffer and runs the linked sprite allocator,
+touch queries and attribute copies. It checks both button orders, the
+mirrored right edge, OK, blinking, contact and inactive phases. In the
+64-pixel test layout the pressed art includes x = 85 or 213 and
+y = 108 through 132. A release at either right edge leaves the offer
+open. Keep drawing and activation bounds separate.
+
+Add `--toggle --melonds C:/tools/melonDS.exe` to check both selections
+before cancelling. The English offer must show the top and bottom
+edges of all three cyan pieces on the selected button only. Their
+rows in the stacked screens are 283 and 306 originally, 286 and 309
+with the edit. Check the same price and saved collection in both runs.
+
 For the [initial selection](formats/cards.md#start-password-offers-on-no),
 run `python tools/check_password_purchase.py build/eur --default-choice yes`
 or use `build/eur/mod --default-choice no` for the edit. The ARM check

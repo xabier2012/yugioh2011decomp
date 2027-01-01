@@ -4,10 +4,12 @@
 #include "ov011/password_keypad.h"
 
 #include "card.h"
+#include "display_sprites.h"
 #include "display_target.h"
 #include "file.h"
 #include "registers.h"
 #include "text_page.h"
+#include "touch.h"
 
 #include <gx.h>
 #include <mi.h>
@@ -18,6 +20,9 @@
 #define DIALOG_ROWS 8
 
 #define PASSWORD_MESSAGE_BASE 440
+
+// Pixel offset for the Yes/No cursor only. Keep the buttons and touch targets fixed.
+#define PASSWORD_CHOICE_CURSOR_Y 0
 
 typedef struct {
     char ok[28];
@@ -30,6 +35,78 @@ PasswordDialogPaths gPasswordDialogPaths = {
     "/Common/YesNoButton_OBJ_#.LZ5bg",
     "/Common/MojiWaku.LZ5bg",
 };
+
+static inline void DrawDialogSprite(GXOamAttr *attr)
+{
+    DisplaySprite *sprite = Display_AllocSprite(DISPLAY_SUB, 0);
+    MIi_CpuCopy16(attr, sprite, sizeof(attr->attributes));
+}
+
+BOOL Password_DrawDialogControls(PasswordDialog *dialog)
+{
+    s32 x, y;
+    GXOamAttr attr;
+    s32 tile, left;
+    s32 top = dialog->buttonY + ((192 - dialog->height) / 2 - 8);
+    s32 i, choice;
+    BOOL inside;
+
+    // The pressed artwork includes the right and bottom edges. Release checks differ.
+    if (dialog->phase == 1) {
+        switch (dialog->kind) {
+        case 0:
+            inside = FALSE;
+            Touch_GetPosition(&x, &y);
+            if (x >= 107 && y >= top && x <= 149 && y <= top + 24) {
+                inside = TRUE;
+            }
+            tile = 80;
+            if (Touch_HasContact() && inside) {
+                tile += 8;
+            }
+            Password_DrawDialogCursor(dialog, 107, top);
+            attr.attr01 = 0xC0004000u | (top & 255) | (107 << 16);
+            attr.attr2 = tile | 0x2400;
+            DrawDialogSprite(&attr);
+            break;
+        case 1:
+            // Emit the selected button first so its cursor precedes both button sprites.
+            choice = dialog->choice;
+            Touch_GetPosition(&x, &y);
+            for (i = 0; i < 2; i++) {
+                inside = FALSE;
+                if (choice) {
+                    if (x >= 171 && y >= top && x <= 213 && y <= top + 24) {
+                        inside = TRUE;
+                    }
+                    tile = 96;
+                    if (Touch_HasContact() && inside) {
+                        tile += 8;
+                    }
+                    left = 171;
+                } else {
+                    if (x >= 43 && y >= top && x <= 85 && y <= top + 24) {
+                        inside = TRUE;
+                    }
+                    tile = 80;
+                    if (Touch_HasContact() && inside) {
+                        tile += 8;
+                    }
+                    left = 43;
+                }
+                if (choice == dialog->choice) {
+                    Password_DrawDialogCursor(dialog, left, top + PASSWORD_CHOICE_CURSOR_Y);
+                }
+                attr.attr01 = 0xC0004000u | (top & 255) | ((left & 511) << 16);
+                attr.attr2 = tile | 0x2400;
+                DrawDialogSprite(&attr);
+                choice = 1 - choice;
+            }
+            break;
+        }
+    }
+    return TRUE;
+}
 
 static inline void LoadButton(PasswordDialog *dialog, ScriptLoadTarget *target, const char *path)
 {
@@ -158,4 +235,24 @@ BOOL Password_SetupMessage(PasswordDialog *dialog, s32 kind, s32 message)
     layers = (REG_DB_DISPCNT & 0x1F00) >> 8;
     REG_DB_DISPCNT = (REG_DB_DISPCNT & ~0x1F00) | ((layers | 3) << 8);
     return TRUE;
+}
+
+// Mirror the left edge to complete the three-piece selection frame.
+void Password_DrawDialogCursor(PasswordDialog *dialog, s32 x, s32 y)
+{
+    GXOamAttr attr;
+
+    if (Touch_HasContact() || dialog->blink) {
+        return;
+    }
+    y--;
+    attr.attr01 = 0x80008000u | (y & 255) | (((x - 1) & 511) << 16);
+    attr.attr2 = 0x3070;
+    DrawDialogSprite(&attr);
+    attr.attr01 = 0x80008000u | (y & 255) | (((x + 15) & 511) << 16);
+    attr.attr2 = 0x3072;
+    DrawDialogSprite(&attr);
+    attr.attr01 = 0x80008000u | (y & 255) | (((x + 27) & 511) << 16) | (1 << 28);
+    attr.attr2 = 0x3070;
+    DrawDialogSprite(&attr);
 }

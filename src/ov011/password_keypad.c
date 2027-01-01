@@ -28,7 +28,6 @@ extern PasswordRect gPasswordPageRect;
 
 void Password_SetPreviewVisible(PasswordPicture *picture, BOOL visible);
 void Password_ShowCard(PasswordPicture *picture, s32 cid, BOOL show);
-void Password_DrawDialogControls(PasswordDialog *dialog);
 
 #define MOVE_SOUND() func_02034b80(0x49, -1, 0, 1)
 

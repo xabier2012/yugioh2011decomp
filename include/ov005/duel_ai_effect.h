@@ -37,6 +37,7 @@ typedef struct {
     /* 0xE8 */ DuelAIPlanEntry entries[10];
 } DuelAIEffectDetails;
 
+s32 DuelAI_GuessHandCardType(s32 side, s32 index);
 u32 DuelAI_CompareEffectDetails(const DuelAIEffectDetails *next, const DuelAIEffectDetails *best);
 
 s32 DuelAI_RunEffectCheck(s32 side, s32 mode, s32 cid, s32 argument, s32 allowRetry,

@@ -3963,6 +3963,14 @@ Compare destinations with the link map. Only the calls at 0x022F2828,
 The new boundary moves appended code by 216 bytes. It leaves the
 original rule tables in place in the unedited build.
 
+The [C implementation](../src/ov005/duel_ai_hand_guess.c) now owns
+that last span. Use `python tools/rename_symbol.py func_ov005_023914b8 DuelAI_GuessHandCardType`
+for the name. The load at 0x0239158C names `gDuelState + 0xC`, the
+first player's hand count, in place of its alias at 0x0229ACA0.
+Keep the alias for other original objects. The Ominous Fortunetelling
+row at 0x02399F94 reaches the pointer through the callback at 0x02388380.
+The Ordeal of a Traveler branch calls the same function at 0x0238F528.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

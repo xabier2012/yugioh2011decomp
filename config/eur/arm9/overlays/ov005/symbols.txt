@@ -3414,7 +3414,7 @@ DuelAI_RankAttributes kind:function(thumb,size=0xcc) addr:0x023909a4
 func_ov005_02390a70 kind:function(thumb,size=0x28c) addr:0x02390a70
 func_ov005_02390cfc kind:function(thumb,size=0x220) addr:0x02390cfc
 func_ov005_02390f1c kind:function(thumb,size=0x59c) addr:0x02390f1c
-func_ov005_023914b8 kind:function(thumb,size=0xd8) addr:0x023914b8
+DuelAI_GuessHandCardType kind:function(thumb,size=0xd8) addr:0x023914b8
 data_ov005_02391590 kind:data(any) addr:0x02391590
 data_ov005_02391594 kind:data(any) addr:0x02391594
 data_ov005_0239159a kind:data(any) addr:0x0239159a

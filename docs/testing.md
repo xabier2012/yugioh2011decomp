@@ -1470,6 +1470,14 @@ injected zero and nonzero instance values with the opening hand and
 follows the exact third card to the bottom of the deck. That last branch belongs
 to Helping Robo For Combat and Good Goblin Housekeeping.
 
+For [AI hand type declarations](shift.md#guess-hidden-hand-types-without-reading-cards),
+run `python tools/check_hand_guess.py build/eur build/eur/shift-ov005`.
+Use `build/eur/mod --blind` for blind sampling or `build/eur/mod --fixed 1`
+for the Spell override. The ARM check enters both
+dispatchers for each side, observes the helper's card reads and draw
+bounds, and checks the answers and final seed. Only the hidden empty
+hand test calls the helper directly. It still draws with bound zero.
+
 For [continuous hand visibility](shift.md#change-which-card-reveals-both-hands),
 use `python tools/check_card_preview.py build/eur build/eur/shift-ov003 --hand-visibility bell`.
 Use `build/eur/mod --hand-visibility jurassic` for the replacement.

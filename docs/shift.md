@@ -3786,6 +3786,76 @@ halves of the duel seed. In the five-card test, seed 0x12345678 gives
 order 0, 3, 1, 4, 2 and advances to 0xE0A1FCBC. The shuffle clears
 bit 2. A further pass handles the other player.
 
+#### Guess hidden hand types without reading cards
+
+[duel_ai_hand_guess.c](../src/ov005/duel_ai_hand_guess.c) controls the
+AI's Monster, Spell or Trap declaration for Ominous Fortunetelling
+(0x1519) and Ordeal of a Traveler (0x153F). Set
+`DUEL_AI_BLIND_HAND_GUESSES` to `TRUE` to estimate every hidden slot.
+The default is `FALSE`.
+
+* If [continuous effects](#change-which-card-reveals-both-hands) reveal
+  the hand, both builds use the actual card at the requested index.
+  Neither spends a random draw on the answer.
+* Otherwise the original reads the first half of the hand, rounding
+  up. Both rules estimate any remaining slots. A coin flip gives
+  Monster on a hit. On a miss, another flip chooses Spell or Trap.
+  The final draw samples the resulting category counts. Order within
+  the hand can therefore affect the original guess.
+* The switch changes only this prediction. Earlier processing for
+  Ominous Fortunetelling can still read cards. The extra draws advance
+  the shared duel random sequence and can affect later choices.
+
+To force a particular call, set `DUEL_AI_HIDDEN_HAND_CALL` to 0 for
+Monster, 1 for Spell or 2 for Trap. This takes precedence over blind
+sampling and skips all draws in the hidden prediction. A continuous
+reveal still takes priority. The default `(-1)` selects the sampler.
+
+For a three-card hand of Skull Servant, Archfiend's Oath and The Eye
+of Truth, both callers produce the following answers in ARM. The seed
+is the state immediately before the request, independent of the story
+shuffle. Changing the requested index alone leaves a hidden guess unchanged.
+
+| Seed | Original hidden | Blind hidden | Revealed, indices 0 to 2 |
+| ---: | --- | --- | --- |
+| 0 | Spell | Trap | Monster, Spell, Trap |
+| 1 | Monster | Spell | Monster, Spell, Trap |
+| 6 | Trap | Monster | Monster, Spell, Trap |
+
+```sh
+python tools/check_hand_guess.py build/eur
+# Enable DUEL_AI_BLIND_HAND_GUESSES.
+ninja mod
+python tools/check_hand_guess.py build/eur/mod --blind
+```
+
+To try Ordeal of a Traveler in melonDS, set the blind option to
+`FALSE` and `DUEL_AI_HIDDEN_HAND_CALL` to 1.
+Use the [shop deal](#choose-the-defender-for-an-ai-attack) with the
+player first and shuffle seed 44967. Create a new disposable save.
+
+```sh
+ninja mod
+python tools/check_hand_guess.py build/eur/mod --fixed 1 --save ../ordeal.sav
+```
+
+The synthetic deck contains 32 copies of Skull Servant followed by
+eight of Ordeal of a Traveler. It bypasses normal deck limits. Use a
+fresh copy for each run, with the same basename as the ROM in an
+isolated folder. Choose Continue, then 5D's Story. At the shop counter,
+choose the third option and accept Narumi's duel. Draw and set the
+rightmost card. End the turn with five copies of Skull Servant in hand.
+When Jurrac Dino attacks, accept the prompt, select the face-down
+Trap and activate it. To compare, leave the same deal in place, restore `(-1)`,
+rebuild with `ninja mod` and run the check without `--fixed 1` or `--save`.
+
+In melonDS the original and blind samplers both called Monster in
+this deal. Dino dealt 1700 damage, leaving 6300 LP. With the fixed
+Spell call, Narumi guessed wrong. Dino left the field and the player
+kept 8000 LP. Use the ARM cases above to distinguish the two samplers.
+
+Restore `FALSE`, `(-1)` and both story reads, then run `ninja sha1 mod`.
+
 #### Keep an open hand revealed after Fengsheng Mirror
 
 Set `FENGSHENG_MIRROR_KEEP_REVEALED` to 1 in
